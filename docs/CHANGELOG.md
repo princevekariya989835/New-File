@@ -6,6 +6,17 @@ All notable architecture, database, and system modifications are recorded in thi
 
 ## [Current Release] — 2026-12-05
 
+### `/collections/denim` Editorial Redesign, B2G1 Promo Removal & Category Best Sellers (`/collections/{men,women,denim}/best-sellers`)
+- **`/collections/denim` Redesign**:
+  - Updated [collections.denim.tsx](file:///d:/New-File/src/routes/collections.denim.tsx) to match the editorial parity of Men's and Women's collections (`HEAVYWEIGHT DENIM · STREETWEAR FITS` hero banner, bold `DENIM DROP` headline without clipping, right-hand editorial campaign card with `/assets/denim-editorial-hero.jpg`, Fit filter pills, `Best Sellers` link pill, waist filters `28–36`, sort dropdown, Denim Size Guide modal, `DenimProductCard` `3:4` `object-cover` cards with zero letterboxing, empty-state `"View All Denim"` reset, and bottom **PAIR AND SAVE** strip).
+- **Removed `"Special Offer: BUY 2 GET 1 FREE"` Codebase-Wide**:
+  - Removed B2G1 banner from PDPs (`src/routes/product.$handle.tsx`, `src/components/product/product-promotional-banner.tsx`, `src/components/product/product-offers-section.tsx`), mobile bottom offer bar (`mobile-bottom-offer-bar.tsx`, `__root.tsx`), mobile nav drawer banner (`mobile-nav-drawer.tsx`), Storefront CMS tab (`storefront.lazy.tsx`), default offers in `fallback-products.ts`, and `calculateBuy2Get1Discount` from `promotions.ts`, `cart-drawer.tsx`, `checkout.tsx`, and `orders.functions.ts` while preserving **Pair & Save** bundles and Razorpay order calculations.
+- **Category-Specific Best Sellers Pages & Admin Toggle**:
+  - Added migration `migrations/0012_product_best_seller.sql`, runtime `ensureDbSchema()` column provisioning (`is_best_seller`), `fetchCategoryBestSellers` (`src/lib/catalog.ts`), and **Mark as Best Seller** (`isBestSeller`) checkbox + badge in Admin Product Manager (`product-ui.tsx`, `products.lazy.tsx`).
+  - Built reusable `CategoryBestSellersView` + `QuickShopProductCard` (`S–XXL` for Men/Women, `28–36` waist sizes for Denim, `ADD TO BAG +`, breadcrumb + Back link, canonical URLs) serving `/collections/men/best-sellers`, `/collections/women/best-sellers`, and `/collections/denim/best-sellers`, and wired collection page Best Sellers buttons cleanly.
+
+---
+
 ### Top Navbar Reorganization, Denim Collection (`/collections/denim`), Pair & Save Bundles, & Admin Upgrades
 - **Top Navbar & Routing Updates**:
   - Updated `DEFAULT_WEBSITE_CONFIG.navigation`, `mergeWithDefaults` (`src/lib/website-config.functions.ts`), desktop/floating pill header (`src/components/site-header.tsx`), and mobile drawer (`src/components/mobile-nav-drawer.tsx`) to enforce the 5-link order: `Men`, `Women`, `Denim` (`/collections/denim`), `Design Your Own`, `About`, removing `Contact` and `Shop` from the top bar while keeping `/contact` and footer links intact.

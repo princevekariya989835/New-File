@@ -14,7 +14,6 @@ import {
 import { validateAndCalculateCoupon } from "@/lib/coupons.functions";
 import { getActiveBundleRulesForServer } from "@/lib/bundles.functions";
 import {
-  calculateBuy2Get1Discount,
   calculateBundleDiscounts,
   type PromotionItemInput,
 } from "@/lib/promotions";
@@ -503,29 +502,13 @@ async function computeAuthoritativeOrderTotals(params: {
   }));
 
   let bundleDiscount = 0;
-  let pairedCountByVariantId: Record<string, number> = {};
   try {
     const bundleRules = await getActiveBundleRulesForServer();
     const bundleRes = calculateBundleDiscounts(promoItems, bundleRules);
     bundleDiscount = Math.max(0, Math.min(subtotal, Number(bundleRes?.discountAmount) || 0));
-    pairedCountByVariantId = bundleRes?.pairedCountByVariantId || {};
   } catch (bundleErr) {
     console.warn("[Orders] Bundle discount calculation warning:", bundleErr);
     bundleDiscount = 0;
-  }
-
-  let b2g1Discount = 0;
-  try {
-    const publicCfg = await getPublicWebsiteConfig();
-    const b2g1Res = calculateBuy2Get1Discount(
-      promoItems,
-      publicCfg?.config?.buy2get1Offer,
-      pairedCountByVariantId,
-    );
-    b2g1Discount = Math.max(0, Math.min(subtotal - bundleDiscount, Number(b2g1Res?.discountAmount) || 0));
-  } catch (b2g1Err) {
-    console.warn("[Orders] B2G1 calculation warning:", b2g1Err);
-    b2g1Discount = 0;
   }
 
   let couponDiscount = 0;
@@ -533,7 +516,7 @@ async function computeAuthoritativeOrderTotals(params: {
   let eligibleAmount = subtotal;
 
   if (couponCode) {
-    const remainingAfterPromos = Math.max(0, subtotal - bundleDiscount - b2g1Discount);
+    const remainingAfterPromos = Math.max(0, subtotal - bundleDiscount);
     const couponRes = await validateAndCalculateCoupon({
       code: couponCode,
       items: items.map((i) => ({
@@ -556,7 +539,7 @@ async function computeAuthoritativeOrderTotals(params: {
     eligibleAmount = couponRes.eligibleSubtotal;
   }
 
-  const rawDiscountSum = bundleDiscount + b2g1Discount + couponDiscount;
+  const rawDiscountSum = bundleDiscount + couponDiscount;
   const safeDiscountAmount = Math.min(
     subtotal,
     Math.max(0, Number.isFinite(rawDiscountSum) ? rawDiscountSum : 0),
@@ -574,30 +557,24 @@ async function computeAuthoritativeOrderTotals(params: {
 
   const codeParts: string[] = [];
   if (bundleDiscount > 0) codeParts.push("BUNDLE");
-  if (b2g1Discount > 0) codeParts.push("BUY2GET1");
   if (appliedCoupon?.code) codeParts.push(appliedCoupon.code);
   const discountCode = codeParts.length > 0 ? codeParts.join("+") : null;
 
   const discountType = appliedCoupon
     ? appliedCoupon.discountType
-    : bundleDiscount > 0 && b2g1Discount > 0
-      ? "BUNDLE+B2G1"
-      : bundleDiscount > 0
-        ? "BUNDLE"
-        : b2g1Discount > 0
-          ? "B2G1"
-          : null;
+    : bundleDiscount > 0
+      ? "BUNDLE"
+      : null;
 
   const discountValue = appliedCoupon
     ? appliedCoupon.discountValue
-    : bundleDiscount + b2g1Discount > 0
-      ? bundleDiscount + b2g1Discount
+    : bundleDiscount > 0
+      ? bundleDiscount
       : null;
 
   return {
     subtotal,
     bundleDiscount,
-    b2g1Discount,
     couponDiscount,
     appliedCoupon,
     eligibleAmount,

@@ -2,18 +2,22 @@ import assert from "node:assert/strict";
 import { ensureDbSchema, getSql } from "../src/lib/db";
 import { mergeWithDefaults } from "../src/lib/website-config.functions";
 import { normalizeProductInput } from "../src/lib/admin-utils";
-import { DENIM_WAIST_SIZES, isDenimProductNode } from "../src/lib/catalog";
+import {
+  DENIM_WAIST_SIZES,
+  getCategoryBestSellersDirect,
+  invalidateCatalogCache,
+  isDenimProductNode,
+} from "../src/lib/catalog";
 import {
   calculateBundleDiscounts,
-  calculateBuy2Get1Discount,
   computeBundlePricing,
   type BundleRuleInput,
 } from "../src/lib/promotions";
 
 async function main() {
-  console.log("Running Denim & Bundles verification suite...");
+  console.log("Running Denim, Best Sellers & Bundles verification suite...");
 
-  // 1. Navigation & Section Order normalization
+  // 1. Navigation, Section Order & B2G1 removal verification
   const legacySavedConfig = {
     navigation: [
       { id: "nav_shop", label: "Shop", to: "/shop", enabled: true },
@@ -33,6 +37,7 @@ async function main() {
         { id: "reviews", name: "Community Reviews", enabled: true },
       ],
     },
+    buy2get1Offer: { enabled: true, title: "BUY 2 GET 1 FREE" },
   };
 
   const merged = mergeWithDefaults(legacySavedConfig);
@@ -47,6 +52,11 @@ async function main() {
     ],
     "Navigation must contain exact 5 canonical items without Contact or Shop",
   );
+  assert.equal(
+    merged.buy2get1Offer?.enabled,
+    false,
+    "BUY 2 GET 1 FREE offer must remain disabled after config merge",
+  );
 
   const secIds = merged.sectionOrder.sections.map((s) => s.id);
   const featIdx = secIds.indexOf("featuredProducts");
@@ -54,16 +64,18 @@ async function main() {
   assert.equal(secIds[featIdx + 1], "denimDrop", "denimDrop must appear directly after featuredProducts");
   assert.equal(secIds[featIdx + 2], "pairAndSave", "pairAndSave must appear directly after denimDrop");
 
-  // 2. Product normalization for Denim waist sizes & Fit
+  // 2. Product normalization for Denim waist sizes, Fit & isBestSeller
   const normalizedDenim = normalizeProductInput({
     title: "Raw Baggy Heavyweight Denim",
     category: "denim",
     fit: "Baggy",
+    isBestSeller: true,
     price: "2499",
     stock: "50",
   });
   assert.equal(normalizedDenim.category, "denim");
   assert.equal(normalizedDenim.fit, "Baggy");
+  assert.equal(normalizedDenim.is_best_seller, 1);
   assert.deepEqual(normalizedDenim.sizes, [...DENIM_WAIST_SIZES]);
 
   assert.equal(
@@ -89,7 +101,7 @@ async function main() {
   assert.equal(fixedPricing.discountAmount, 999);
   assert.equal(fixedPricing.finalPrice, 2999);
 
-  // 4. Dynamic cart pair matching, clean reversion & B2G1 non-stacking
+  // 4. Dynamic cart pair matching & clean reversion on item removal
   const rules: BundleRuleInput[] = [
     {
       id: "bnd_test_1",
@@ -127,77 +139,77 @@ async function main() {
   const resFull = calculateBundleDiscounts(pairedCart, rules);
   assert.equal(resFull.discountAmount, 600, "Matched pair saves ₹600");
   assert.equal(resFull.matchedBundles.length, 1);
-  assert.equal(resFull.pairedCountByVariantId["prod_tee_1|L|Black"], 1);
-  assert.equal(resFull.pairedCountByVariantId["prod_denim_1|32|Indigo"], 1);
 
-  // Clean reversion when Denim is removed
   const resPartial = calculateBundleDiscounts([pairedCart[0]], rules);
   assert.equal(resPartial.discountAmount, 0, "Removing one item reverts remaining item to ₹0 discount");
   assert.equal(resPartial.matchedBundles.length, 0);
 
-  // Prevent B2G1 stacking onto paired bundle items + single extra item
-  const mixedCart = [
-    ...pairedCart,
-    {
-      variantId: "prod_tee_2|M|Black",
-      productId: "prod_tee_2",
-      productHandle: "goku-oversized-tee",
-      productTitle: "Goku Oversized Tee",
-      price: { amount: "1299", currencyCode: "INR" },
-      quantity: 1,
-    },
-  ];
-  const b2g1AfterBundle = calculateBuy2Get1Discount(
-    mixedCart,
-    { enabled: true, title: "BUY 2 GET 1 FREE", subtitle: "", badgeText: "B2G1", appliesTo: "all" },
-    resFull.pairedCountByVariantId,
-  );
-  assert.equal(
-    b2g1AfterBundle.discountAmount,
-    0,
-    "Paired items must be excluded from B2G1 count so promos do not double-stack",
-  );
-  assert.equal(
-    b2g1AfterBundle.eligibleUnitsCount,
-    1,
-    "Only the 1 unpaired tee remains eligible toward next B2G1",
-  );
-
-  // 5. Database schema & CRUD verification across mockSql / active SQL engine
+  // 5. Database schema, Category Best Sellers filtering & Bundles CRUD
   await ensureDbSchema();
   const sql = getSql();
 
-  const teeId = `test_tee_${Date.now()}`;
-  const denimId = `test_denim_${Date.now()}`;
-  const bundleId = `test_bnd_${Date.now()}`;
+  const ts = Date.now();
+  const menBsId = `test_men_bs_${ts}`;
+  const womenBsId = `test_women_bs_${ts}`;
+  const denimBsId = `test_denim_bs_${ts}`;
+  const bundleId = `bnd_test_${ts}`;
 
   await sql`
-    INSERT INTO products (id, name, slug, price, category, fit, collection, sizes, colors, stock_quantity, is_active)
-    VALUES (${teeId}, 'Test Graphic Tee', ${teeId}, 1499, 'Oversized Tees', null, 'featured', '["S","M","L","XL","XXL"]', '["Black"]', 20, true)
+    INSERT INTO products (id, name, slug, price, category, fit, collection, department, is_best_seller, sizes, colors, stock_quantity, is_active)
+    VALUES (${menBsId}, 'Men Marked Best Seller Tee', ${menBsId}, 1499, 'Oversized Tees', null, 'featured', 'men', 1, '["S","M","L","XL","XXL"]', '["Black"]', 20, true)
   `;
   await sql`
-    INSERT INTO products (id, name, slug, price, category, fit, collection, sizes, colors, stock_quantity, is_active)
-    VALUES (${denimId}, 'Test Baggy Denim', ${denimId}, 2499, 'denim', 'Baggy', 'denim', '["28","30","32","34","36"]', '["Indigo"]', 30, true)
+    INSERT INTO products (id, name, slug, price, category, fit, collection, department, is_best_seller, sizes, colors, stock_quantity, is_active)
+    VALUES (${womenBsId}, 'Women Marked Best Seller Tee', ${womenBsId}, 1399, 'Baby Tees', null, 'featured', 'women', 1, '["S","M","L","XL","XXL"]', '["White"]', 20, true)
+  `;
+  await sql`
+    INSERT INTO products (id, name, slug, price, category, fit, collection, department, is_best_seller, sizes, colors, stock_quantity, is_active)
+    VALUES (${denimBsId}, 'Denim Marked Best Seller Jeans', ${denimBsId}, 2499, 'denim', 'Baggy', 'denim', 'unisex', 1, '["28","30","32","34","36"]', '["Indigo"]', 30, true)
   `;
   await sql`
     INSERT INTO product_bundles (id, title, top_product_id, bottom_product_id, discount_type, discount_value, is_active, featured_on_home, display_order)
-    VALUES (${bundleId}, 'Test Fit Pack', ${teeId}, ${denimId}, 'percentage', 15, 1, 1, 0)
+    VALUES (${bundleId}, 'Test Fit Pack', ${menBsId}, ${denimBsId}, 'percentage', 15, 1, 1, 0)
   `;
 
-  const denimRows = await sql`SELECT id, category, fit, sizes FROM products WHERE id = ${denimId}`;
-  assert.equal(denimRows.length, 1);
-  assert.equal(denimRows[0].fit, "Baggy");
-  assert.equal(denimRows[0].category, "denim");
+  invalidateCatalogCache();
+  const [menBest, womenBest, denimBest] = await Promise.all([
+    getCategoryBestSellersDirect("men"),
+    getCategoryBestSellersDirect("women"),
+    getCategoryBestSellersDirect("denim"),
+  ]);
+
+  assert.ok(
+    menBest.some((p) => p.node.id === menBsId),
+    "Men Best Sellers must include Men product marked isBestSeller=true",
+  );
+  assert.ok(
+    !menBest.some((p) => p.node.id === womenBsId),
+    "Men Best Sellers must exclude Women-only products",
+  );
+  assert.ok(
+    womenBest.some((p) => p.node.id === womenBsId),
+    "Women Best Sellers must include Women product marked isBestSeller=true",
+  );
+  assert.ok(
+    denimBest.some((p) => p.node.id === denimBsId && p.node.fit === "Baggy"),
+    "Denim Best Sellers must include Denim product marked isBestSeller=true with Baggy fit",
+  );
+  assert.ok(
+    !denimBest.some((p) => p.node.id === menBsId),
+    "Denim Best Sellers must exclude non-Denim tees",
+  );
 
   const bundleRows = await sql`SELECT id, title, top_product_id, bottom_product_id FROM product_bundles WHERE id = ${bundleId}`;
   assert.equal(bundleRows.length, 1);
   assert.equal(bundleRows[0].title, "Test Fit Pack");
 
   await sql`DELETE FROM product_bundles WHERE id = ${bundleId}`;
-  await sql`DELETE FROM products WHERE id = ${teeId}`;
-  await sql`DELETE FROM products WHERE id = ${denimId}`;
+  await sql`DELETE FROM products WHERE id = ${menBsId}`;
+  await sql`DELETE FROM products WHERE id = ${womenBsId}`;
+  await sql`DELETE FROM products WHERE id = ${denimBsId}`;
+  invalidateCatalogCache();
 
-  console.log("ALL DENIM & BUNDLE TESTS PASSED!");
+  console.log("ALL DENIM, B2G1 REMOVAL & CATEGORY BEST SELLERS TESTS PASSED!");
 }
 
 main().catch((err) => {

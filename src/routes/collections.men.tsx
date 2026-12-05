@@ -333,7 +333,7 @@ export function MenCollectionPage() {
         <section className="border-b border-[#F3F3F3] bg-[#F3F3F3]/50 py-16 md:py-24">
           <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-12">
             <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
-              <Link to="/men/best-sellers" className="group block">
+              <Link to="/collections/men/best-sellers" className="group block">
                 <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#ED171F]">
                   <TrendingUp className="h-3.5 w-3.5" /> Verified Customer Favorites
                 </div>
@@ -342,7 +342,7 @@ export function MenCollectionPage() {
                 </h2>
               </Link>
               <Link
-                to="/men/best-sellers"
+                to="/collections/men/best-sellers"
                 className="text-xs font-bold uppercase tracking-wider text-[#111111] hover:text-[#ED171F] flex items-center gap-1.5 transition"
               >
                 Shop Best Sellers <ArrowRight className="h-4 w-4" />
@@ -527,33 +527,44 @@ export function MenCollectionPage() {
           </div>
 
           {/* Active Category Pills */}
-          <div className="mb-8 flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => updateSearch({ category: undefined })}
-              className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition ${
-                !searchParams.category
-                  ? "bg-[#111111] text-white"
-                  : "bg-[#F3F3F3] text-[#111111] hover:bg-[#111111]/10"
-              }`}
+          <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => updateSearch({ category: undefined })}
+                className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition cursor-pointer ${
+                  !searchParams.category
+                    ? "bg-[#111111] text-white"
+                    : "bg-[#F3F3F3] text-[#111111] hover:bg-[#111111]/10"
+                }`}
+              >
+                All Men
+              </button>
+              {categories.map((c: any) => {
+                const active = searchParams.category?.toLowerCase() === c.name.toLowerCase();
+                return (
+                  <button
+                    key={c.id}
+                    onClick={() => updateSearch({ category: active ? undefined : c.name })}
+                    className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition cursor-pointer ${
+                      active
+                        ? "bg-[#111111] text-white"
+                        : "bg-[#F3F3F3] text-[#111111] hover:bg-[#111111]/10"
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                );
+              })}
+            </div>
+
+            <Link
+              to="/collections/men/best-sellers"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#ED171F] px-4 py-1.5 text-xs font-black uppercase tracking-wider text-white hover:bg-[#111111] transition-colors shadow-2xs"
             >
-              All Men
-            </button>
-            {categories.map((c: any) => {
-              const active = searchParams.category?.toLowerCase() === c.name.toLowerCase();
-              return (
-                <button
-                  key={c.id}
-                  onClick={() => updateSearch({ category: active ? undefined : c.name })}
-                  className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition ${
-                    active
-                      ? "bg-[#111111] text-white"
-                      : "bg-[#F3F3F3] text-[#111111] hover:bg-[#111111]/10"
-                  }`}
-                >
-                  {c.name}
-                </button>
-              );
-            })}
+              <TrendingUp className="h-3.5 w-3.5" />
+              Best Sellers
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
 
           {/* Products Grid */}

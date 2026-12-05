@@ -62,6 +62,7 @@ export type ProductFormValues = {
   department: "men" | "women" | "unisex";
   productionType?: "dtf" | "embroidery";
   isFeatured?: boolean;
+  isBestSeller?: boolean;
   images: string[];
   colors: string[];
   colorVariants?: ProductColorVariant[];
@@ -1684,6 +1685,7 @@ const EMPTY_FORM: ProductFormValues = {
   department: "men",
   productionType: "dtf",
   isFeatured: false,
+  isBestSeller: false,
   images: [],
   colors: ["Black"],
   colorVariants: [],
@@ -1730,6 +1732,7 @@ export function ProductForm({
     collection: initial?.collection || "",
     fit: initial?.fit || "",
     isFeatured: Boolean(initial?.isFeatured),
+    isBestSeller: Boolean(initial?.isBestSeller),
     mrp: initial?.mrp ?? "",
     isTaxInclusive: initial?.isTaxInclusive !== false,
     highlights: initial?.highlights ?? [],
@@ -2120,6 +2123,15 @@ export function ProductForm({
                 className="h-4 w-4 rounded border-border accent-foreground"
               />
               <span>Featured product</span>
+            </label>
+            <label className="flex items-center gap-2 text-sm cursor-pointer select-none font-semibold text-brand-red">
+              <input
+                type="checkbox"
+                checked={Boolean(values.isBestSeller)}
+                onChange={(e) => set("isBestSeller", e.target.checked)}
+                className="h-4 w-4 rounded border-brand-red accent-brand-red"
+              />
+              <span>Mark as Best Seller (shown on Category Best Sellers page)</span>
             </label>
           </div>
         </div>

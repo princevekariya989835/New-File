@@ -22,9 +22,9 @@ async function verify() {
   assert.ok(html1.includes("33") && html1.includes("% OFF"), "Has 33% OFF discount badge");
   console.log("✓ Product Title, Selling Price (₹599), MRP (₹899), and 33% OFF discount verified");
 
-  // Verify Offer Banner
-  assert.ok(html1.includes("Buy 2 Get 1 Free") || html1.includes("BUY 2 GET 1 FREE") || html1.includes("SPECIAL OFFER"), "Has promotional offer banner");
-  console.log("✓ Special Offer Banner (SPECIAL OFFER: Buy 2 Get 1 Free) verified");
+  // Verify BUY 2 GET 1 FREE removal
+  assert.ok(!html1.includes("Buy 2 Get 1 Free") && !html1.includes("BUY 2 GET 1 FREE"), "B2G1 promo banner must be removed");
+  console.log("✓ BUY 2 GET 1 FREE banner confirmed removed");
 
   // Verify Purchase Buttons & Controls
   assert.ok(html1.includes("Add to Cart") || html1.includes("Add to Bag"), "Has Add to Cart button");

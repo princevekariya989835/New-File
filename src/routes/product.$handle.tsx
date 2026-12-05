@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import { fetchProductByHandle, fetchProducts, formatPrice, isDenimProductNode } from "@/lib/catalog";
 import { ProductGallery } from "@/components/product/product-gallery";
-import { ProductPromotionalBanner } from "@/components/product/product-promotional-banner";
 import {
   CompactProductBenefitIcons,
   ProductBenefitsStrip,
@@ -683,18 +682,8 @@ function ProductPage() {
           {/* 4 COMPACT BENEFIT ICONS (Directly below description) */}
           <CompactProductBenefitIcons category={p.productType} />
 
-          {/* PROMOTIONAL OFFER BANNER */}
-          <div className="mt-1">
-            <ProductPromotionalBanner
-              offers={p.offers}
-              productId={p.productId}
-              productTitle={p.title}
-              category={p.productType}
-            />
-          </div>
-
           {/* OPTIONS: SIZE & COLOR SELECTION */}
-          <div className="mt-5 space-y-4">
+          <div className="mt-4 space-y-4">
             {/* 1. SIZE SELECTOR (Prioritized first as in reference) */}
             {(() => {
               const sizeOpt = p.options.find((opt) => opt.name.toLowerCase() === "size");

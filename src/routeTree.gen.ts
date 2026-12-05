@@ -84,10 +84,11 @@ import { Route as ApiStorefrontNavigationRouteImport } from './routes/api/storef
 import { Route as ApiStorefrontSettingsRouteImport } from './routes/api/storefront/settings'
 import { Route as ApiZippyyAuthTestRouteImport } from './routes/api/zippyy.auth-test'
 import { Route as ApiZippyyWebhookRouteImport } from './routes/api/zippyy.webhook'
-import { Route as CollectionsMenBestSellersRouteImport } from './routes/collections.men.best-sellers'
+import { Route as CollectionsDenimBestSellersRouteImport } from './routes/collections.denim_.best-sellers'
 import { Route as CollectionsMenLatestEditionRouteImport } from './routes/collections.men.latest-edition'
-import { Route as CollectionsWomenBestSellersRouteImport } from './routes/collections.women.best-sellers'
+import { Route as CollectionsMenBestSellersRouteImport } from './routes/collections.men_.best-sellers'
 import { Route as CollectionsWomenLatestEditionRouteImport } from './routes/collections.women.latest-edition'
+import { Route as CollectionsWomenBestSellersRouteImport } from './routes/collections.women_.best-sellers'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -539,11 +540,11 @@ const ApiZippyyWebhookRoute = ApiZippyyWebhookRouteImport.update({
   path: '/api/zippyy/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CollectionsMenBestSellersRoute =
-  CollectionsMenBestSellersRouteImport.update({
-    id: '/best-sellers',
-    path: '/best-sellers',
-    getParentRoute: () => CollectionsMenRoute,
+const CollectionsDenimBestSellersRoute =
+  CollectionsDenimBestSellersRouteImport.update({
+    id: '/collections/denim_/best-sellers',
+    path: '/collections/denim/best-sellers',
+    getParentRoute: () => rootRouteImport,
   } as any)
 const CollectionsMenLatestEditionRoute =
   CollectionsMenLatestEditionRouteImport.update({
@@ -551,17 +552,23 @@ const CollectionsMenLatestEditionRoute =
     path: '/latest-edition',
     getParentRoute: () => CollectionsMenRoute,
   } as any)
-const CollectionsWomenBestSellersRoute =
-  CollectionsWomenBestSellersRouteImport.update({
-    id: '/best-sellers',
-    path: '/best-sellers',
-    getParentRoute: () => CollectionsWomenRoute,
+const CollectionsMenBestSellersRoute =
+  CollectionsMenBestSellersRouteImport.update({
+    id: '/collections/men_/best-sellers',
+    path: '/collections/men/best-sellers',
+    getParentRoute: () => rootRouteImport,
   } as any)
 const CollectionsWomenLatestEditionRoute =
   CollectionsWomenLatestEditionRouteImport.update({
     id: '/latest-edition',
     path: '/latest-edition',
     getParentRoute: () => CollectionsWomenRoute,
+  } as any)
+const CollectionsWomenBestSellersRoute =
+  CollectionsWomenBestSellersRouteImport.update({
+    id: '/collections/women_/best-sellers',
+    path: '/collections/women/best-sellers',
+    getParentRoute: () => rootRouteImport,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -638,10 +645,11 @@ export interface FileRoutesByFullPath {
   '/api/storefront/settings': typeof ApiStorefrontSettingsRoute
   '/api/zippyy/auth-test': typeof ApiZippyyAuthTestRoute
   '/api/zippyy/webhook': typeof ApiZippyyWebhookRoute
-  '/collections/men/best-sellers': typeof CollectionsMenBestSellersRoute
+  '/collections/denim/best-sellers': typeof CollectionsDenimBestSellersRoute
   '/collections/men/latest-edition': typeof CollectionsMenLatestEditionRoute
-  '/collections/women/best-sellers': typeof CollectionsWomenBestSellersRoute
+  '/collections/men/best-sellers': typeof CollectionsMenBestSellersRoute
   '/collections/women/latest-edition': typeof CollectionsWomenLatestEditionRoute
+  '/collections/women/best-sellers': typeof CollectionsWomenBestSellersRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
 }
 export interface FileRoutesByTo {
@@ -717,10 +725,11 @@ export interface FileRoutesByTo {
   '/api/storefront/settings': typeof ApiStorefrontSettingsRoute
   '/api/zippyy/auth-test': typeof ApiZippyyAuthTestRoute
   '/api/zippyy/webhook': typeof ApiZippyyWebhookRoute
-  '/collections/men/best-sellers': typeof CollectionsMenBestSellersRoute
+  '/collections/denim/best-sellers': typeof CollectionsDenimBestSellersRoute
   '/collections/men/latest-edition': typeof CollectionsMenLatestEditionRoute
-  '/collections/women/best-sellers': typeof CollectionsWomenBestSellersRoute
+  '/collections/men/best-sellers': typeof CollectionsMenBestSellersRoute
   '/collections/women/latest-edition': typeof CollectionsWomenLatestEditionRoute
+  '/collections/women/best-sellers': typeof CollectionsWomenBestSellersRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
 }
 export interface FileRoutesById {
@@ -799,10 +808,11 @@ export interface FileRoutesById {
   '/api/storefront/settings': typeof ApiStorefrontSettingsRoute
   '/api/zippyy/auth-test': typeof ApiZippyyAuthTestRoute
   '/api/zippyy/webhook': typeof ApiZippyyWebhookRoute
-  '/collections/men/best-sellers': typeof CollectionsMenBestSellersRoute
+  '/collections/denim_/best-sellers': typeof CollectionsDenimBestSellersRoute
   '/collections/men/latest-edition': typeof CollectionsMenLatestEditionRoute
-  '/collections/women/best-sellers': typeof CollectionsWomenBestSellersRoute
+  '/collections/men_/best-sellers': typeof CollectionsMenBestSellersRoute
   '/collections/women/latest-edition': typeof CollectionsWomenLatestEditionRoute
+  '/collections/women_/best-sellers': typeof CollectionsWomenBestSellersRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
 }
 export interface FileRouteTypes {
@@ -881,10 +891,11 @@ export interface FileRouteTypes {
     | '/api/storefront/settings'
     | '/api/zippyy/auth-test'
     | '/api/zippyy/webhook'
-    | '/collections/men/best-sellers'
+    | '/collections/denim/best-sellers'
     | '/collections/men/latest-edition'
-    | '/collections/women/best-sellers'
+    | '/collections/men/best-sellers'
     | '/collections/women/latest-edition'
+    | '/collections/women/best-sellers'
     | '/admin/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -960,10 +971,11 @@ export interface FileRouteTypes {
     | '/api/storefront/settings'
     | '/api/zippyy/auth-test'
     | '/api/zippyy/webhook'
-    | '/collections/men/best-sellers'
+    | '/collections/denim/best-sellers'
     | '/collections/men/latest-edition'
-    | '/collections/women/best-sellers'
+    | '/collections/men/best-sellers'
     | '/collections/women/latest-edition'
+    | '/collections/women/best-sellers'
     | '/admin'
   id:
     | '__root__'
@@ -1041,10 +1053,11 @@ export interface FileRouteTypes {
     | '/api/storefront/settings'
     | '/api/zippyy/auth-test'
     | '/api/zippyy/webhook'
-    | '/collections/men/best-sellers'
+    | '/collections/denim_/best-sellers'
     | '/collections/men/latest-edition'
-    | '/collections/women/best-sellers'
+    | '/collections/men_/best-sellers'
     | '/collections/women/latest-edition'
+    | '/collections/women_/best-sellers'
     | '/_authenticated/admin/'
   fileRoutesById: FileRoutesById
 }
@@ -1091,6 +1104,9 @@ export interface RootRouteChildren {
   ApiStorefrontSettingsRoute: typeof ApiStorefrontSettingsRoute
   ApiZippyyAuthTestRoute: typeof ApiZippyyAuthTestRoute
   ApiZippyyWebhookRoute: typeof ApiZippyyWebhookRoute
+  CollectionsDenimBestSellersRoute: typeof CollectionsDenimBestSellersRoute
+  CollectionsMenBestSellersRoute: typeof CollectionsMenBestSellersRoute
+  CollectionsWomenBestSellersRoute: typeof CollectionsWomenBestSellersRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1620,12 +1636,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiZippyyWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/collections/men/best-sellers': {
-      id: '/collections/men/best-sellers'
-      path: '/best-sellers'
-      fullPath: '/collections/men/best-sellers'
-      preLoaderRoute: typeof CollectionsMenBestSellersRouteImport
-      parentRoute: typeof CollectionsMenRoute
+    '/collections/denim_/best-sellers': {
+      id: '/collections/denim_/best-sellers'
+      path: '/collections/denim/best-sellers'
+      fullPath: '/collections/denim/best-sellers'
+      preLoaderRoute: typeof CollectionsDenimBestSellersRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/collections/men/latest-edition': {
       id: '/collections/men/latest-edition'
@@ -1634,12 +1650,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CollectionsMenLatestEditionRouteImport
       parentRoute: typeof CollectionsMenRoute
     }
-    '/collections/women/best-sellers': {
-      id: '/collections/women/best-sellers'
-      path: '/best-sellers'
-      fullPath: '/collections/women/best-sellers'
-      preLoaderRoute: typeof CollectionsWomenBestSellersRouteImport
-      parentRoute: typeof CollectionsWomenRoute
+    '/collections/men_/best-sellers': {
+      id: '/collections/men_/best-sellers'
+      path: '/collections/men/best-sellers'
+      fullPath: '/collections/men/best-sellers'
+      preLoaderRoute: typeof CollectionsMenBestSellersRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/collections/women/latest-edition': {
       id: '/collections/women/latest-edition'
@@ -1647,6 +1663,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/collections/women/latest-edition'
       preLoaderRoute: typeof CollectionsWomenLatestEditionRouteImport
       parentRoute: typeof CollectionsWomenRoute
+    }
+    '/collections/women_/best-sellers': {
+      id: '/collections/women_/best-sellers'
+      path: '/collections/women/best-sellers'
+      fullPath: '/collections/women/best-sellers'
+      preLoaderRoute: typeof CollectionsWomenBestSellersRouteImport
+      parentRoute: typeof rootRouteImport
     }
   }
 }
@@ -1756,12 +1779,10 @@ const WomenRouteChildren: WomenRouteChildren = {
 const WomenRouteWithChildren = WomenRoute._addFileChildren(WomenRouteChildren)
 
 interface CollectionsMenRouteChildren {
-  CollectionsMenBestSellersRoute: typeof CollectionsMenBestSellersRoute
   CollectionsMenLatestEditionRoute: typeof CollectionsMenLatestEditionRoute
 }
 
 const CollectionsMenRouteChildren: CollectionsMenRouteChildren = {
-  CollectionsMenBestSellersRoute: CollectionsMenBestSellersRoute,
   CollectionsMenLatestEditionRoute: CollectionsMenLatestEditionRoute,
 }
 
@@ -1770,12 +1791,10 @@ const CollectionsMenRouteWithChildren = CollectionsMenRoute._addFileChildren(
 )
 
 interface CollectionsWomenRouteChildren {
-  CollectionsWomenBestSellersRoute: typeof CollectionsWomenBestSellersRoute
   CollectionsWomenLatestEditionRoute: typeof CollectionsWomenLatestEditionRoute
 }
 
 const CollectionsWomenRouteChildren: CollectionsWomenRouteChildren = {
-  CollectionsWomenBestSellersRoute: CollectionsWomenBestSellersRoute,
   CollectionsWomenLatestEditionRoute: CollectionsWomenLatestEditionRoute,
 }
 
@@ -1825,6 +1844,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiStorefrontSettingsRoute: ApiStorefrontSettingsRoute,
   ApiZippyyAuthTestRoute: ApiZippyyAuthTestRoute,
   ApiZippyyWebhookRoute: ApiZippyyWebhookRoute,
+  CollectionsDenimBestSellersRoute: CollectionsDenimBestSellersRoute,
+  CollectionsMenBestSellersRoute: CollectionsMenBestSellersRoute,
+  CollectionsWomenBestSellersRoute: CollectionsWomenBestSellersRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1649,6 +1649,7 @@ export function getSql() {
         const rawStock = getVal("stock_quantity");
         const rawActive = getVal("is_active");
         const rawFeatured = getVal("is_featured");
+        const rawBestSeller = getVal("is_best_seller");
 
         const existingIdx = _mockProducts.findIndex((p) => String(p.id) === String(id));
         const newProd = {
@@ -1676,6 +1677,13 @@ export function getSql() {
           stock_quantity: rawStock !== undefined && rawStock !== null ? Number(rawStock) : 25,
           is_active: rawActive !== undefined ? (rawActive === false || rawActive === 0 ? 0 : 1) : 1,
           is_featured: rawFeatured ? 1 : 0,
+          is_best_seller:
+            rawBestSeller === 1 ||
+            rawBestSeller === true ||
+            rawBestSeller === "1" ||
+            rawBestSeller === "true"
+              ? 1
+              : 0,
           tags: parseJsonVal(getVal("tags"), ["New"]),
           features: parseJsonVal(getVal("features"), []),
           care_instructions: parseJsonVal(getVal("care_instructions"), []),
@@ -2252,6 +2260,16 @@ export async function ensureDbSchema() {
             }
             try {
               await sql`CREATE INDEX IF NOT EXISTS idx_products_category_fit ON products (category, fit)`;
+            } catch {
+              /* index setup handled */
+            }
+            try {
+              await sql`ALTER TABLE products ADD COLUMN is_best_seller INTEGER NOT NULL DEFAULT 0`;
+            } catch {
+              /* column may already exist */
+            }
+            try {
+              await sql`CREATE INDEX IF NOT EXISTS idx_products_best_seller ON products (category, department, is_best_seller, is_active)`;
             } catch {
               /* index setup handled */
             }

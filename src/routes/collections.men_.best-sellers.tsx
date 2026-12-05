@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { FeaturedCollectionView } from "@/components/featured-collection-view";
+import { CategoryBestSellersView } from "@/components/category-best-sellers-view";
 
-export const Route = createFileRoute("/collections/men/best-sellers")({
+export const Route = createFileRoute("/collections/men_/best-sellers")({
   head: () => ({
     meta: [
       { title: "Men's Best Sellers | RIOTOUS Heavyweight Streetwear" },
@@ -27,15 +27,5 @@ export const Route = createFileRoute("/collections/men/best-sellers")({
 });
 
 function MensBestSellersPage() {
-  return (
-    <FeaturedCollectionView
-      collectionId="men_best_sellers"
-      fallbackTitle="MEN'S BEST SELLERS"
-      fallbackSubtitle="Verified customer favorites and top-selling heavyweight streetwear engineered for men."
-      department="men"
-      collectionType="best_sellers"
-      backToDepartmentPath="/collections/men"
-    />
-  );
+  return <CategoryBestSellersView category="men" />;
 }
-

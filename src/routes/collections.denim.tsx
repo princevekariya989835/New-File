@@ -9,10 +9,11 @@ import {
 } from "@/lib/catalog";
 import { DenimProductCard } from "@/components/denim-product-card";
 import { DenimSizeGuideModal } from "@/components/denim-size-guide-modal";
+import { PairAndSaveSection } from "@/components/home/denim-pair-sections";
 import { ShopSkeleton } from "@/components/shop/shop-skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ArrowRight, Layers, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowRight, Layers, Search, SlidersHorizontal, TrendingUp, X } from "lucide-react";
 
 type DenimSearch = {
   fit?: string;
@@ -64,7 +65,7 @@ export function DenimCollectionPage() {
     staleTime: 1000 * 60,
   });
 
-  const allDenim: CatalogProduct[] = denimQuery.data || [];
+  const allDenim: CatalogProduct[] = useMemo(() => denimQuery.data || [], [denimQuery.data]);
 
   const updateSearch = (patch: Partial<DenimSearch>) => {
     navigate({
@@ -165,59 +166,101 @@ export function DenimCollectionPage() {
     Boolean(searchParams.q) ||
     onlyInStock;
 
+  const editorialHeroImage =
+    allDenim[0]?.node?.images?.edges?.[0]?.node?.url || "/assets/denim-editorial-hero.jpg";
+
   return (
     <div className="min-h-screen bg-white text-[#111111] selection:bg-[#ED171F] selection:text-white">
       {/* ======================================================== */}
-      {/* EDITORIAL HERO BANNER — Safe vertical padding prevents clipping */}
+      {/* SECTION 1: HERO (Exact Parity with Men / Women Collections) */}
       {/* ======================================================== */}
-      <section className="relative bg-[#0B0B0D] text-white overflow-hidden">
-        <div
-          className="absolute inset-0 bg-gradient-to-br from-[#17171B] via-[#0B0B0D] to-[#1a0507] opacity-95"
-          aria-hidden="true"
-        />
-        <div
-          className="absolute -right-24 top-0 h-full w-1/2 bg-radial from-[#ED171F]/20 via-transparent to-transparent blur-3xl pointer-events-none"
-          aria-hidden="true"
-        />
+      <section className="relative overflow-hidden border-b border-[#F3F3F3] bg-white pt-24 md:pt-28">
+        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-12">
+          <div className="grid min-h-[540px] items-center gap-10 py-10 lg:py-12 lg:grid-cols-12 lg:gap-16">
+            {/* Left Content Column (relative z-10 guarantees zero clipping behind hero imagery) */}
+            <div className="relative z-10 space-y-6 lg:col-span-6">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#111111]/10 bg-[#F3F3F3] px-3.5 py-1 text-xs font-bold uppercase tracking-widest text-[#ED171F]">
+                <Layers className="h-3.5 w-3.5" />
+                HEAVYWEIGHT DENIM · STREETWEAR FITS
+              </div>
 
-        <div className="relative z-10 mx-auto max-w-[1440px] px-4 sm:px-6 md:px-12 pt-14 pb-16 sm:pt-16 sm:pb-20 md:py-24">
-          <div className="max-w-3xl">
-            <span className="inline-flex items-center gap-2 rounded-full bg-[#ED171F] px-3.5 py-1 text-[10px] font-black uppercase tracking-[0.2em] text-white">
-              <Layers className="h-3 w-3" /> Heavyweight Denim Program
-            </span>
+              <h1 className="text-4xl font-black uppercase tracking-tight text-[#111111] sm:text-6xl md:text-7xl lg:text-8xl leading-[0.95]">
+                DENIM DROP<span className="text-[#ED171F]">.</span>
+              </h1>
 
-            <h1 className="mt-5 font-black uppercase tracking-tight leading-[1.03] text-4xl sm:text-5xl md:text-7xl">
-              RAW STRUCTURE<span className="text-[#ED171F]">.</span>
-              <br />
-              BUILT FOR THE STREET<span className="text-[#ED171F]">.</span>
-            </h1>
+              <p className="max-w-xl text-base text-[#111111]/70 sm:text-lg md:text-xl font-normal leading-relaxed">
+                Structured 14oz–16oz baggy, cargo, and wide-leg silhouettes engineered to stack
+                clean over sneakers and pair effortlessly with heavyweight RIOTOUS tees.
+              </p>
 
-            <p className="mt-5 max-w-xl text-sm sm:text-base text-white/75 leading-relaxed">
-              Engineered 14oz–16oz cotton denim across Baggy, Cargo, Wide-Leg, Straight, and
-              Distressed silhouettes. Cut to pair effortlessly with RIOTOUS heavyweight tees.
-            </p>
+              <div className="flex flex-wrap items-center gap-3.5 pt-2">
+                <Button
+                  size="lg"
+                  onClick={scrollToCatalog}
+                  className="h-13 bg-[#111111] px-8 text-sm font-bold uppercase tracking-wider text-white transition-all hover:bg-[#ED171F] cursor-pointer"
+                >
+                  SHOP DENIM ({allDenim.length})
+                </Button>
+                <Link
+                  to="/collections/denim/best-sellers"
+                  className="inline-flex h-13 items-center gap-2 rounded-md border-2 border-[#111111] bg-transparent px-7 text-sm font-bold uppercase tracking-wider text-[#111111] hover:bg-[#111111] hover:text-white transition-all"
+                >
+                  <TrendingUp className="h-4 w-4 text-[#ED171F]" />
+                  DENIM BEST SELLERS
+                </Link>
+              </div>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Button
-                size="lg"
-                onClick={scrollToCatalog}
-                className="h-12 bg-[#ED171F] hover:bg-white hover:text-[#111111] text-white font-black text-xs uppercase tracking-widest px-7 rounded-none cursor-pointer transition-colors"
-              >
-                SHOP DENIM ({allDenim.length}) <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
-
-              <DenimSizeGuideModal triggerClassName="inline-flex h-12 items-center gap-2 border border-white/30 bg-white/10 backdrop-blur-sm px-6 text-xs font-bold uppercase tracking-widest text-white hover:bg-white hover:text-[#111111] transition-colors cursor-pointer" />
+              <div className="flex flex-wrap items-center gap-6 sm:gap-8 pt-4 text-xs font-semibold uppercase tracking-wider text-[#111111]/60">
+                <div>
+                  <span className="block text-xl font-black text-[#111111]">14OZ–16OZ</span>
+                  Heavyweight Combed Weave
+                </div>
+                <div className="h-8 w-px bg-[#111111]/10" />
+                <div>
+                  <span className="block text-xl font-black text-[#111111]">WAIST 28–36</span>
+                  Baggy, Cargo &amp; Wide-Leg
+                </div>
+              </div>
             </div>
+
+            {/* Right Editorial Campaign Card (links to Denim Best Sellers) */}
+            <Link
+              to="/collections/denim/best-sellers"
+              className="relative lg:col-span-6 block group cursor-pointer"
+            >
+              <div className="relative mx-auto aspect-[4/5] w-full max-w-[540px] overflow-hidden rounded-2xl bg-[#111111] shadow-2xl">
+                <img
+                  src={editorialHeroImage}
+                  alt="RIOTOUS Baggy, Cargo & Wide-Leg Streetwear Denim Campaign"
+                  className="h-full w-full object-cover object-center transition duration-700 group-hover:scale-105"
+                  loading="eager"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent pointer-events-none" />
+                <div className="absolute bottom-6 left-6 right-6 flex items-end justify-between text-white">
+                  <div>
+                    <span className="text-[10px] font-mono uppercase tracking-widest text-white/80">
+                      Editorial Campaign
+                    </span>
+                    <h3 className="text-xl font-bold uppercase tracking-tight group-hover:text-red-400 transition-colors">
+                      Baggy, Cargo &amp; Wide-Leg Cuts
+                    </h3>
+                  </div>
+                  <div className="rounded-full bg-white/20 p-2.5 backdrop-blur-md group-hover:bg-[#ED171F] transition-colors">
+                    <ArrowRight className="h-5 w-5" />
+                  </div>
+                </div>
+              </div>
+            </Link>
           </div>
         </div>
       </section>
 
       {/* ======================================================== */}
-      {/* FIT SHOWCASE BAR + WAIST FILTERS + FULL CATALOG GRID     */}
+      {/* SECTION 2: FILTER, SORT, BEST SELLERS & DENIM GRID       */}
       {/* ======================================================== */}
-      <section ref={catalogRef} className="py-12 md:py-20 bg-white">
+      <section ref={catalogRef} className="py-14 md:py-20 bg-white">
         <div className="mx-auto max-w-[1440px] px-4 sm:px-6 md:px-12">
-          {/* Header & Size Guide Trigger */}
+          {/* Section Header */}
           <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
             <div>
               <span className="text-xs font-bold uppercase tracking-widest text-[#ED171F]">
@@ -226,20 +269,16 @@ export function DenimCollectionPage() {
               <h2 className="text-3xl font-black uppercase tracking-tight text-[#111111] md:text-4xl mt-1">
                 DENIM ARCHIVE
               </h2>
-              <p className="text-xs text-zinc-500 mt-1">
-                Showing {filteredDenim.length} of {allDenim.length} heavyweight denim piece(s)
+              <p className="text-xs text-[#111111]/60 mt-1">
+                Showing {filteredDenim.length} of {allDenim.length} piece(s)
               </p>
             </div>
-            <DenimSizeGuideModal />
+            <DenimSizeGuideModal triggerClassName="inline-flex h-10 items-center gap-2 rounded-xl border border-[#111111]/20 bg-white px-4 text-xs font-bold uppercase tracking-wider text-[#111111] hover:border-[#111111] hover:bg-zinc-50 transition-colors cursor-pointer" />
           </div>
 
-          {/* Filter Pills Row: Fits & Waists */}
-          <div className="mb-8 space-y-4 rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-4 sm:p-5">
-            {/* Fit Filter Chips */}
+          {/* Fit Pills + Best Sellers Pill */}
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-widest text-zinc-500 mr-1 flex items-center gap-1.5">
-                <SlidersHorizontal className="h-3.5 w-3.5" /> Fit:
-              </span>
               {["All", ...DENIM_FITS].map((fitOption) => {
                 const isSelected = activeFit.toLowerCase() === fitOption.toLowerCase();
                 return (
@@ -249,10 +288,10 @@ export function DenimCollectionPage() {
                     onClick={() =>
                       updateSearch({ fit: fitOption === "All" ? undefined : fitOption })
                     }
-                    className={`px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider transition-all cursor-pointer border ${
+                    className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition cursor-pointer ${
                       isSelected
-                        ? "bg-[#111111] text-white border-[#111111]"
-                        : "bg-white text-zinc-700 border-zinc-200 hover:border-[#111111] hover:text-black"
+                        ? "bg-[#111111] text-white"
+                        : "bg-[#F3F3F3] text-[#111111] hover:bg-[#111111]/10"
                     }`}
                   >
                     {fitOption}
@@ -261,99 +300,154 @@ export function DenimCollectionPage() {
               })}
             </div>
 
-            {/* Waist Size Chips + Search + Sort */}
-            <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-zinc-200/70">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-widest text-zinc-500 mr-1">
-                  Waist:
-                </span>
+            <Link
+              to="/collections/denim/best-sellers"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#ED171F] px-4 py-1.5 text-xs font-black uppercase tracking-wider text-white hover:bg-[#111111] transition-colors shadow-2xs"
+            >
+              <TrendingUp className="h-3.5 w-3.5" />
+              Best Sellers
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          {/* Search, Waist Filter & Sort Bar (matching Men/Women layout) */}
+          <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#F3F3F3] bg-[#F3F3F3]/60 p-4">
+            {/* Search Input */}
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#111111]/40" />
+              <Input
+                placeholder="Search denim cuts..."
+                value={localSearch}
+                onChange={(e) => {
+                  setLocalSearch(e.target.value);
+                  updateSearch({ q: e.target.value || undefined });
+                }}
+                className="h-10 pl-9 bg-white text-xs border-transparent focus:border-[#111111]"
+              />
+              {localSearch && (
                 <button
                   type="button"
-                  onClick={() => updateSearch({ waist: undefined })}
-                  className={`px-3 py-1.5 text-xs font-bold uppercase transition-colors cursor-pointer border ${
-                    !activeWaist
-                      ? "bg-[#111111] text-white border-[#111111]"
-                      : "bg-white text-zinc-700 border-zinc-200 hover:border-[#111111]"
-                  }`}
+                  onClick={() => {
+                    setLocalSearch("");
+                    updateSearch({ q: undefined });
+                  }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#111111]/40 hover:text-[#111111] cursor-pointer"
                 >
-                  All
+                  <X className="h-3.5 w-3.5" />
                 </button>
-                {DENIM_WAIST_SIZES.map((w) => {
-                  const selected = activeWaist === w;
-                  return (
-                    <button
-                      key={w}
-                      type="button"
-                      onClick={() => updateSearch({ waist: selected ? undefined : w })}
-                      className={`w-9 h-8 text-xs font-bold transition-colors cursor-pointer border ${
-                        selected
-                          ? "bg-[#ED171F] text-white border-[#ED171F]"
-                          : "bg-white text-zinc-800 border-zinc-200 hover:border-[#111111]"
-                      }`}
-                    >
-                      {w}
-                    </button>
-                  );
-                })}
-              </div>
+              )}
+            </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
-                <div className="relative flex-1 sm:w-60 sm:flex-initial">
-                  <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
-                  <Input
-                    placeholder="Search denim cuts..."
-                    value={localSearch}
-                    onChange={(e) => {
-                      setLocalSearch(e.target.value);
-                      updateSearch({ q: e.target.value || undefined });
-                    }}
-                    className="h-9 pl-9 bg-white text-xs border-zinc-200"
-                  />
-                  {localSearch && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLocalSearch("");
-                        updateSearch({ q: undefined });
-                      }}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-black cursor-pointer"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateSearch({ availability: onlyInStock ? undefined : "in_stock" })
-                  }
-                  className={`h-9 px-3 text-xs font-bold uppercase tracking-wider border transition-colors cursor-pointer ${
-                    onlyInStock
-                      ? "bg-[#111111] text-white border-[#111111]"
-                      : "bg-white text-zinc-700 border-zinc-200 hover:border-[#111111]"
-                  }`}
-                >
-                  In Stock
-                </button>
-
-                <select
-                  aria-label="Sort denim"
-                  value={sortBy}
-                  onChange={(e) =>
-                    updateSearch({ sort: e.target.value === "featured" ? undefined : e.target.value })
-                  }
-                  className="h-9 px-3 text-xs font-bold uppercase tracking-wider bg-white border border-zinc-200 text-[#111111] focus:border-[#111111] cursor-pointer"
-                >
-                  <option value="featured">Sort: Featured</option>
-                  <option value="price-asc">Price: Low to High</option>
-                  <option value="price-desc">Price: High to Low</option>
-                  <option value="newest">Newest Drops</option>
-                </select>
-
-                {hasFilters && (
+            {/* Waist Size Quick Pills */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#111111]/60 mr-1 flex items-center gap-1">
+                <SlidersHorizontal className="h-3.5 w-3.5" /> Waist:
+              </span>
+              <button
+                type="button"
+                onClick={() => updateSearch({ waist: undefined })}
+                className={`h-8 rounded-lg px-2.5 text-xs font-bold uppercase transition cursor-pointer ${
+                  !activeWaist
+                    ? "bg-[#111111] text-white"
+                    : "bg-white text-[#111111] hover:bg-[#111111]/5"
+                }`}
+              >
+                All
+              </button>
+              {DENIM_WAIST_SIZES.map((w) => {
+                const selected = activeWaist === w;
+                return (
                   <button
+                    key={w}
                     type="button"
+                    onClick={() => updateSearch({ waist: selected ? undefined : w })}
+                    className={`h-8 w-8 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      selected
+                        ? "bg-[#ED171F] text-white"
+                        : "bg-white text-[#111111] hover:bg-[#111111]/5"
+                    }`}
+                  >
+                    {w}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Stock & Sort Controls */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  updateSearch({ availability: onlyInStock ? undefined : "in_stock" })
+                }
+                className={`h-10 rounded-lg px-3 text-xs font-medium transition cursor-pointer ${
+                  onlyInStock
+                    ? "bg-[#111111] text-white"
+                    : "bg-white text-[#111111] hover:bg-[#111111]/5"
+                }`}
+              >
+                In Stock Only
+              </button>
+
+              <select
+                aria-label="Sort denim"
+                value={sortBy}
+                onChange={(e) =>
+                  updateSearch({
+                    sort: e.target.value === "featured" ? undefined : e.target.value,
+                  })
+                }
+                className="h-10 rounded-lg border-transparent bg-white px-3 text-xs font-medium text-[#111111] outline-none cursor-pointer"
+              >
+                <option value="featured">Sort: Featured</option>
+                <option value="price-asc">Price: Low to High</option>
+                <option value="price-desc">Price: High to Low</option>
+                <option value="newest">Newest Drops</option>
+              </select>
+
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLocalSearch("");
+                    updateSearch({
+                      fit: undefined,
+                      waist: undefined,
+                      q: undefined,
+                      availability: undefined,
+                      sort: undefined,
+                    });
+                  }}
+                  className="h-10 px-3 text-xs font-semibold text-[#ED171F] hover:underline cursor-pointer"
+                >
+                  Clear All
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Product Grid / Empty State */}
+          {denimQuery.isLoading ? (
+            <ShopSkeleton count={8} />
+          ) : filteredDenim.length > 0 ? (
+            <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+              {filteredDenim.map((product) => (
+                <DenimProductCard key={product.node.id} product={product} />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-3xl border border-dashed border-[#111111]/20 bg-[#FAFAFA] p-12 sm:p-16 text-center">
+              <h3 className="text-xl font-black uppercase tracking-tight text-[#111111]">
+                {hasFilters ? `No ${activeFit !== "All" ? `${activeFit} ` : ""}Denim Found` : "Denim Drop Coming Soon"}
+              </h3>
+              <p className="mt-2 text-xs sm:text-sm text-[#111111]/60 max-w-md mx-auto">
+                {hasFilters
+                  ? "No heavyweight denim matched those active filters. Reset to browse the full RIOTOUS Denim archive."
+                  : "New Baggy, Cargo, and Wide-Leg denim cuts are currently being stocked."}
+              </p>
+              <div className="mt-6 flex flex-wrap justify-center gap-3">
+                {hasFilters ? (
+                  <Button
                     onClick={() => {
                       setLocalSearch("");
                       updateSearch({
@@ -364,62 +458,32 @@ export function DenimCollectionPage() {
                         sort: undefined,
                       });
                     }}
-                    className="h-9 px-3 text-xs font-bold uppercase text-[#ED171F] hover:underline cursor-pointer"
+                    className="h-11 rounded-xl bg-[#111111] px-7 text-xs font-black uppercase tracking-widest text-white hover:bg-[#ED171F] cursor-pointer"
                   >
-                    Clear All
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Product Grid */}
-          {denimQuery.isLoading ? (
-            <ShopSkeleton count={8} />
-          ) : filteredDenim.length > 0 ? (
-            <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
-              {filteredDenim.map((product) => (
-                <DenimProductCard key={product.node.id} product={product} />
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/70 py-16 px-6 text-center">
-              <p className="text-lg font-black uppercase tracking-tight text-[#111111]">
-                {hasFilters ? "No denim pieces match those filters" : "Denim Drop Coming Soon"}
-              </p>
-              <p className="mt-2 text-xs text-zinc-500 max-w-md mx-auto">
-                {hasFilters
-                  ? "Try clearing your Fit or Waist filter to view the full RIOTOUS Denim catalog."
-                  : "New heavyweight Baggy, Cargo, and Wide-Leg denim cuts are being stocked by our studio."}
-              </p>
-              <div className="mt-6 flex flex-wrap justify-center gap-3">
-                {hasFilters && (
-                  <Button
-                    onClick={() => {
-                      setLocalSearch("");
-                      updateSearch({
-                        fit: undefined,
-                        waist: undefined,
-                        q: undefined,
-                        availability: undefined,
-                      });
-                    }}
-                    className="bg-[#111111] text-white text-xs font-bold uppercase tracking-wider px-6"
-                  >
-                    Reset Filters
+                    View All Denim
                   </Button>
+                ) : (
+                  <Link
+                    to="/collections/men"
+                    className="inline-flex h-11 items-center rounded-xl bg-[#111111] px-7 text-xs font-black uppercase tracking-widest text-white hover:bg-[#ED171F] transition-colors"
+                  >
+                    Shop Heavyweight Tees
+                  </Link>
                 )}
-                <Link
-                  to="/collections/men"
-                  className="inline-flex h-10 items-center px-6 border border-[#111111] text-xs font-bold uppercase tracking-wider text-[#111111] hover:bg-[#111111] hover:text-white transition-colors"
-                >
-                  Shop Streetwear Tees
-                </Link>
               </div>
             </div>
           )}
         </div>
       </section>
+
+      {/* ======================================================== */}
+      {/* SECTION 3: BOTTOM CROSS-SELL STRIP — PAIR AND SAVE       */}
+      {/* ======================================================== */}
+      <PairAndSaveSection
+        showAllBundles
+        kickerText="Tee + Denim Bundle Sets"
+        headingText="PAIR AND SAVE"
+      />
     </div>
   );
 }

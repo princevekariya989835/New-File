@@ -3,7 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Layers, Sparkles } from "lucide-react";
 import { fetchDenimProducts, type CatalogProduct } from "@/lib/catalog";
-import { getHomeFeaturedBundles, type ProductBundlePublic } from "@/lib/bundles.functions";
+import {
+  getHomeFeaturedBundles,
+  getPublicBundles,
+  type ProductBundlePublic,
+} from "@/lib/bundles.functions";
 import { DenimProductCard } from "@/components/denim-product-card";
 import { PairSaveModal } from "@/components/pair-save-modal";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -66,12 +70,20 @@ export function DenimDropSection() {
   );
 }
 
-export function PairAndSaveSection() {
+export function PairAndSaveSection({
+  showAllBundles = false,
+  kickerText = "Bundle & Save Automatically",
+  headingText = "PAIR AND SAVE — COMPLETE THE FIT",
+}: {
+  showAllBundles?: boolean;
+  kickerText?: string;
+  headingText?: string;
+} = {}) {
   const [selectedBundle, setSelectedBundle] = useState<ProductBundlePublic | null>(null);
 
   const { data: bundles = [], isLoading } = useQuery<ProductBundlePublic[]>({
-    queryKey: ["public", "home-bundles"],
-    queryFn: () => getHomeFeaturedBundles(),
+    queryKey: ["public", showAllBundles ? "active-bundles" : "home-bundles"],
+    queryFn: () => (showAllBundles ? getPublicBundles() : getHomeFeaturedBundles()),
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });
@@ -86,10 +98,10 @@ export function PairAndSaveSection() {
         <div className="flex flex-wrap items-end justify-between gap-4 mb-8 md:mb-10">
           <div>
             <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.2em] text-[#ED171F]">
-              <Layers className="h-3.5 w-3.5" /> Bundle &amp; Save Automatically
+              <Layers className="h-3.5 w-3.5" /> {kickerText}
             </span>
             <h2 className="mt-1 font-black text-3xl sm:text-4xl md:text-5xl uppercase tracking-tight text-[#111111]">
-              PAIR AND SAVE — COMPLETE THE FIT
+              {headingText}
             </h2>
           </div>
 

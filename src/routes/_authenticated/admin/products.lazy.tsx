@@ -333,6 +333,7 @@ function ProductsPage() {
             department: editing.department || "men",
             productionType: editing.productionType || (editing as any).production_type || "dtf",
             isFeatured: Boolean(editing.isFeatured),
+            isBestSeller: Boolean(editing.isBestSeller),
             images: editing.images,
             colors: editing.colors,
             colorVariants: editing.colorVariants ?? [],
@@ -667,6 +668,11 @@ function ProductsPage() {
                       {p.isFeatured && (
                         <Badge variant="outline" className="text-[10px] bg-amber-500/10 text-amber-500 border-amber-500/30">
                           Featured
+                        </Badge>
+                      )}
+                      {p.isBestSeller && (
+                        <Badge variant="outline" className="text-[10px] bg-brand-red/10 text-brand-red border-brand-red/30 font-bold">
+                          Best Seller
                         </Badge>
                       )}
                     </div>

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { FeaturedCollectionView } from "@/components/featured-collection-view";
+import { CategoryBestSellersView } from "@/components/category-best-sellers-view";
 
 export const Route = createFileRoute("/women/best-sellers")({
   head: () => ({
@@ -19,21 +19,11 @@ export const Route = createFileRoute("/women/best-sellers")({
       },
       { property: "og:url", content: "https://riotous.store/women/best-sellers" },
     ],
-    links: [{ rel: "canonical", href: "https://riotous.store/women/best-sellers" }],
+    links: [{ rel: "canonical", href: "https://riotous.store/collections/women/best-sellers" }],
   }),
   component: WomensBestSellersDirectPage,
 });
 
 function WomensBestSellersDirectPage() {
-  return (
-    <FeaturedCollectionView
-      collectionId="women_best_sellers"
-      fallbackTitle="WOMEN'S BEST SELLERS"
-      fallbackSubtitle="Curated best-selling streetwear, relaxed silhouettes, and everyday statement tees for women."
-      department="women"
-      collectionType="best_sellers"
-      backToDepartmentPath="/collections/women"
-    />
-  );
+  return <CategoryBestSellersView category="women" />;
 }
-

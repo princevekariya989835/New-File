@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { Gift, Sparkles, Copy, Check, Info } from "lucide-react";
 import { toast } from "sonner";
-import { isItemEligibleForB2G1 } from "@/lib/promotions";
 import type { ProductOffer } from "@/lib/catalog";
 import {
   Dialog,
@@ -19,51 +18,32 @@ export interface ProductPromotionalBannerProps {
 
 export function ProductPromotionalBanner({
   offers = [],
-  productId,
-  productTitle,
-  category,
 }: ProductPromotionalBannerProps) {
   const [termsModalOpen, setTermsModalOpen] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
 
-  // 1. Check for product-specific active offer in database
+  // Only render if there is an explicit non-B2G1 admin offer configured
   const activeOffer = offers.find((o) => {
     if (!o.isActive) return false;
+    const t = (o.title || "").toLowerCase();
+    if (o.discountType === "buy_x_get_y" || t.includes("buy 2 get 1") || t.includes("get 1 free")) {
+      return false;
+    }
     const now = Date.now();
     if (o.startDate && new Date(o.startDate).getTime() > now) return false;
     if (o.endDate && new Date(o.endDate).getTime() < now) return false;
     return true;
   });
 
-  // 2. Check storewide B2G1 eligibility
-  const qualifiesForB2G1 = isItemEligibleForB2G1({
-    productId,
-    productTitle,
-    category,
-  });
-
-  // Resolve banner content (admin configured offer takes priority, otherwise B2G1 apparel promotion)
-  let heading = "SPECIAL OFFER";
-  let title = "Buy 2 Get 1 Free";
-  let description = "Add any 3 t-shirts to your bag to get 1 free. Discount applied automatically at checkout.";
-  let promoCode: string | null = null;
-  let terms: string | null =
-    "• Add any 3 qualifying streetwear items to your cart.\n• The lowest-priced qualifying piece will be discounted to ₹0 automatically at checkout.\n• No coupon code required.\n• Can be combined with storewide free shipping on orders above ₹999.";
-
-  if (activeOffer) {
-    heading = activeOffer.discountType === "buy_x_get_y" ? "SPECIAL OFFER" : "SPECIAL OFFER";
-    title = activeOffer.title;
-    if (activeOffer.description) {
-      description = activeOffer.description;
-    }
-    promoCode = activeOffer.promoCode || null;
-    if (activeOffer.termsAndConditions) {
-      terms = activeOffer.termsAndConditions;
-    }
-  } else if (!qualifiesForB2G1) {
-    // If not eligible for B2G1 and no explicit offer, omit banner cleanly
+  if (!activeOffer) {
     return null;
   }
+
+  const heading = "LIMITED OFFER";
+  const title = activeOffer.title;
+  const description = activeOffer.description || "";
+  const promoCode = activeOffer.promoCode || null;
+  const terms = activeOffer.termsAndConditions || null;
 
   const handleCopyCode = (e: React.MouseEvent) => {
     e.stopPropagation();

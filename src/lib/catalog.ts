@@ -97,6 +97,7 @@ export interface CatalogProductNode {
   collection?: string | null;
   fit?: string | null;
   isFeatured?: boolean;
+  isBestSeller?: boolean;
   highlights?: ProductHighlight[];
   specifications?: ProductSpecification[];
   offers?: ProductOffer[];
@@ -437,6 +438,12 @@ export function toCatalogProduct(row: ProductRow, isListing = false): CatalogPro
       collection: row.collection ?? null,
       fit: row.fit || (row as any).fit || null,
       isFeatured: Boolean(row.is_featured),
+      isBestSeller: Boolean(
+        row.is_best_seller === 1 ||
+          row.is_best_seller === true ||
+          String(row.is_best_seller ?? "") === "1" ||
+          String(row.is_best_seller ?? "").toLowerCase() === "true",
+      ),
       handle: row.slug,
       tags: row.tags ?? [],
       productType: row.category ?? "",
@@ -471,12 +478,14 @@ let _seedPromise: Promise<void> | null = null;
 // Micro-cache (60s TTL) prevents redundant DB hits while ensuring edge consistency
 const _productsCache = new Map<number, { data: CatalogProduct[]; timestamp: number }>();
 const _productHandleCache = new Map<string, { data: CatalogProductNode | null; timestamp: number }>();
+const _bestSellersCache = new Map<string, { data: CatalogProduct[]; timestamp: number }>();
 export const _departmentProductsCache = new Map<string, { data: DepartmentProductsResult; timestamp: number }>();
 const CATALOG_CACHE_TTL = 60_000;
 
 export function invalidateCatalogCache() {
   _productsCache.clear();
   _productHandleCache.clear();
+  _bestSellersCache.clear();
   _departmentProductsCache.clear();
   try {
     import("./product-images").then((m) => m.invalidateImageCache()).catch(() => {});
@@ -632,7 +641,7 @@ export async function getPublishedProducts(first = 200): Promise<CatalogProduct[
         SELECT 
           p.id, p.name, p.slug, p.price, p.mrp, p.compare_at_price, p.is_tax_inclusive, p.currency,
           p.images,
-          p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured,
+          p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured, p.is_best_seller,
           p.sizes, p.colors, p.color_variants, p.stock_quantity, p.is_active, p.tags, p.updated_at
         FROM products p
         WHERE (p.is_active = 1 OR p.is_active = true OR p.is_active = 'true' OR p.is_active = '1' OR p.is_active IS NULL OR LOWER(p.status) = 'active')
@@ -714,6 +723,12 @@ export async function getPublishedProducts(first = 200): Promise<CatalogProduct[
       department: (p.department as "men" | "women" | "unisex") || "men",
       production_type: (p.production_type as "dtf" | "embroidery") || "dtf",
       is_featured: Boolean(p.is_featured),
+      is_best_seller: Boolean(
+        p.is_best_seller === 1 ||
+          p.is_best_seller === true ||
+          p.is_best_seller === "1" ||
+          p.is_best_seller === "true",
+      ),
       sizes: Array.isArray(p.sizes)
         ? p.sizes
         : typeof p.sizes === "string"
@@ -798,7 +813,7 @@ export async function getProductByHandleDirect(handle: string): Promise<CatalogP
           SELECT 
             p.id, p.name, p.slug, p.description, p.details_html, p.price, p.mrp, p.compare_at_price, p.is_tax_inclusive,
             p.features, p.care_instructions, p.manufacturing_info, p.size_measurements,
-            p.currency, p.images, p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured, p.sizes, p.colors, p.color_variants, p.stock_quantity, p.is_active, p.tags, p.updated_at,
+            p.currency, p.images, p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured, p.is_best_seller, p.sizes, p.colors, p.color_variants, p.stock_quantity, p.is_active, p.tags, p.updated_at,
             p.sku, p.front_showcase_image, p.back_showcase_image, p.front_showcase_title, p.front_showcase_subtitle, p.back_showcase_title, p.back_showcase_subtitle
           FROM products p
           WHERE p.slug = ${handle} OR p.id = ${handle} OR p.slug = ${handleKey}
@@ -930,6 +945,12 @@ export async function getProductByHandleDirect(handle: string): Promise<CatalogP
         department: (p.department as "men" | "women" | "unisex") || "men",
         production_type: (p.production_type as "dtf" | "embroidery") || "dtf",
         is_featured: Boolean(p.is_featured),
+        is_best_seller: Boolean(
+          p.is_best_seller === 1 ||
+            p.is_best_seller === true ||
+            p.is_best_seller === "1" ||
+            p.is_best_seller === "true",
+        ),
         sizes: Array.isArray(p.sizes)
           ? p.sizes
           : typeof p.sizes === "string"
@@ -1107,7 +1128,7 @@ export const fetchDepartmentProductsServerFn = createServerFn({ method: "POST" }
       const rows = await sql`
         SELECT 
           p.id, p.name, p.slug, p.description, p.details_html, p.price, p.mrp, p.compare_at_price, p.is_tax_inclusive,
-          p.images, p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured,
+          p.images, p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured, p.is_best_seller,
           p.sizes, p.colors, p.color_variants, p.stock_quantity, p.is_active, p.tags, p.created_at, p.updated_at
         FROM products p
         WHERE (p.is_active = 1 OR p.is_active = true OR p.is_active = 'true' OR p.is_active = '1' OR p.is_active IS NULL OR LOWER(p.status) = 'active')
@@ -1137,6 +1158,12 @@ export const fetchDepartmentProductsServerFn = createServerFn({ method: "POST" }
         department: (p.department as "men" | "women" | "unisex") || "men",
         production_type: (p.production_type as "dtf" | "embroidery") || "dtf",
         is_featured: Boolean(p.is_featured),
+        is_best_seller: Boolean(
+          p.is_best_seller === 1 ||
+            p.is_best_seller === true ||
+            p.is_best_seller === "1" ||
+            p.is_best_seller === "true",
+        ),
         sizes: Array.isArray(p.sizes)
           ? p.sizes
           : typeof p.sizes === "string"
@@ -1339,7 +1366,11 @@ export const fetchDepartmentProductsServerFn = createServerFn({ method: "POST" }
         .map((r) => toCatalogProduct(r, true));
 
       const bestSellersProducts = [...deptBaseProducts]
-        .sort((a, b) => (salesMap.get(String(b.id).toLowerCase()) || 0) - (salesMap.get(String(a.id).toLowerCase()) || 0))
+        .sort((a, b) => {
+          const bsDiff = (b.is_best_seller ? 1 : 0) - (a.is_best_seller ? 1 : 0);
+          if (bsDiff !== 0) return bsDiff;
+          return (salesMap.get(String(b.id).toLowerCase()) || 0) - (salesMap.get(String(a.id).toLowerCase()) || 0);
+        })
         .slice(0, 4)
         .map((r) => toCatalogProduct(r, true));
 
@@ -1483,6 +1514,88 @@ export const fetchDenimProductsServerFn = createServerFn({ method: "POST" })
     const all = await getPublishedProducts(200);
     return all.filter((p) => isDenimProductNode(p.node));
   });
+
+export type CategoryBestSellersType = "men" | "women" | "denim";
+
+export async function getCategoryBestSellersDirect(
+  category: CategoryBestSellersType,
+): Promise<CatalogProduct[]> {
+  const catKey = category === "women" ? "women" : category === "denim" ? "denim" : "men";
+  const cached = _bestSellersCache.get(catKey);
+  if (cached && Date.now() - cached.timestamp < CATALOG_CACHE_TTL) {
+    return cached.data;
+  }
+
+  const all = await getPublishedProducts(250);
+  const inCategory = all.filter((p) => {
+    if (catKey === "denim") return isDenimProductNode(p.node);
+    const dept = (p.node.department || "men").toLowerCase();
+    return dept === catKey || dept === "unisex";
+  });
+
+  // Primary rule: return explicitly toggled Best Sellers for this category
+  const marked = inCategory.filter((p) => Boolean(p.node.isBestSeller));
+  if (marked.length > 0) {
+    const sorted = [...marked].sort((a, b) => {
+      const fDiff = (b.node.isFeatured ? 1 : 0) - (a.node.isFeatured ? 1 : 0);
+      if (fDiff !== 0) return fDiff;
+      return (b.node.available ?? 0) - (a.node.available ?? 0);
+    });
+    _bestSellersCache.set(catKey, { data: sorted, timestamp: Date.now() });
+    return sorted;
+  }
+
+  // Fallback for Men/Women: check curated featured_collections if admin populated that table
+  if (catKey === "men" || catKey === "women") {
+    try {
+      const { getPublicFeaturedCollection } = await import("./featured-collections.functions");
+      const featuredRes = await getPublicFeaturedCollection({
+        data: { id: catKey === "women" ? "women_best_sellers" : "men_best_sellers" },
+      });
+      if (featuredRes?.isEnabled && Array.isArray(featuredRes.products) && featuredRes.products.length > 0) {
+        _bestSellersCache.set(catKey, { data: featuredRes.products, timestamp: Date.now() });
+        return featuredRes.products;
+      }
+    } catch {
+      /* non-fatal fallback */
+    }
+  }
+
+  // Fallback so category best-sellers page is never empty when none are explicitly tagged yet
+  const fallbackList = [...inCategory]
+    .sort((a, b) => {
+      const fDiff = (b.node.isFeatured ? 1 : 0) - (a.node.isFeatured ? 1 : 0);
+      if (fDiff !== 0) return fDiff;
+      return (b.node.available ?? 0) - (a.node.available ?? 0);
+    })
+    .slice(0, 12);
+  _bestSellersCache.set(catKey, { data: fallbackList, timestamp: Date.now() });
+  return fallbackList;
+}
+
+export const fetchCategoryBestSellersServerFn = createServerFn({ method: "POST" })
+  .inputValidator((d: { category: CategoryBestSellersType }) => ({
+    category: (d?.category === "women"
+      ? "women"
+      : d?.category === "denim"
+        ? "denim"
+        : "men") as CategoryBestSellersType,
+  }))
+  .handler(async ({ data }): Promise<CatalogProduct[]> => {
+    return getCategoryBestSellersDirect(data.category);
+  });
+
+export async function fetchCategoryBestSellers(
+  category: CategoryBestSellersType,
+): Promise<CatalogProduct[]> {
+  try {
+    const res = await fetchCategoryBestSellersServerFn({ data: { category } });
+    return Array.isArray(res) ? res : [];
+  } catch (err) {
+    console.warn("fetchCategoryBestSellers error:", err);
+    return [];
+  }
+}
 
 export async function fetchDenimProducts(): Promise<CatalogProduct[]> {
   try {

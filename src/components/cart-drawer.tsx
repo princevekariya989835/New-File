@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ShoppingBag, Minus, Plus, Trash2, Loader2, ArrowUpRight, Sparkles, Layers } from "lucide-react";
+import { ShoppingBag, Minus, Plus, Trash2, Loader2, ArrowUpRight, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -15,7 +15,7 @@ import { useCartStore } from "@/stores/cart-store";
 import { formatPrice } from "@/lib/catalog";
 import { usePublishedWebsiteConfig } from "@/hooks/use-website-config";
 import { getPublicBundles } from "@/lib/bundles.functions";
-import { calculateBundleDiscounts, calculateBuy2Get1Discount } from "@/lib/promotions";
+import { calculateBundleDiscounts } from "@/lib/promotions";
 
 export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
   const [open, setOpen] = useState(false);
@@ -53,13 +53,7 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
 
   const bundleRes = calculateBundleDiscounts(displayItems, activeBundles);
   const bundleDiscount = Math.min(totalPrice, Number(bundleRes?.discountAmount) || 0);
-  const b2g1 = calculateBuy2Get1Discount(
-    displayItems,
-    config?.buy2get1Offer,
-    bundleRes.pairedCountByVariantId,
-  );
-  const totalPromosDiscount = Math.min(totalPrice, bundleDiscount + b2g1.discountAmount);
-  const finalCartTotal = Math.max(0, totalPrice - totalPromosDiscount);
+  const finalCartTotal = Math.max(0, totalPrice - bundleDiscount);
 
   useEffect(() => {
     if (open) syncCart();
@@ -115,10 +109,6 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
                   {displayItems.map((item) => {
                     const pairedCount = bundleRes.pairedCountByVariantId[item.variantId] || 0;
                     const pairedTitle = bundleRes.pairedBundleTitleByVariantId[item.variantId];
-                    const freeCount =
-                      b2g1.freeCountByVariantId[item.variantId] ||
-                      (item.productId ? b2g1.freeCountByProductId[item.productId] : 0) ||
-                      0;
 
                     return (
                       <div key={item.variantId} className="flex gap-4">
@@ -129,11 +119,6 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
                               alt={item.productTitle}
                               className="h-full w-full object-cover"
                             />
-                          )}
-                          {freeCount > 0 && (
-                            <span className="absolute bottom-1 left-1 rounded bg-brand-red px-1.5 py-0.5 text-[9px] font-black uppercase text-white shadow-sm">
-                              FREE
-                            </span>
                           )}
                         </div>
                         <div className="flex min-w-0 flex-1 flex-col">
@@ -147,12 +132,6 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
                                 <span className="mt-1 mr-1 inline-flex items-center gap-1 rounded bg-[#ED171F]/10 border border-[#ED171F]/25 px-1.5 py-0.5 text-[10px] font-bold text-[#ED171F]">
                                   <Layers className="h-2.5 w-2.5" />
                                   {pairedTitle ? `PAIRED · ${pairedTitle}` : "PAIR & SAVE"}
-                                </span>
-                              )}
-                              {freeCount > 0 && (
-                                <span className="mt-1 inline-flex items-center gap-1 rounded bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                                  <Sparkles className="h-2.5 w-2.5" />
-                                  {freeCount === item.quantity ? "BUY 2 GET 1 FREE item" : `${freeCount} of ${item.quantity} FREE`}
                                 </span>
                               )}
                             </div>
@@ -185,11 +164,6 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
                               </button>
                             </div>
                             <div className="text-right">
-                              {freeCount > 0 && (
-                                <span className="block text-[11px] font-bold tracking-wider text-emerald-600 dark:text-emerald-400 uppercase">
-                                  FREE
-                                </span>
-                              )}
                               <span className="text-sm font-semibold">
                                 {formatPrice(
                                   parseFloat(item.price.amount) * item.quantity,
@@ -206,18 +180,6 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
               </div>
 
               <div className="flex-shrink-0 space-y-3 border-t border-border pt-4">
-                {b2g1.eligibleUnitsCount > 0 && b2g1.neededForNextFree > 0 && (
-                  <div className="flex items-center justify-between rounded-xl bg-secondary/50 px-3 py-2 text-xs border border-border/50">
-                    <span className="flex items-center gap-1.5 font-medium text-foreground">
-                      <Sparkles className="h-3.5 w-3.5 text-brand-red" />
-                      Add {b2g1.neededForNextFree} more to unlock
-                    </span>
-                    <span className="font-bold text-brand-red uppercase tracking-wider text-[11px]">
-                      FREE ITEM
-                    </span>
-                  </div>
-                )}
-
                 <div className="flex items-baseline justify-between text-sm">
                   <span className="text-muted-foreground">{subtotalLabel}</span>
                   <span className="font-medium">
@@ -232,16 +194,6 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
                       Pair &amp; Save Bundle
                     </span>
                     <span>-{formatPrice(bundleDiscount, currency)}</span>
-                  </div>
-                )}
-
-                {b2g1.discountAmount > 0 && (
-                  <div className="flex items-baseline justify-between text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-                    <span className="flex items-center gap-1.5">
-                      <Sparkles className="h-3.5 w-3.5" />
-                      BUY 2 GET 1 FREE
-                    </span>
-                    <span>-{formatPrice(b2g1.discountAmount, currency)}</span>
                   </div>
                 )}
 

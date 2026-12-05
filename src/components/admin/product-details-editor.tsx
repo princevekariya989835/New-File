@@ -810,11 +810,11 @@ export function ProductOffersEditor({
   const addOffer = (preset?: Partial<ProductOfferInput>) => {
     const nextOrder =
       offers.length > 0 ? Math.max(...offers.map((o) => Number(o.displayOrder) || 0)) + 1 : 1;
-    onChange([
+      onChange([
       ...offers,
       {
         id: `off_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-        title: preset?.title || "Special Offer",
+        title: preset?.title || "Seasonal Offer",
         description: preset?.description || "",
         discountType: preset?.discountType || "percentage",
         discountValue: preset?.discountValue != null ? preset.discountValue : 10,
@@ -880,23 +880,6 @@ export function ProductOffersEditor({
       {/* Quick Presets */}
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         <span className="text-[11px] font-semibold text-muted-foreground mr-1">Quick Presets:</span>
-        <button
-          type="button"
-          onClick={() =>
-            addOffer({
-              title: "BUY 2 GET 1 FREE",
-              description: "Add any 3 items to your bag and get 1 free automatically at checkout.",
-              discountType: "buy_x_get_y",
-              discountValue: 1,
-              minimumQuantity: 3,
-              termsAndConditions:
-                "Buy 2 items and get 1 free. Lowest priced eligible item will be free automatically.",
-            })
-          }
-          className="rounded-md border bg-secondary/60 hover:bg-secondary px-2 py-0.5 text-xs text-foreground transition-colors"
-        >
-          + Buy 2 Get 1 Free
-        </button>
         <button
           type="button"
           onClick={() =>
@@ -986,7 +969,7 @@ export function ProductOffersEditor({
                   <Input
                     value={offer.title}
                     onChange={(e) => updateOffer(index, { title: e.target.value })}
-                    placeholder="e.g. BUY 2 GET 1 FREE"
+                    placeholder="e.g. BUY 3 GET 20% OFF"
                     className="h-8 mt-1 text-xs"
                   />
                 </div>

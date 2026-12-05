@@ -4,33 +4,48 @@ import { ShoppingBag, Check, Flame } from "lucide-react";
 import { toast } from "sonner";
 import {
   DENIM_WAIST_SIZES,
+  isDenimProductNode,
   makeVariantId,
   type CatalogProduct,
   type CatalogVariant,
 } from "@/lib/catalog";
 import { useCartStore } from "@/stores/cart-store";
 
-interface DenimProductCardProps {
+interface QuickShopProductCardProps {
   product: CatalogProduct;
   badgeText?: string;
+  forceSizeMode?: "denim" | "apparel";
 }
 
-export function DenimProductCard({ product, badgeText }: DenimProductCardProps) {
+export function QuickShopProductCard({
+  product,
+  badgeText,
+  forceSizeMode,
+}: QuickShopProductCardProps) {
   const { node } = product;
   const navigate = useNavigate();
   const addItem = useCartStore((s) => s.addItem);
 
+  const isDenim =
+    forceSizeMode === "denim"
+      ? true
+      : forceSizeMode === "apparel"
+        ? false
+        : isDenimProductNode(node);
+
   const primaryImage =
-    node.images?.edges?.[0]?.node?.url || "/assets/collections/collection-oversized.jpg";
+    node.images?.edges?.[0]?.node?.url ||
+    (isDenim ? "/assets/denim-editorial-hero.jpg" : "/assets/hero-model.jpg");
   const secondaryImage = node.images?.edges?.[1]?.node?.url || null;
 
-  const waistSizes = useMemo(() => {
-    const sizeOption = node.options?.find((o) =>
-      o.name.toLowerCase().includes("size") || o.name.toLowerCase().includes("waist"),
+  const sizeList = useMemo(() => {
+    const fallback = isDenim ? [...DENIM_WAIST_SIZES] : ["S", "M", "L", "XL", "XXL"];
+    const sizeOption = node.options?.find(
+      (o) => o.name.toLowerCase().includes("size") || o.name.toLowerCase().includes("waist"),
     );
     const values = (sizeOption?.values || []).filter(Boolean);
-    return values.length > 0 ? values : [...DENIM_WAIST_SIZES];
-  }, [node.options]);
+    return values.length > 0 ? values : fallback;
+  }, [node.options, isDenim]);
 
   const variantBySize = useMemo(() => {
     const map = new Map<string, CatalogVariant>();
@@ -50,20 +65,20 @@ export function DenimProductCard({ product, badgeText }: DenimProductCardProps) 
 
   const firstInStockSize = useMemo(() => {
     if (variantBySize.size > 0) {
-      const avail = waistSizes.find((s) => (variantBySize.get(s)?.available ?? 0) > 0);
+      const avail = sizeList.find((s) => (variantBySize.get(s)?.available ?? 0) > 0);
       if (avail) return avail;
     }
-    return waistSizes[0] || "30";
-  }, [waistSizes, variantBySize]);
+    return sizeList[0] || (isDenim ? "30" : "M");
+  }, [sizeList, variantBySize, isDenim]);
 
-  const [selectedWaist, setSelectedWaist] = useState<string>(firstInStockSize);
+  const [selectedSize, setSelectedSize] = useState<string>(firstInStockSize);
   const [justAdded, setJustAdded] = useState(false);
 
-  const selectedVariant = variantBySize.get(selectedWaist);
+  const selectedVariant = variantBySize.get(selectedSize);
   const resolvedColor =
     selectedVariant?.color ||
     node.options?.find((o) => o.name.toLowerCase().includes("color"))?.values?.[0] ||
-    "Indigo";
+    (isDenim ? "Indigo" : "Black");
 
   const unitPrice = Math.max(
     0,
@@ -86,31 +101,35 @@ export function DenimProductCard({ product, badgeText }: DenimProductCardProps) 
   };
 
   const totalAvailable = node.available ?? node.stock ?? 0;
-  const currentWaistAvailable = isSizeAvailable(selectedWaist);
+  const currentSizeAvailable = isSizeAvailable(selectedSize);
 
   const handleAddToBag = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
 
-    if (!currentWaistAvailable) {
-      toast.error(`Waist ${selectedWaist} is currently out of stock`);
+    if (!currentSizeAvailable) {
+      toast.error(
+        `${isDenim ? `Waist ${selectedSize}` : `Size ${selectedSize}`} is currently out of stock`,
+      );
       return;
     }
 
     const variantId =
-      selectedVariant?.id || makeVariantId(node.productId || node.id, selectedWaist, resolvedColor);
+      selectedVariant?.id || makeVariantId(node.productId || node.id, selectedSize, resolvedColor);
 
     addItem({
       variantId,
       productId: node.productId || node.id,
       productHandle: node.handle,
       productTitle: node.title,
-      variantTitle: `Waist ${selectedWaist} / ${resolvedColor}`,
+      variantTitle: isDenim
+        ? `Waist ${selectedSize} / ${resolvedColor}`
+        : `${selectedSize} / ${resolvedColor}`,
       imageUrl: selectedVariant?.image?.url || primaryImage,
       price: { amount: String(unitPrice), currencyCode: "INR" },
       quantity: 1,
       selectedOptions: [
-        { name: "Size", value: selectedWaist },
+        { name: "Size", value: selectedSize },
         { name: "Color", value: resolvedColor },
       ],
     });
@@ -118,18 +137,25 @@ export function DenimProductCard({ product, badgeText }: DenimProductCardProps) 
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1600);
 
-    toast.success(`${node.title} (Waist ${selectedWaist}) added to bag`, {
-      action: {
-        label: "Checkout",
-        onClick: () => navigate({ to: "/checkout" }),
+    toast.success(
+      `${node.title} (${isDenim ? `W${selectedSize}` : selectedSize}) added to bag`,
+      {
+        action: {
+          label: "Checkout",
+          onClick: () => navigate({ to: "/checkout" }),
+        },
       },
-    });
+    );
   };
 
-  const fitLabel = node.fit?.trim() || "Heavyweight Denim";
+  const categoryLabel = isDenim
+    ? node.fit?.trim() || "Heavyweight Denim"
+    : node.productType?.trim() || "Streetwear";
+
+  const topLeftBadge = badgeText || (node.isBestSeller ? "BEST SELLER" : categoryLabel);
 
   return (
-    <div className="group flex flex-col bg-white border border-zinc-200/80 overflow-hidden transition-all duration-300 hover:border-zinc-900 hover:shadow-[0_14px_34px_rgba(0,0,0,0.08)]">
+    <div className="group flex flex-col rounded-2xl bg-white border border-zinc-200/80 overflow-hidden transition-all duration-300 hover:border-[#111111] hover:shadow-[0_14px_34px_rgba(0,0,0,0.08)]">
       {/* Full-bleed 3:4 image container — zero grey letterboxing */}
       <Link
         to="/product/$handle"
@@ -153,39 +179,40 @@ export function DenimProductCard({ product, badgeText }: DenimProductCardProps) 
           />
         )}
 
-        {/* Top Badges */}
+        {/* Top Left Pill */}
         <div className="absolute top-3 left-3 flex flex-col gap-1.5 z-10 pointer-events-none">
-          <span className="inline-flex items-center gap-1 bg-black/85 backdrop-blur-sm text-white text-[10px] font-bold uppercase tracking-widest px-2.5 py-1">
-            {badgeText ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-black/85 backdrop-blur-sm text-white text-[10px] font-bold uppercase tracking-widest px-2.5 py-1">
+            {badgeText || node.isBestSeller ? (
               <>
                 <Flame className="h-3 w-3 text-[#ED171F] fill-[#ED171F]" />
-                {badgeText}
+                {topLeftBadge}
               </>
             ) : (
-              fitLabel
+              topLeftBadge
             )}
           </span>
         </div>
 
+        {/* Top Right Discount / Sold Out Badge */}
         <div className="absolute top-3 right-3 z-10 pointer-events-none">
           {totalAvailable <= 0 ? (
-            <span className="inline-block bg-zinc-900/90 text-white text-[10px] font-bold uppercase tracking-widest px-2.5 py-1">
+            <span className="inline-block rounded-full bg-zinc-900/90 text-white text-[10px] font-bold uppercase tracking-widest px-2.5 py-1">
               SOLD OUT
             </span>
           ) : discountPct > 0 ? (
-            <span className="inline-block bg-[#ED171F] text-white text-[10px] font-black uppercase tracking-wider px-2.5 py-1">
+            <span className="inline-block rounded-full bg-[#ED171F] text-white text-[10px] font-black uppercase tracking-wider px-2.5 py-1">
               -{discountPct}%
             </span>
           ) : null}
         </div>
       </Link>
 
-      {/* Product Details + Waist Size Pills + Direct CTA */}
+      {/* Product Details + Quick Size Pills + Direct CTA */}
       <div className="flex flex-1 flex-col justify-between p-3.5 sm:p-4 gap-3">
         <div>
           <div className="flex items-center justify-between gap-2 mb-1">
             <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 truncate">
-              {fitLabel}
+              {categoryLabel}
             </span>
             {node.department && (
               <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-400">
@@ -214,27 +241,29 @@ export function DenimProductCard({ product, badgeText }: DenimProductCardProps) 
           </div>
         </div>
 
-        {/* Quick Waist Size Pills */}
+        {/* Quick Size / Waist Selector Pills */}
         <div className="space-y-2.5">
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
-                Waist Size
+                {isDenim ? "Waist Size" : "Size"}
               </span>
-              <span className="text-[10px] font-semibold text-zinc-700">W{selectedWaist}</span>
+              <span className="text-[10px] font-semibold text-zinc-700">
+                {isDenim ? `W${selectedSize}` : selectedSize}
+              </span>
             </div>
             <div className="grid grid-cols-5 gap-1">
-              {waistSizes.slice(0, 5).map((waist) => {
-                const avail = isSizeAvailable(waist);
-                const active = selectedWaist === waist;
+              {sizeList.slice(0, 5).map((sz) => {
+                const avail = isSizeAvailable(sz);
+                const active = selectedSize === sz;
                 return (
                   <button
-                    key={waist}
+                    key={sz}
                     type="button"
                     disabled={!avail}
-                    onClick={() => setSelectedWaist(waist)}
-                    aria-label={`Select waist ${waist}`}
-                    className={`h-7 text-[11px] font-bold transition-all cursor-pointer border ${
+                    onClick={() => setSelectedSize(sz)}
+                    aria-label={`Select size ${sz}`}
+                    className={`h-7 rounded-lg text-[11px] font-bold transition-all cursor-pointer border ${
                       active
                         ? "bg-[#111111] text-white border-[#111111]"
                         : avail
@@ -242,7 +271,7 @@ export function DenimProductCard({ product, badgeText }: DenimProductCardProps) 
                           : "bg-zinc-100 text-zinc-400 border-zinc-200 line-through cursor-not-allowed opacity-60"
                     }`}
                   >
-                    {waist}
+                    {sz}
                   </button>
                 );
               })}
@@ -251,21 +280,21 @@ export function DenimProductCard({ product, badgeText }: DenimProductCardProps) 
 
           <button
             type="button"
-            disabled={!currentWaistAvailable}
+            disabled={!currentSizeAvailable}
             onClick={handleAddToBag}
-            className={`flex h-9 w-full items-center justify-center gap-1.5 text-[11px] font-black uppercase tracking-widest transition-colors cursor-pointer ${
+            className={`flex h-9 w-full rounded-xl items-center justify-center gap-1.5 text-[11px] font-black uppercase tracking-widest transition-colors cursor-pointer ${
               justAdded
                 ? "bg-emerald-600 text-white"
-                : currentWaistAvailable
+                : currentSizeAvailable
                   ? "bg-[#111111] text-white hover:bg-[#ED171F]"
                   : "bg-zinc-200 text-zinc-500 cursor-not-allowed"
             }`}
           >
             {justAdded ? (
               <>
-                <Check className="h-3.5 w-3.5" /> ADDED W{selectedWaist}
+                <Check className="h-3.5 w-3.5" /> ADDED {isDenim ? `W${selectedSize}` : selectedSize}
               </>
-            ) : currentWaistAvailable ? (
+            ) : currentSizeAvailable ? (
               <>
                 <ShoppingBag className="h-3.5 w-3.5" /> ADD TO BAG +
               </>
@@ -277,4 +306,15 @@ export function DenimProductCard({ product, badgeText }: DenimProductCardProps) 
       </div>
     </div>
   );
+}
+
+/** Backwards-compatible alias dedicated to Denim listings */
+export function DenimProductCard({
+  product,
+  badgeText,
+}: {
+  product: CatalogProduct;
+  badgeText?: string;
+}) {
+  return <QuickShopProductCard product={product} badgeText={badgeText} forceSizeMode="denim" />;
 }

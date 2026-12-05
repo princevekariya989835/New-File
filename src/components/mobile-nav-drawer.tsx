@@ -97,19 +97,6 @@ export function MobileNavDrawer({
     (user?.user_metadata?.full_name as string | undefined)?.trim() ||
     (user?.email ? user.email.split("@")[0] : "Member");
 
-  // Check if promotional offer is active according to store config
-  const isPromoActive = useMemo(() => {
-    const offer = config?.buy2get1Offer;
-    if (!offer) return true; // Default fallback active
-    if (offer.enabled === false) return false;
-
-    const now = Date.now();
-    if (offer.startDate && new Date(offer.startDate).getTime() > now) return false;
-    if (offer.endDate && new Date(offer.endDate).getTime() < now) return false;
-
-    return true;
-  }, [config?.buy2get1Offer]);
-
   // Social links from website configuration
   const socialLinks = config?.footer?.socialLinks;
   const instagramUrl =
@@ -412,64 +399,6 @@ export function MobileNavDrawer({
               </span>
             </Link>
           </div>
-
-          {/* F. Promotional Offer Banner */}
-          {isPromoActive && (
-            <div className="relative overflow-hidden rounded-2xl border border-red-100/90 bg-gradient-to-r from-[#fef2f2] via-[#fff5f5] to-[#fdeeed] p-4 shadow-xs">
-              <div className="relative z-10 max-w-[58%]">
-                <span className="text-[10px] font-bold tracking-wider text-[#e50914] uppercase">
-                  SPECIAL OFFER
-                </span>
-                <h3 className="mt-0.5 text-base sm:text-lg font-black tracking-tight text-zinc-950 leading-tight">
-                  BUY 2 GET 1 FREE
-                </h3>
-                <p className="mt-0.5 text-[11px] text-zinc-500 font-medium">
-                  Limited time only
-                </p>
-
-                <Link
-                  to="/shop"
-                  onClick={onClose}
-                  className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#e50914] hover:bg-[#c80812] active:scale-95 text-white text-[11px] font-bold uppercase tracking-wide transition-all shadow-xs cursor-pointer"
-                >
-                  <span>SHOP NOW</span>
-                  <ArrowRight className="h-3 w-3 stroke-[2.5]" />
-                </Link>
-              </div>
-
-              {/* Decorative Red Graffiti Crown Accent behind T-shirt */}
-              <div
-                className="absolute top-2 right-6 w-20 h-16 pointer-events-none select-none text-[#e50914] opacity-85"
-                aria-hidden="true"
-              >
-                <svg viewBox="0 0 100 80" fill="none" className="w-full h-full">
-                  <path
-                    d="M 12 65 L 22 22 L 46 44 L 70 18 L 84 44 L 94 30 L 88 65 Z"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <circle cx="22" cy="18" r="3.5" fill="currentColor" />
-                  <circle cx="70" cy="14" r="3.5" fill="currentColor" />
-                  <circle cx="94" cy="26" r="3.5" fill="currentColor" />
-                </svg>
-              </div>
-
-              {/* T-Shirt Graphic Asset on the right */}
-              <div className="absolute -bottom-2 -right-4 w-32 sm:w-36 h-32 sm:h-36 pointer-events-none select-none flex items-end justify-end">
-                <img
-                  src="/assets/promo-tee-banner.jpg"
-                  alt="RIOTOUS Streetwear T-Shirt"
-                  width={150}
-                  height={150}
-                  className="w-full h-full object-contain drop-shadow-md rotate-[-6deg] translate-x-2 translate-y-1"
-                  style={{ mixBlendMode: "multiply" }}
-                  loading="lazy"
-                />
-              </div>
-            </div>
-          )}
 
           {/* G. Footer */}
           <div className="pt-2 border-t border-zinc-100 flex items-center justify-between">

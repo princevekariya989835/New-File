@@ -188,8 +188,8 @@ function BundlesAdminPage() {
     queryFn: () => listProductsFn({}),
   });
 
-  const bundles = bundlesQuery.data || [];
-  const allProducts = productsQuery.data || [];
+  const bundles = useMemo(() => bundlesQuery.data || [], [bundlesQuery.data]);
+  const allProducts = useMemo(() => productsQuery.data || [], [productsQuery.data]);
 
   // Prioritize Tees for Top selector & Denim for Bottom selector
   const topCandidates = useMemo(() => {

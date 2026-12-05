@@ -41,18 +41,6 @@ export const DEFAULT_PRODUCT_OFFERS: ProductOffer[] = [
       "• Add 3 or more apparel items to your cart.\n• Apply promo code RIOTOUS20 during checkout.\n• Get an instant 20% discount on the eligible cart subtotal.\n• Valid on all RIOTOUS streetwear tees and apparel.",
   },
   {
-    id: "off-b2g1-canonical",
-    title: "Buy 2 Get 1 FREE",
-    description: "Add any 3 items to your bag and get 1 free automatically at checkout.",
-    discountType: "buy_x_get_y",
-    discountValue: 1,
-    minimumQuantity: 3,
-    isActive: true,
-    displayOrder: 2,
-    termsAndConditions:
-      "• Add any 3 qualifying items to your bag.\n• The lowest-priced qualifying item will be automatically discounted to ₹0 at checkout.\n• No promo code needed—discount applies automatically.\n• Can be combined with eligible automated store promotions.",
-  },
-  {
     id: "off-save200-canonical",
     title: "Flat ₹200 OFF",
     description: "Flat ₹200 discount on your order.",
@@ -61,7 +49,7 @@ export const DEFAULT_PRODUCT_OFFERS: ProductOffer[] = [
     promoCode: "SAVE200",
     minimumQuantity: 1,
     isActive: true,
-    displayOrder: 3,
+    displayOrder: 2,
     termsAndConditions:
       "• Use promo code SAVE200 at checkout.\n• Flat ₹200 instant discount deducted from order total.\n• Applicable on all orders across the entire catalog.\n• Limited to one use per customer account.",
   },
@@ -91,11 +79,11 @@ function getOfferThemeConfig(offer: ProductOffer, _index: number): OfferThemeCon
   const baseCodeBox = "border-border/80 bg-secondary/50 hover:bg-secondary hover:border-foreground/40 text-foreground";
   const baseAction = "text-brand-red hover:underline";
 
-  if (type === "buy_x_get_y" || title.includes("GET 1") || title.includes("BUY 2")) {
+  if (type === "buy_x_get_y") {
     return {
       theme: "emerald",
       icon: Gift,
-      primaryBadge: "SPECIAL BUNDLE",
+      primaryBadge: "BUNDLE DEAL",
       primaryBadgeClass: "bg-secondary text-foreground border border-border/60",
       secondaryBadge: null,
       secondaryBadgeClass: "",
@@ -110,7 +98,7 @@ function getOfferThemeConfig(offer: ProductOffer, _index: number): OfferThemeCon
     return {
       theme: "rose",
       icon: Percent,
-      primaryBadge: offer.discountValue ? `${offer.discountValue}% OFF` : "SPECIAL DEAL",
+      primaryBadge: offer.discountValue ? `${offer.discountValue}% OFF` : "LIMITED DEAL",
       primaryBadgeClass: "bg-brand-red text-white",
       secondaryBadge: null,
       secondaryBadgeClass: "",
@@ -139,7 +127,7 @@ function getOfferThemeConfig(offer: ProductOffer, _index: number): OfferThemeCon
   return {
     theme: "amber",
     icon: Tag,
-    primaryBadge: offer.promoCode ? "PROMO CODE" : "SPECIAL OFFER",
+    primaryBadge: offer.promoCode ? "PROMO CODE" : "BUNDLE OFFER",
     primaryBadgeClass: "bg-secondary text-foreground border border-border/60",
     secondaryBadge: null,
     secondaryBadgeClass: "",
@@ -382,9 +370,9 @@ export function ProductOffersSection({
                           ? `${selectedOffer.discountValue}% OFF`
                           : selectedOffer.discountType === "fixed_amount"
                             ? `Save ${formatPrice(selectedOffer.discountValue, currency)}`
-                            : selectedOffer.discountType === "buy_x_get_y"
-                              ? "Buy 2 Get 1 Free (Lowest Item Free)"
-                              : "Promotional Discount"}
+                              : selectedOffer.discountType === "buy_x_get_y"
+                                ? "Bundle Offer"
+                                : "Promotional Discount"}
                       </span>
                     </div>
 

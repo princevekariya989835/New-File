@@ -433,3 +433,19 @@ This document tracks completed engineering tasks, the files modified, verificati
 - **Tests Performed**: `npx tsc --noEmit`, `npx tsx scripts/test-denim-and-bundles.ts`, `npm run build` (Verified passing after final edits).
 - **Outcome**: End-to-end Denim catalog, Pair & Save bundles, authoritative COD/Razorpay bundle pricing, dark-header active contrast, and Admin management implemented and verified.
 
+---
+
+## Task 6: Redesign `/collections/denim`, Remove B2G1 Promo & Category Best Sellers Pages
+- **Date**: 2026-12-05
+- **Objective**: Align `/collections/denim` visually with Men/Women editorial heroes & add bottom Pair & Save strip; safely remove all `"BUY 2 GET 1 FREE"` / `"SPECIAL OFFER"` banners & cart discount logic without impacting Pair & Save bundles or Razorpay checkout; add `is_best_seller` Admin product toggle and build dedicated `/collections/{men,women,denim}/best-sellers` pages.
+- **Files Created / Modified**:
+  - `migrations/0012_product_best_seller.sql`, `public/assets/denim-editorial-hero.jpg`
+  - `src/components/category-best-sellers-view.tsx`, `src/components/denim-product-card.tsx`, `src/components/home/denim-pair-sections.tsx`
+  - `src/routes/collections.denim.tsx`, `src/routes/collections.denim_.best-sellers.tsx`, `src/routes/collections.men.tsx`, `src/routes/collections.women.tsx`, `src/routes/collections.men_.best-sellers.tsx`, `src/routes/collections.women_.best-sellers.tsx`, `src/routes/men.best-sellers.tsx`, `src/routes/women.best-sellers.tsx`, `src/routes/shop.tsx`, `src/routes/sitemap[.]xml.ts`
+  - `src/lib/promotions.ts`, `src/lib/orders.functions.ts`, `src/lib/catalog.ts`, `src/lib/admin-utils.ts`, `src/lib/admin.functions.ts`, `src/lib/db.ts`, `src/lib/fallback-products.ts`, `src/lib/website-config.types.ts`, `src/lib/website-config.functions.ts`
+  - `src/components/cart-drawer.tsx`, `src/routes/checkout.tsx`, `src/routes/product.$handle.tsx`, `src/components/product/product-promotional-banner.tsx`, `src/components/product/product-offers-section.tsx`, `src/components/home/mobile-bottom-offer-bar.tsx`, `src/components/mobile-nav-drawer.tsx`, `src/routes/__root.tsx`
+  - `src/components/admin/product-ui.tsx`, `src/components/admin/product-details-editor.tsx`, `src/routes/_authenticated/admin/products.lazy.tsx`, `src/routes/_authenticated/admin/offers.tsx`, `src/routes/_authenticated/admin/offers.lazy.tsx`, `src/routes/_authenticated/admin/storefront.lazy.tsx`
+  - `scripts/test-denim-and-bundles.ts`, `scripts/test-product-ssr.mjs`
+- **Tests Performed**: `npx tsc --noEmit`, `npx tsx scripts/test-denim-and-bundles.ts`, `npm run build` (All exited 0).
+- **Outcome**: `/collections/denim` redesigned, all B2G1 promo elements cleanly removed, and category Best Sellers pages + Admin toggle deployed.
+

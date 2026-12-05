@@ -97,6 +97,7 @@ export interface ProductRow {
   department?: "men" | "women" | "unisex";
   production_type?: "dtf" | "embroidery";
   is_featured?: boolean | number;
+  is_best_seller?: boolean | number | null;
   sizes: string[];
   colors: string[];
   stock_quantity: number;
@@ -181,17 +182,6 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
         terms_and_conditions: "Use promo code RIOTOUS20 at checkout. Applicable on cart subtotals with 3 or more streetwear products. Cannot be combined with other coupons.",
       },
       {
-        id: "off-b2g1-fallback",
-        title: "BUY 2 GET 1 FREE",
-        description: "Add any 3 items to your bag and get 1 free automatically at checkout.",
-        discount_type: "buy_x_get_y",
-        discount_value: 1,
-        minimum_quantity: 3,
-        is_active: true,
-        display_order: 2,
-        terms_and_conditions: "Buy 2 items and get 1 free automatically at checkout. Lowest priced eligible item will be free. Applicable on all oversized and streetwear tees.",
-      },
-      {
         id: "off-save200-fallback",
         title: "FLAT ₹200 OFF",
         description: "Flat ₹200 discount on your order.",
@@ -200,7 +190,7 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
         promo_code: "SAVE200",
         minimum_quantity: 1,
         is_active: true,
-        display_order: 3,
+        display_order: 2,
         terms_and_conditions: "Use coupon code SAVE200 at checkout. Flat ₹200 discount applicable on orders.",
       },
     ],
@@ -604,17 +594,6 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
     ],
     offers: [
       {
-        id: "off-hwg-b2g1",
-        title: "BUY 2 GET 1 FREE",
-        description: "Add any 3 heavyweight products to your bag and get 1 free automatically.",
-        discount_type: "buy_x_get_y",
-        discount_value: 1,
-        minimum_quantity: 3,
-        is_active: true,
-        display_order: 1,
-        terms_and_conditions: "Buy 2 items and get 1 free at checkout. Applicable on all heavyweight tees. Lowest value item is discounted.",
-      },
-      {
         id: "off-hwg-save200",
         title: "EXTRA ₹200 OFF ON ₹2,000+",
         description: "Save ₹200 instantly on high-value cart totals with code HEAVY200.",
@@ -623,7 +602,7 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
         promo_code: "HEAVY200",
         minimum_quantity: 2,
         is_active: true,
-        display_order: 2,
+        display_order: 1,
         terms_and_conditions: "Applies to orders of ₹2,000 or more containing at least 2 items. Use code HEAVY200 at checkout.",
       },
     ],
@@ -747,17 +726,6 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
     ],
     offers: [
       {
-        id: "off-stb-b2g1",
-        title: "BUY 2 GET 1 FREE",
-        description: "Mix & match any 3 streetwear tees and get 1 free automatically.",
-        discount_type: "buy_x_get_y",
-        discount_value: 1,
-        minimum_quantity: 3,
-        is_active: true,
-        display_order: 1,
-        terms_and_conditions: "Buy 2 streetwear tees and get 1 free automatically at checkout. Lowest value tee is free.",
-      },
-      {
         id: "off-stb-street15",
         title: "15% OFF STREETWEAR",
         description: "Get 15% off with coupon code STREET15.",
@@ -766,7 +734,7 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
         promo_code: "STREET15",
         minimum_quantity: 1,
         is_active: true,
-        display_order: 2,
+        display_order: 1,
         terms_and_conditions: "Apply promo code STREET15 at checkout to receive 15% discount on this item.",
       },
     ],

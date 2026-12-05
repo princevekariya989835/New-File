@@ -52,7 +52,7 @@ export function ProductPairCrossSell({
       );
       setCompanionSize(avail || companion.sizes[0] || (isCompanionBottom ? "30" : "M"));
     }
-  }, [companion?.id, isCompanionBottom]);
+  }, [companion, isCompanionBottom]);
 
   if (!primaryBundle || !companion) return null;
 

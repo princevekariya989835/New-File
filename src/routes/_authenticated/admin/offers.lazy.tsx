@@ -142,14 +142,15 @@ export function AdminOffersPage() {
   const openCreateDialog = () => {
     setEditingOffer({
       productId: products[0]?.id || "",
-      title: "BUY 2 GET 1 FREE",
-      description: "Buy any 2 eligible RIOTOUS T-shirts and get 1 additional eligible T-shirt FREE.",
-      discountType: "buy_x_get_y",
-      discountValue: 1,
+      title: "BUY 3 GET 20% OFF",
+      description: "Get 20% off when you buy 3 or more RIOTOUS streetwear pieces.",
+      discountType: "percentage",
+      discountValue: 20,
+      promoCode: "RIOTOUS20",
       minimumQuantity: 3,
       isActive: true,
       displayOrder: 1,
-      termsAndConditions: "Buy 2 Get 1 FREE — Pick your favourites and get one more on us. Add any 3 eligible RIOTOUS T-shirts to your bag and the lowest-priced item will be free automatically at checkout.",
+      termsAndConditions: "Add 3 or more eligible RIOTOUS apparel pieces to your bag and apply promo code RIOTOUS20 at checkout.",
     });
     setDialogOpen(true);
   };
@@ -179,7 +180,7 @@ export function AdminOffersPage() {
                 Product Offers & Promotions
               </h1>
               <p className="text-xs sm:text-sm text-muted-foreground">
-                Authoritative database source of truth for all product offers, Buy 2 Get 1 Free bundles, and promo codes.
+                Authoritative database source of truth for all product offers, percentage discounts, and promo codes.
               </p>
             </div>
           </div>
@@ -499,7 +500,7 @@ export function AdminOffersPage() {
                 <div>
                   <Label className="text-[11px] font-bold">Offer Title *</Label>
                   <Input
-                    placeholder="e.g. BUY 2 GET 1 FREE"
+                    placeholder="e.g. BUY 3 GET 20% OFF"
                     value={editingOffer.title || ""}
                     onChange={(e) => setEditingOffer({ ...editingOffer, title: e.target.value })}
                     className="mt-1 h-9 text-xs"
@@ -603,7 +604,7 @@ export function AdminOffersPage() {
               <div>
                 <Label className="text-[11px] font-bold">Promotional Description</Label>
                 <Input
-                  placeholder="e.g. Buy any 2 eligible RIOTOUS T-shirts and get 1 additional eligible T-shirt FREE."
+                  placeholder="e.g. Get 20% off when you buy 3 or more streetwear pieces."
                   value={editingOffer.description || ""}
                   onChange={(e) => setEditingOffer({ ...editingOffer, description: e.target.value })}
                   className="mt-1 h-9 text-xs"
@@ -614,7 +615,7 @@ export function AdminOffersPage() {
               <div>
                 <Label className="text-[11px] font-bold">Terms & Conditions</Label>
                 <Textarea
-                  placeholder="e.g. Buy 2 Get 1 FREE — Pick your favourites and get one more on us. Add any 3 eligible RIOTOUS T-shirts to your bag..."
+                  placeholder="e.g. Apply coupon code during checkout to unlock your discount..."
                   rows={3}
                   value={editingOffer.termsAndConditions || ""}
                   onChange={(e) => setEditingOffer({ ...editingOffer, termsAndConditions: e.target.value })}

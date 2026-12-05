@@ -256,6 +256,12 @@ function ShopPage() {
           parseFloat(b.node.priceRange.minVariantPrice.amount) -
           parseFloat(a.node.priceRange.minVariantPrice.amount),
       );
+    } else if (sort === "best-selling") {
+      arr.sort((a, b) => {
+        const bsDiff = (b.node.isBestSeller ? 1 : 0) - (a.node.isBestSeller ? 1 : 0);
+        if (bsDiff !== 0) return bsDiff;
+        return (b.node.isFeatured ? 1 : 0) - (a.node.isFeatured ? 1 : 0);
+      });
     } else if (sort === "title") {
       arr.sort((a, b) => a.node.title.localeCompare(b.node.title));
     }

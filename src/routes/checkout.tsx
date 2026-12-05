@@ -31,7 +31,7 @@ import { getShippingEstimate } from "@/lib/shipping.functions";
 import { useAuth } from "@/hooks/use-auth";
 import { usePublishedWebsiteConfig } from "@/hooks/use-website-config";
 import { getPublicBundles } from "@/lib/bundles.functions";
-import { calculateBundleDiscounts, calculateBuy2Get1Discount } from "@/lib/promotions";
+import { calculateBundleDiscounts } from "@/lib/promotions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -195,22 +195,13 @@ function CheckoutPage() {
   const subtotalAmount = Number.isFinite(Number(subtotal)) ? Math.max(0, Number(subtotal)) : 0;
   const bundleRes = calculateBundleDiscounts(displayItems, activeBundles);
   const bundleDiscount = Math.min(subtotalAmount, Number(bundleRes?.discountAmount) || 0);
-  const b2g1 = calculateBuy2Get1Discount(
-    displayItems,
-    config?.buy2get1Offer,
-    bundleRes.pairedCountByVariantId,
-  );
-  const b2g1Discount = Math.min(
-    Math.max(0, subtotalAmount - bundleDiscount),
-    Number(b2g1?.discountAmount) || 0,
-  );
-  const remainingAfterPromos = Math.max(0, subtotalAmount - bundleDiscount - b2g1Discount);
+  const remainingAfterPromos = Math.max(0, subtotalAmount - bundleDiscount);
   const couponDiscount = appliedCoupon
     ? Math.min(remainingAfterPromos, Number(appliedCoupon.discountAmount) || 0)
     : 0;
   const calculatedDiscountAmount = Math.min(
     subtotalAmount,
-    bundleDiscount + b2g1Discount + couponDiscount,
+    bundleDiscount + couponDiscount,
   );
   const discountAmount = calculatedDiscountAmount ?? 0;
   const safeDiscountAmount = Number.isFinite(Number(discountAmount)) ? Number(discountAmount) : 0;
@@ -610,19 +601,8 @@ function CheckoutPage() {
                 {displayItems.map((item) => {
                   const pairedCount = bundleRes.pairedCountByVariantId[item.variantId] || 0;
                   const pairedTitle = bundleRes.pairedBundleTitleByVariantId[item.variantId];
-                  const freeCount =
-                    b2g1.freeCountByVariantId[item.variantId] ||
-                    (item.productId ? b2g1.freeCountByProductId[item.productId] : 0) ||
-                    0;
                   const itemPrice = parseFloat(item.price.amount) || 0;
                   const itemTotal = itemPrice * item.quantity;
-                  const isEntirelyFree = freeCount >= item.quantity;
-                  const partiallyFree = freeCount > 0 && freeCount < item.quantity;
-                  const actualChargedPrice = isEntirelyFree
-                    ? 0
-                    : partiallyFree
-                      ? itemPrice * (item.quantity - freeCount)
-                      : itemTotal;
                   const variantText = item.selectedOptions.map((o) => o.value).join(" · ");
 
                   return (
@@ -637,11 +617,6 @@ function CheckoutPage() {
                               alt={item.productTitle}
                               className="h-full w-full object-cover"
                             />
-                          )}
-                          {freeCount > 0 && (
-                            <span className="absolute bottom-1 left-1 rounded bg-brand-red px-1.5 py-0.5 text-[9px] font-black uppercase text-white shadow-sm">
-                              FREE
-                            </span>
                           )}
                         </div>
 
@@ -663,14 +638,6 @@ function CheckoutPage() {
                                 {pairedTitle ? `PAIRED · ${pairedTitle}` : "PAIR & SAVE"}
                               </span>
                             )}
-                            {freeCount > 0 && (
-                              <span className="mt-1 inline-flex items-center gap-1 rounded bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                                <Sparkles className="h-2.5 w-2.5" />
-                                {freeCount === item.quantity
-                                  ? "BUY 2 GET 1 FREE item"
-                                  : `${freeCount} of ${item.quantity} FREE`}
-                              </span>
-                            )}
                           </div>
 
                           {/* Mobile Qty & Price Row */}
@@ -679,32 +646,9 @@ function CheckoutPage() {
                               Qty {item.quantity}
                             </span>
                             <div className="flex items-baseline gap-1.5">
-                              {isEntirelyFree ? (
-                                <>
-                                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-                                    FREE
-                                  </span>
-                                  <span className="text-xs text-muted-foreground line-through">
-                                    {formatPrice(itemTotal, item.price.currencyCode)}
-                                  </span>
-                                </>
-                              ) : partiallyFree ? (
-                                <>
-                                  <span className="text-sm font-bold text-foreground">
-                                    {formatPrice(actualChargedPrice, item.price.currencyCode)}
-                                  </span>
-                                  <span className="text-xs text-muted-foreground line-through">
-                                    {formatPrice(itemTotal, item.price.currencyCode)}
-                                  </span>
-                                  <span className="text-[10px] font-bold text-emerald-500 uppercase">
-                                    ({freeCount} FREE)
-                                  </span>
-                                </>
-                              ) : (
-                                <span className="text-sm font-bold text-foreground">
-                                  {formatPrice(itemTotal, item.price.currencyCode)}
-                                </span>
-                              )}
+                              <span className="text-sm font-bold text-foreground">
+                                {formatPrice(itemTotal, item.price.currencyCode)}
+                              </span>
                             </div>
                           </div>
                         </div>
@@ -720,11 +664,6 @@ function CheckoutPage() {
                               className="h-full w-full object-cover"
                             />
                           )}
-                          {freeCount > 0 && (
-                            <span className="absolute bottom-1.5 left-1.5 rounded bg-brand-red px-1.5 py-0.5 text-[9px] font-black uppercase text-white shadow-sm">
-                              FREE
-                            </span>
-                          )}
                         </div>
                         <div className="flex min-w-0 flex-1 flex-col justify-between">
                           <div>
@@ -738,23 +677,10 @@ function CheckoutPage() {
                                 {pairedTitle ? `PAIRED · ${pairedTitle}` : "PAIR & SAVE"}
                               </span>
                             )}
-                            {freeCount > 0 && (
-                              <span className="mt-1.5 inline-flex items-center gap-1 rounded bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-500">
-                                <Sparkles className="h-2.5 w-2.5" />
-                                {freeCount === item.quantity
-                                  ? "BUY 2 GET 1 FREE item"
-                                  : `${freeCount} of ${item.quantity} FREE`}
-                              </span>
-                            )}
                           </div>
                           <p className="text-xs text-muted-foreground">Qty {item.quantity}</p>
                         </div>
                         <div className="text-right text-sm">
-                          {freeCount > 0 && (
-                            <span className="block text-[11px] font-bold text-emerald-500 uppercase tracking-wider">
-                              FREE
-                            </span>
-                          )}
                           <span className="font-semibold">
                             {formatPrice(
                               parseFloat(item.price.amount) * item.quantity,
@@ -1034,15 +960,6 @@ function CheckoutPage() {
                       <span>Pair &amp; Save Bundle</span>
                     </dt>
                     <dd>-{formatPrice(bundleDiscount, currency)}</dd>
-                  </div>
-                )}
-                {b2g1Discount > 0 && (
-                  <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
-                    <dt className="flex items-center gap-1.5">
-                      <Sparkles className="h-3.5 w-3.5" />
-                      <span>BUY 2 GET 1 FREE</span>
-                    </dt>
-                    <dd>-{formatPrice(b2g1Discount, currency)}</dd>
                   </div>
                 )}
                 {appliedCoupon && (
