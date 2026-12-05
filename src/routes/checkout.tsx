@@ -31,7 +31,7 @@ import { getShippingEstimate } from "@/lib/shipping.functions";
 import { useAuth } from "@/hooks/use-auth";
 import { usePublishedWebsiteConfig } from "@/hooks/use-website-config";
 import { getPublicBundles } from "@/lib/bundles.functions";
-import { calculateBundleDiscounts } from "@/lib/promotions";
+import { calculateBundleDiscounts, calculateGstAmount } from "@/lib/promotions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -211,8 +211,8 @@ function CheckoutPage() {
   const baseShipping = Number.isFinite(Number(shippingQuote?.cheapestRate)) ? Number(shippingQuote?.cheapestRate) : 79;
   const shippingAmount = finalSubtotal >= 1999 || finalSubtotal === 0 ? 0 : baseShipping;
   const shipping = shippingAmount;
-  const taxAmount = 0;
-  const finalAmount = Math.max(0, subtotalAmount - safeDiscountAmount + shippingAmount + taxAmount);
+  const taxAmount = calculateGstAmount(finalSubtotal);
+  const finalAmount = Math.round(Math.max(0, finalSubtotal + shippingAmount + taxAmount) * 100) / 100;
   const total = finalAmount;
 
   // Check live Zippyy courier serviceability & calculate dynamic shipping rates
@@ -978,8 +978,8 @@ function CheckoutPage() {
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Taxes</dt>
-                  <dd className="text-muted-foreground">Included</dd>
+                  <dt className="text-muted-foreground">GST (5%)</dt>
+                  <dd className="font-medium text-foreground">{formatPrice(taxAmount, currency)}</dd>
                 </div>
               </dl>
 
@@ -1063,8 +1063,8 @@ function CheckoutPage() {
 
               <div className="flex items-baseline justify-between">
                 <div>
-                  <span className="text-sm font-medium text-foreground">Total</span>
-                  <p className="text-[11px] text-muted-foreground">Inclusive of all taxes</p>
+                  <span className="text-sm font-medium text-foreground">Total Payable</span>
+                  <p className="text-[11px] text-muted-foreground">Includes 5% GST</p>
                 </div>
                 <span className="text-2xl md:text-3xl font-bold tracking-tight text-foreground">
                   {formatPrice(total, currency)}

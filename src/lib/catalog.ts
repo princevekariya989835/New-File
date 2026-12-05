@@ -98,6 +98,7 @@ export interface CatalogProductNode {
   fit?: string | null;
   isFeatured?: boolean;
   isBestSeller?: boolean;
+  isLimitedEdition?: boolean;
   highlights?: ProductHighlight[];
   specifications?: ProductSpecification[];
   offers?: ProductOffer[];
@@ -444,6 +445,12 @@ export function toCatalogProduct(row: ProductRow, isListing = false): CatalogPro
           String(row.is_best_seller ?? "") === "1" ||
           String(row.is_best_seller ?? "").toLowerCase() === "true",
       ),
+      isLimitedEdition: Boolean(
+        row.is_limited_edition === 1 ||
+          row.is_limited_edition === true ||
+          String(row.is_limited_edition ?? "") === "1" ||
+          String(row.is_limited_edition ?? "").toLowerCase() === "true",
+      ),
       handle: row.slug,
       tags: row.tags ?? [],
       productType: row.category ?? "",
@@ -479,6 +486,7 @@ let _seedPromise: Promise<void> | null = null;
 const _productsCache = new Map<number, { data: CatalogProduct[]; timestamp: number }>();
 const _productHandleCache = new Map<string, { data: CatalogProductNode | null; timestamp: number }>();
 const _bestSellersCache = new Map<string, { data: CatalogProduct[]; timestamp: number }>();
+const _limitedEditionCache = new Map<string, { data: CatalogProduct[]; timestamp: number }>();
 export const _departmentProductsCache = new Map<string, { data: DepartmentProductsResult; timestamp: number }>();
 const CATALOG_CACHE_TTL = 60_000;
 
@@ -486,6 +494,7 @@ export function invalidateCatalogCache() {
   _productsCache.clear();
   _productHandleCache.clear();
   _bestSellersCache.clear();
+  _limitedEditionCache.clear();
   _departmentProductsCache.clear();
   try {
     import("./product-images").then((m) => m.invalidateImageCache()).catch(() => {});
@@ -641,7 +650,7 @@ export async function getPublishedProducts(first = 200): Promise<CatalogProduct[
         SELECT 
           p.id, p.name, p.slug, p.price, p.mrp, p.compare_at_price, p.is_tax_inclusive, p.currency,
           p.images,
-          p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured, p.is_best_seller,
+          p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured, p.is_best_seller, p.is_limited_edition,
           p.sizes, p.colors, p.color_variants, p.stock_quantity, p.is_active, p.tags, p.updated_at
         FROM products p
         WHERE (p.is_active = 1 OR p.is_active = true OR p.is_active = 'true' OR p.is_active = '1' OR p.is_active IS NULL OR LOWER(p.status) = 'active')
@@ -729,6 +738,12 @@ export async function getPublishedProducts(first = 200): Promise<CatalogProduct[
           p.is_best_seller === "1" ||
           p.is_best_seller === "true",
       ),
+      is_limited_edition: Boolean(
+        p.is_limited_edition === 1 ||
+          p.is_limited_edition === true ||
+          p.is_limited_edition === "1" ||
+          p.is_limited_edition === "true",
+      ),
       sizes: Array.isArray(p.sizes)
         ? p.sizes
         : typeof p.sizes === "string"
@@ -813,7 +828,7 @@ export async function getProductByHandleDirect(handle: string): Promise<CatalogP
           SELECT 
             p.id, p.name, p.slug, p.description, p.details_html, p.price, p.mrp, p.compare_at_price, p.is_tax_inclusive,
             p.features, p.care_instructions, p.manufacturing_info, p.size_measurements,
-            p.currency, p.images, p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured, p.is_best_seller, p.sizes, p.colors, p.color_variants, p.stock_quantity, p.is_active, p.tags, p.updated_at,
+            p.currency, p.images, p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured, p.is_best_seller, p.is_limited_edition, p.sizes, p.colors, p.color_variants, p.stock_quantity, p.is_active, p.tags, p.updated_at,
             p.sku, p.front_showcase_image, p.back_showcase_image, p.front_showcase_title, p.front_showcase_subtitle, p.back_showcase_title, p.back_showcase_subtitle
           FROM products p
           WHERE p.slug = ${handle} OR p.id = ${handle} OR p.slug = ${handleKey}
@@ -951,6 +966,12 @@ export async function getProductByHandleDirect(handle: string): Promise<CatalogP
             p.is_best_seller === "1" ||
             p.is_best_seller === "true",
         ),
+        is_limited_edition: Boolean(
+          p.is_limited_edition === 1 ||
+            p.is_limited_edition === true ||
+            p.is_limited_edition === "1" ||
+            p.is_limited_edition === "true",
+        ),
         sizes: Array.isArray(p.sizes)
           ? p.sizes
           : typeof p.sizes === "string"
@@ -1019,14 +1040,17 @@ export async function fetchProductByHandle(handle: string): Promise<CatalogProdu
 
 export function formatPrice(amount: string | number, currencyCode = "INR") {
   const value = typeof amount === "string" ? parseFloat(amount) : amount;
+  const safeVal = Number.isFinite(value) ? value : 0;
+  const hasDecimals = Math.abs(safeVal - Math.round(safeVal)) >= 0.005;
   try {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
       currency: currencyCode || "INR",
-      maximumFractionDigits: 0,
-    }).format(value);
+      minimumFractionDigits: hasDecimals ? 2 : 0,
+      maximumFractionDigits: hasDecimals ? 2 : 0,
+    }).format(safeVal);
   } catch {
-    return `${currencyCode} ${value.toFixed(0)}`;
+    return `${currencyCode} ${hasDecimals ? safeVal.toFixed(2) : safeVal.toFixed(0)}`;
   }
 }
 
@@ -1128,7 +1152,7 @@ export const fetchDepartmentProductsServerFn = createServerFn({ method: "POST" }
       const rows = await sql`
         SELECT 
           p.id, p.name, p.slug, p.description, p.details_html, p.price, p.mrp, p.compare_at_price, p.is_tax_inclusive,
-          p.images, p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured, p.is_best_seller,
+          p.images, p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured, p.is_best_seller, p.is_limited_edition,
           p.sizes, p.colors, p.color_variants, p.stock_quantity, p.is_active, p.tags, p.created_at, p.updated_at
         FROM products p
         WHERE (p.is_active = 1 OR p.is_active = true OR p.is_active = 'true' OR p.is_active = '1' OR p.is_active IS NULL OR LOWER(p.status) = 'active')
@@ -1163,6 +1187,12 @@ export const fetchDepartmentProductsServerFn = createServerFn({ method: "POST" }
             p.is_best_seller === true ||
             p.is_best_seller === "1" ||
             p.is_best_seller === "true",
+        ),
+        is_limited_edition: Boolean(
+          p.is_limited_edition === 1 ||
+            p.is_limited_edition === true ||
+            p.is_limited_edition === "1" ||
+            p.is_limited_edition === "true",
         ),
         sizes: Array.isArray(p.sizes)
           ? p.sizes
@@ -1620,4 +1650,46 @@ export const fetchEmbroideryProductsServerFn = createServerFn({ method: "POST" }
       return pType === "embroidery";
     });
   });
+
+export function isLimitedEditionProductNode(node?: Partial<CatalogProductNode> | null): boolean {
+  if (!node) return false;
+  const col = String(node.collection || "").toLowerCase().trim();
+  return Boolean(node.isLimitedEdition) || col === "limited-edition" || col === "limited edition";
+}
+
+export async function getLimitedEditionProductsDirect(): Promise<CatalogProduct[]> {
+  const cached = _limitedEditionCache.get("all");
+  if (cached && Date.now() - cached.timestamp < CATALOG_CACHE_TTL) {
+    return cached.data;
+  }
+
+  const all = await getPublishedProducts(250);
+  const limited = all
+    .filter((p) => isLimitedEditionProductNode(p.node))
+    .sort((a, b) => {
+      const fDiff = (b.node.isFeatured ? 1 : 0) - (a.node.isFeatured ? 1 : 0);
+      if (fDiff !== 0) return fDiff;
+      return new Date(b.node.updatedAt || b.node.createdAt || 0).getTime() -
+        new Date(a.node.updatedAt || a.node.createdAt || 0).getTime();
+    });
+
+  _limitedEditionCache.set("all", { data: limited, timestamp: Date.now() });
+  return limited;
+}
+
+export const fetchLimitedEditionProductsServerFn = createServerFn({ method: "GET" }).handler(
+  async (): Promise<CatalogProduct[]> => {
+    return getLimitedEditionProductsDirect();
+  },
+);
+
+export async function fetchLimitedEditionProducts(): Promise<CatalogProduct[]> {
+  try {
+    const res = await fetchLimitedEditionProductsServerFn();
+    return Array.isArray(res) ? res : [];
+  } catch (err) {
+    console.warn("fetchLimitedEditionProducts error:", err);
+    return [];
+  }
+}
 

@@ -95,6 +95,8 @@ export const Route = createFileRoute("/sitemap.xml")({
           { path: "/collections/men", changefreq: "daily", priority: "0.9" },
           { path: "/collections/women", changefreq: "daily", priority: "0.9" },
           { path: "/collections/denim", changefreq: "daily", priority: "0.9" },
+          { path: "/collections/pairs", changefreq: "daily", priority: "0.9" },
+          { path: "/collections/limited-edition", changefreq: "daily", priority: "0.9" },
           { path: "/collections/men/best-sellers", changefreq: "daily", priority: "0.8" },
           { path: "/collections/women/best-sellers", changefreq: "daily", priority: "0.8" },
           { path: "/collections/denim/best-sellers", changefreq: "daily", priority: "0.8" },

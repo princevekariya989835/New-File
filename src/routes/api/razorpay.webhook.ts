@@ -176,7 +176,17 @@ export const Route = createFileRoute("/api/razorpay/webhook")({
                             : null,
                         discountCode: order.discount_code || null,
                         shippingCharge: Number(order.shipping_charge || 0).toLocaleString("en-IN"),
-                        total: Number(order.total_amount || 0).toLocaleString("en-IN"),
+                        taxAmount:
+                          Number(order.tax_amount || 0) > 0
+                            ? Number(order.tax_amount).toLocaleString("en-IN", {
+                                minimumFractionDigits: Number.isInteger(Number(order.tax_amount)) ? 0 : 2,
+                                maximumFractionDigits: 2,
+                              })
+                            : null,
+                        total: Number(order.total_amount || 0).toLocaleString("en-IN", {
+                          minimumFractionDigits: Number.isInteger(Number(order.total_amount || 0)) ? 0 : 2,
+                          maximumFractionDigits: 2,
+                        }),
                         currency: "₹",
                         paymentMethod: "Online Payment (Razorpay)",
                         paymentStatus: "Paid",
@@ -199,7 +209,17 @@ export const Route = createFileRoute("/api/razorpay/webhook")({
                             : null,
                         couponCode: order.discount_code || null,
                         shippingCharge: Number(order.shipping_charge || 0).toLocaleString("en-IN"),
-                        total: Number(order.total_amount || 0).toLocaleString("en-IN"),
+                        taxAmount:
+                          Number(order.tax_amount || 0) > 0
+                            ? Number(order.tax_amount).toLocaleString("en-IN", {
+                                minimumFractionDigits: Number.isInteger(Number(order.tax_amount)) ? 0 : 2,
+                                maximumFractionDigits: 2,
+                              })
+                            : null,
+                        total: Number(order.total_amount || 0).toLocaleString("en-IN", {
+                          minimumFractionDigits: Number.isInteger(Number(order.total_amount || 0)) ? 0 : 2,
+                          maximumFractionDigits: 2,
+                        }),
                         currency: "INR",
                         hasCustomDesign: (orderItems as any[]).some((i) => !!i.design_submission_id),
                         items: (orderItems as any[]).map((i) => ({

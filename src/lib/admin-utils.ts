@@ -277,6 +277,7 @@ export type ProductInput = {
   production_type?: "dtf" | "embroidery";
   isFeatured?: boolean | number;
   isBestSeller?: boolean | number;
+  isLimitedEdition?: boolean | number;
   stock?: number;
   sizeStock?: Record<string, number>;
   images?: string[];
@@ -526,6 +527,7 @@ export function normalizeProductInput(d: ProductInput) {
         : ("dtf" as const),
     is_featured: d.isFeatured ? 1 : 0,
     is_best_seller: d.isBestSeller ? 1 : 0,
+    is_limited_edition: d.isLimitedEdition ? 1 : 0,
     stock_quantity: totalStock,
     sizeStock,
     is_active: d.isActive !== false,

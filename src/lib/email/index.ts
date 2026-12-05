@@ -259,6 +259,7 @@ export async function sendAdminNewOrderNotification(opts: {
   discountAmount?: string | number | null;
   couponCode?: string | null;
   shippingCharge: string | number;
+  taxAmount?: string | number | null;
   total: string | number;
   currency?: string;
   hasCustomDesign?: boolean;
@@ -480,6 +481,7 @@ export async function sendOrderConfirmation(opts: {
   discountAmount?: number | string | null;
   discountCode?: string | null;
   shippingCharge: number | string;
+  taxAmount?: number | string | null;
   total: number | string;
   currency?: string;
   paymentMethod?: string | null;

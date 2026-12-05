@@ -94,6 +94,7 @@ The database access layer is centralized in `src/lib/db.ts`:
    - `production_type` (TEXT, DEFAULT `'dtf'`): Printing / Production method (`'dtf'` for DTF Printing, `'embroidery'` for Embroidery).
    - `fit` (TEXT, NULLABLE): Garment silhouette cut, used primarily for `denim` category products (`'Baggy'`, `'Cargo'`, `'Wide-Leg'`, `'Straight'`, `'Distressed'`).
    - `is_best_seller` (INTEGER/BOOLEAN, DEFAULT 0): Category best-seller flag (`migrations/0012_product_best_seller.sql`) driving `/collections/{men,women,denim}/best-sellers`.
+   - `is_limited_edition` (INTEGER/BOOLEAN, DEFAULT 0): Archive Drops flag (`migrations/0013_product_limited_edition.sql`) driving `/collections/limited-edition`.
    - `sizes` (TEXT/JSON): Available sizes (e.g. `['S', 'M', 'L', 'XL', 'XXL']`).
    - `colors` (TEXT/JSON): Available colors.
    - `color_variants` (TEXT/JSON): Array of color variant objects (`{ name, hex, images }`).

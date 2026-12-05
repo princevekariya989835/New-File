@@ -1,18 +1,30 @@
 import assert from "node:assert/strict";
+import zlib from "node:zlib";
 import { ensureDbSchema, getSql } from "../src/lib/db";
 import { mergeWithDefaults } from "../src/lib/website-config.functions";
 import { normalizeProductInput } from "../src/lib/admin-utils";
 import {
   DENIM_WAIST_SIZES,
+  formatPrice,
   getCategoryBestSellersDirect,
+  getLimitedEditionProductsDirect,
   invalidateCatalogCache,
   isDenimProductNode,
+  isLimitedEditionProductNode,
 } from "../src/lib/catalog";
 import {
   calculateBundleDiscounts,
+  calculateGstAmount,
   computeBundlePricing,
+  GST_RATE,
   type BundleRuleInput,
 } from "../src/lib/promotions";
+import { buildInvoiceSnapshot } from "../src/lib/invoice/tax-calculator";
+import { generateInvoicePdf } from "../src/lib/invoice/pdf-generator";
+import {
+  RIOTOUS_LOGO_ALPHA_BASE64,
+  RIOTOUS_LOGO_DEFLATED_BASE64,
+} from "../src/lib/invoice/logo-data";
 
 async function main() {
   console.log("Running Denim, Best Sellers & Bundles verification suite...");
@@ -63,6 +75,23 @@ async function main() {
   assert.ok(featIdx >= 0, "featuredProducts must exist in sectionOrder");
   assert.equal(secIds[featIdx + 1], "denimDrop", "denimDrop must appear directly after featuredProducts");
   assert.equal(secIds[featIdx + 2], "pairAndSave", "pairAndSave must appear directly after denimDrop");
+
+  // 1b. Homepage Collections Grid cards (Pairs + Limited Edition normalization)
+  const legacyCollectionsMerge = mergeWithDefaults({
+    collections: [
+      { id: "col_1", title: "DTF Printed Tees", tag: "Signature", link: "/shop" },
+      { id: "col_2", title: "Custom Printing", tag: "Design", link: "/design" },
+      { id: "col_3", title: "Embroidery", tag: "EMBROIDERY COLLECTION", link: "/collections/embroidery", imageUrl: "/assets/collections/collection-oversized.jpg" },
+      { id: "col_4", title: "Best Sellers", tag: "Community", link: "/shop" },
+    ],
+  });
+  assert.equal(legacyCollectionsMerge.collections[2]?.title, "Pairs");
+  assert.equal(legacyCollectionsMerge.collections[2]?.tag, "OUTFIT BUNDLES");
+  assert.equal(legacyCollectionsMerge.collections[2]?.link, "/collections/pairs");
+  assert.equal(legacyCollectionsMerge.collections[2]?.imageUrl, "/assets/collections/collection-pairs.jpg");
+  assert.equal(legacyCollectionsMerge.collections[3]?.title, "Limited Edition");
+  assert.equal(legacyCollectionsMerge.collections[3]?.tag, "ARCHIVE DROPS");
+  assert.equal(legacyCollectionsMerge.collections[3]?.link, "/collections/limited-edition");
 
   // 2. Product normalization for Denim waist sizes, Fit & isBestSeller
   const normalizedDenim = normalizeProductInput({
@@ -203,13 +232,107 @@ async function main() {
   assert.equal(bundleRows.length, 1);
   assert.equal(bundleRows[0].title, "Test Fit Pack");
 
+  // 6. Limited Edition flag, Admin normalization & immediate storefront sync
+  const normalizedLtd = normalizeProductInput({
+    title: "Archive Dragon Oversized Tee",
+    category: "Oversized Tees",
+    isLimitedEdition: true,
+    price: "1599",
+    stock: "15",
+  });
+  assert.equal(normalizedLtd.is_limited_edition, 1);
+  assert.equal(isLimitedEditionProductNode({ isLimitedEdition: true, collection: "featured" }), true);
+  assert.equal(isLimitedEditionProductNode({ isLimitedEdition: false, collection: "featured" }), false);
+
+  const ltdId = `test_ltd_${ts}`;
+  await sql`
+    INSERT INTO products (id, name, slug, price, category, collection, department, is_limited_edition, sizes, colors, stock_quantity, is_active)
+    VALUES (${ltdId}, 'Archive Test Tee', ${ltdId}, 1599, 'Oversized Tees', 'archive', 'men', 1, '["S","M","L","XL","XXL"]', '["Black"]', 10, true)
+  `;
+  invalidateCatalogCache();
+  const ltdList = await getLimitedEditionProductsDirect();
+  assert.ok(ltdList.some((p) => p.node.id === ltdId), "Limited Edition query must include toggled product");
+  assert.ok(!ltdList.some((p) => p.node.id === menBsId), "Limited Edition query must exclude regular products");
+
+  await sql`UPDATE products SET is_limited_edition = 0 WHERE id = ${ltdId}`;
+  invalidateCatalogCache();
+  const ltdAfterOff = await getLimitedEditionProductsDirect();
+  assert.ok(!ltdAfterOff.some((p) => p.node.id === ltdId), "Limited Edition query must exclude product after toggling OFF");
+
+  await sql`DELETE FROM products WHERE id = ${ltdId}`;
+
+  // 7. 5% GST calculation & Checkout/Razorpay/PDF Invoice verification
+  assert.equal(GST_RATE, 5);
+  const gstOn1199 = calculateGstAmount(1199);
+  assert.equal(gstOn1199, 59.95, "5% GST on Rs 1,199 must be Rs 59.95");
+  const gstAfterDiscount = calculateGstAmount(2000);
+  assert.equal(gstAfterDiscount, 100, "5% GST on discounted Rs 2,000 must be Rs 100");
+  assert.ok(formatPrice(1199).includes("1,199") && !formatPrice(1199).includes(".00"));
+  assert.ok(formatPrice(59.95).includes("59.95"));
+
+  const shipping1199 = 79;
+  const grand1199 = Math.round((1199 + shipping1199 + gstOn1199) * 100) / 100;
+  assert.equal(grand1199, 1337.95);
+  assert.equal(Math.round(grand1199 * 100), 133795, "Razorpay amountInPaise must equal exact 5% GST total");
+
+  const invoiceSnapshot = buildInvoiceSnapshot({
+    order: {
+      id: "ord_gst_test",
+      order_number: "RIO-GST-01",
+      subtotal: 1499,
+      discount_amount: 300,
+      discount_code: "SAVE300",
+      shipping_charge: 79,
+      tax_amount: gstOn1199,
+      total_amount: grand1199,
+      currency: "INR",
+      payment_method: "Online Payment (Razorpay)",
+      payment_status: "Paid",
+      shipping_name: "Aarav Mehta",
+      shipping_email: "aarav@example.com",
+      shipping_address: "42 Link Road, Mumbai, Maharashtra 400050",
+    },
+    items: [
+      {
+        id: "item_1",
+        product_id: "prod_1",
+        product_name: "Archive Test Tee",
+        quantity: 1,
+        price: 1499,
+        subtotal: 1499,
+        selected_size: "L",
+        selected_color: "Black",
+      },
+    ],
+    settings: { isGstRegistered: false },
+    invoiceNumber: "RIO-2026-0001",
+  });
+  assert.equal(invoiceSnapshot.totals.taxableSubtotal, 1199);
+  assert.equal(invoiceSnapshot.totals.totalTax, 59.95);
+  assert.equal(invoiceSnapshot.totals.grandTotal, 1337.95);
+
+  // Verify logo PNG/RGB conversion has white transparent background outside mask + solid dark letters + red 'O'
+  const logoRgb = zlib.inflateSync(Buffer.from(RIOTOUS_LOGO_DEFLATED_BASE64, "base64"));
+  const logoAlpha = zlib.inflateSync(Buffer.from(RIOTOUS_LOGO_ALPHA_BASE64, "base64"));
+  assert.equal(logoAlpha[0], 0, "Top-left corner of logo must be fully transparent (alpha=0)");
+  assert.equal(logoRgb[0], 255, "Transparent corner RGB must be clean white");
+
+  const pdfBytes = generateInvoicePdf(invoiceSnapshot);
+  const pdfText = Buffer.from(pdfBytes).toString("latin1");
+  assert.ok(pdfText.startsWith("%PDF-1.4"), "Generated invoice must be valid PDF 1.4 binary");
+  assert.ok(pdfText.includes("%%EOF"), "Generated PDF must contain EOF marker");
+  assert.ok(!pdfText.includes("0.067 0.067 0.067 rg"), "PDF must NOT render any dark charcoal background rectangle behind logo");
+  assert.ok(pdfText.includes("GST \\(5%\\)"), "PDF must display GST (5%) line item");
+  assert.ok(pdfText.includes("59.95"), "PDF must include exact 5% GST amount 59.95");
+  assert.ok(pdfText.includes("INR 1,337.95"), "PDF grand total must match Razorpay/Checkout exact amount");
+
   await sql`DELETE FROM product_bundles WHERE id = ${bundleId}`;
   await sql`DELETE FROM products WHERE id = ${menBsId}`;
   await sql`DELETE FROM products WHERE id = ${womenBsId}`;
   await sql`DELETE FROM products WHERE id = ${denimBsId}`;
   invalidateCatalogCache();
 
-  console.log("ALL DENIM, B2G1 REMOVAL & CATEGORY BEST SELLERS TESTS PASSED!");
+  console.log("ALL PAIRS, LIMITED EDITION, 5% GST & INVOICE PDF TESTS PASSED!");
 }
 
 main().catch((err) => {

@@ -154,6 +154,7 @@ export function templateOrderConfirmation(d: {
   discountAmount?: number | string | null;
   discountCode?: string | null;
   shippingCharge: number | string;
+  taxAmount?: number | string | null;
   total: number | string;
   currency?: string;
   paymentMethod?: string | null;
@@ -188,6 +189,7 @@ export function templateOrderConfirmation(d: {
       <tr><td style="font-size:13px;color:#71717a;padding:3px 0;">Subtotal</td><td align="right" style="font-size:13px;padding:3px 0;">${cur} ${d.subtotal}</td></tr>
       ${d.discountAmount ? `<tr><td style="font-size:13px;color:#16a34a;padding:3px 0;">Discount${d.discountCode ? ` (${esc(d.discountCode)})` : ""}</td><td align="right" style="font-size:13px;color:#16a34a;padding:3px 0;">−${cur} ${d.discountAmount}</td></tr>` : ""}
       <tr><td style="font-size:13px;color:#71717a;padding:3px 0;">Shipping</td><td align="right" style="font-size:13px;padding:3px 0;">${Number(d.shippingCharge) > 0 ? `${cur} ${d.shippingCharge}` : "FREE"}</td></tr>
+      ${d.taxAmount ? `<tr><td style="font-size:13px;color:#71717a;padding:3px 0;">GST (5%)</td><td align="right" style="font-size:13px;padding:3px 0;">${cur} ${d.taxAmount}</td></tr>` : ""}
       <tr><td style="font-size:16px;font-weight:800;padding-top:12px;color:#09090b;">Total</td><td align="right" style="font-size:18px;font-weight:800;padding-top:12px;color:#ef4444;">${cur} ${d.total}</td></tr>
     </table>
     <div style="margin-top:24px;padding-top:18px;border-top:1px solid #f4f4f5;">
@@ -465,6 +467,7 @@ export function templateAdminNewOrder(d: {
   discountAmount?: string | number | null;
   couponCode?: string | null;
   shippingCharge: string | number;
+  taxAmount?: string | number | null;
   total: string | number;
   currency?: string;
   hasCustomDesign?: boolean;
@@ -547,6 +550,7 @@ export function templateAdminNewOrder(d: {
         <tr><td style="color:#71717a;">Subtotal</td><td align="right">${cur} ${d.subtotal}</td></tr>
         ${d.discountAmount ? `<tr><td style="color:#16a34a;">Discount ${d.couponCode ? `(${esc(d.couponCode)})` : ""}</td><td align="right" style="color:#16a34a;">-${cur} ${d.discountAmount}</td></tr>` : ""}
         <tr><td style="color:#71717a;">Shipping</td><td align="right">${Number(d.shippingCharge) === 0 ? "FREE" : `${cur} ${d.shippingCharge}`}</td></tr>
+        ${d.taxAmount ? `<tr><td style="color:#71717a;">GST (5%)</td><td align="right">${cur} ${d.taxAmount}</td></tr>` : ""}
         <tr style="font-size:16px;font-weight:800;color:#09090b;">
           <td style="padding-top:8px;">Total</td><td align="right" style="padding-top:8px;color:#ef4444;">${cur} ${d.total}</td>
         </tr>

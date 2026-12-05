@@ -75,6 +75,7 @@ export type AdminProduct = {
   production_type?: "dtf" | "embroidery";
   isFeatured?: boolean;
   isBestSeller?: boolean;
+  isLimitedEdition?: boolean;
   sizeStock?: Record<string, number>;
   frontShowcaseImage?: string | null;
   backShowcaseImage?: string | null;
@@ -186,7 +187,7 @@ export const adminListProducts = createServerFn({ method: "GET" })
         SELECT 
           p.id, p.name, p.slug, p.description, p.details_html, p.price, p.mrp, p.compare_at_price, p.is_tax_inclusive,
           p.images, p.sizes, p.colors, p.color_variants, p.tags, p.stock_quantity, p.is_active, p.category,
-          p.department, p.subcategory, p.collection, p.fit, p.is_featured, p.is_best_seller, p.production_type,
+          p.department, p.subcategory, p.collection, p.fit, p.is_featured, p.is_best_seller, p.is_limited_edition, p.production_type,
           p.features, p.care_instructions, p.manufacturing_info, p.size_measurements,
           p.sku, p.front_showcase_image, p.back_showcase_image, p.front_showcase_title, p.front_showcase_subtitle, p.back_showcase_title, p.back_showcase_subtitle,
           COALESCE(
@@ -283,7 +284,7 @@ export const adminListProducts = createServerFn({ method: "GET" })
           SELECT 
             id, name, slug, description, details_html, price, mrp, compare_at_price, is_tax_inclusive,
             images, sizes, colors, color_variants, tags, stock_quantity, is_active, category,
-            department, subcategory, collection, fit, is_featured, is_best_seller, production_type,
+            department, subcategory, collection, fit, is_featured, is_best_seller, is_limited_edition, production_type,
             features, care_instructions, manufacturing_info, size_measurements,
             sku, front_showcase_image, back_showcase_image, front_showcase_title, front_showcase_subtitle, back_showcase_title, back_showcase_subtitle
           FROM products
@@ -477,6 +478,12 @@ export const adminListProducts = createServerFn({ method: "GET" })
             p.is_best_seller === true ||
             p.is_best_seller === "1" ||
             p.is_best_seller === "true",
+        ),
+        isLimitedEdition: Boolean(
+          p.is_limited_edition === 1 ||
+            p.is_limited_edition === true ||
+            p.is_limited_edition === "1" ||
+            p.is_limited_edition === "true",
         ),
         sizeStock: sizeStockByProd.get(String(p.id)) || {},
         frontShowcaseImage: p.front_showcase_image || null,
@@ -860,11 +867,11 @@ export const adminCreateProduct = createServerFn({ method: "POST" })
       try {
         await sql`
           INSERT INTO products (
-            id, name, slug, sku, description, details_html, price, base_price, mrp, compare_at_price, is_tax_inclusive, currency, images, category, subcategory, collection, fit, department, production_type, is_featured, is_best_seller, sizes, colors, color_variants, stock_quantity, is_active, tags, features, care_instructions, manufacturing_info, size_measurements,
+            id, name, slug, sku, description, details_html, price, base_price, mrp, compare_at_price, is_tax_inclusive, currency, images, category, subcategory, collection, fit, department, production_type, is_featured, is_best_seller, is_limited_edition, sizes, colors, color_variants, stock_quantity, is_active, tags, features, care_instructions, manufacturing_info, size_measurements,
             front_showcase_image, back_showcase_image, front_showcase_title, front_showcase_subtitle, back_showcase_title, back_showcase_subtitle
           ) VALUES (
             ${productId}, ${values.name}, ${slug}, ${values.sku || null}, ${values.description}, ${values.details_html}, ${values.price}, ${values.price}, ${values.mrp}, ${values.compare_at_price}, ${values.is_tax_inclusive}, 'INR',
-            ${JSON.stringify(values.images)}::jsonb, ${values.category}, ${values.subcategory}, ${values.collection}, ${values.fit || null}, ${values.department}, ${values.production_type || 'dtf'}, ${values.is_featured}, ${values.is_best_seller}, ${JSON.stringify(values.sizes)}::jsonb,
+            ${JSON.stringify(values.images)}::jsonb, ${values.category}, ${values.subcategory}, ${values.collection}, ${values.fit || null}, ${values.department}, ${values.production_type || 'dtf'}, ${values.is_featured}, ${values.is_best_seller}, ${values.is_limited_edition}, ${JSON.stringify(values.sizes)}::jsonb,
             ${JSON.stringify(values.colors)}::jsonb, ${JSON.stringify(values.color_variants || [])}::jsonb, ${values.stock_quantity}, ${values.is_active}, ${JSON.stringify(values.tags)}::jsonb,
             ${JSON.stringify(values.features)}::jsonb, ${JSON.stringify(values.care_instructions)}::jsonb,
             ${JSON.stringify(values.manufacturing_info)}::jsonb, ${JSON.stringify(values.size_measurements)}::jsonb,
@@ -1095,6 +1102,7 @@ export const adminUpdateProduct = createServerFn({ method: "POST" })
           production_type = ${values.production_type || 'dtf'},
           is_featured = ${values.is_featured},
           is_best_seller = ${values.is_best_seller},
+          is_limited_edition = ${values.is_limited_edition},
           sizes = ${JSON.stringify(values.sizes)}::jsonb,
           colors = ${JSON.stringify(values.colors)}::jsonb,
           color_variants = ${JSON.stringify(values.color_variants || [])}::jsonb,
@@ -1132,6 +1140,7 @@ export const adminUpdateProduct = createServerFn({ method: "POST" })
           production_type = ${values.production_type || 'dtf'},
           is_featured = ${values.is_featured},
           is_best_seller = ${values.is_best_seller},
+          is_limited_edition = ${values.is_limited_edition},
             sizes = ${JSON.stringify(values.sizes)}::jsonb,
             colors = ${JSON.stringify(values.colors)}::jsonb,
             color_variants = ${JSON.stringify(values.color_variants || [])}::jsonb,

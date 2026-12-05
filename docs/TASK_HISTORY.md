@@ -4,6 +4,16 @@ This document tracks completed engineering tasks, the files modified, verificati
 
 ---
 
+## Task 21: Collections Grid (`Pairs` & `Limited Edition`), Admin Toggle, 5% GST & Invoice PDF Fix
+- **Date**: 2026-12-05
+- **Objective**: Replace Homepage Collection Card 3 (`Embroidery`) → `Pairs` (`/collections/pairs`) and Card 4 (`Best Sellers`) → `Limited Edition` (`/collections/limited-edition`) while fixing card title truncation and right-edge overflow; build dedicated `/collections/pairs` and `/collections/limited-edition` pages; add Admin `isLimitedEdition` toggle and real-time cache invalidation; enforce additive `5%` GST at Checkout, Razorpay, order emails, and invoice records; remove dark background box behind invoice PDF logo and render crisp transparent black+crimson `RIOTOUS` logo with exact GST breakdown.
+- **Files Modified/Created**:
+  - Modified: `src/lib/website-config.types.ts`, `src/lib/website-config.functions.ts`, `src/components/website-homepage-content.tsx`, `src/components/home/mobile-category-navigation.tsx`, `src/components/denim-product-card.tsx`, `src/lib/db.ts`, `src/lib/fallback-products.ts`, `src/lib/admin-utils.ts`, `src/lib/catalog.ts`, `src/lib/admin.functions.ts`, `src/components/admin/product-ui.tsx`, `src/routes/_authenticated/admin/products.lazy.tsx`, `src/lib/promotions.ts`, `src/routes/checkout.tsx`, `src/lib/orders.functions.ts`, `src/lib/email/templates.ts`, `src/lib/email/index.ts`, `src/routes/api/razorpay.webhook.ts`, `src/routes/_authenticated/account.orders.lazy.tsx`, `src/lib/invoice/logo-data.ts`, `src/lib/invoice/pdf-generator.ts`, `src/lib/invoice/tax-calculator.ts`, `src/lib/invoice/invoice.server.ts`, `src/routes/sitemap[.]xml.ts`, `src/routeTree.gen.ts`, `scripts/test-denim-and-bundles.ts`, `docs/ROUTES_AND_PAGES.md`, `docs/DATABASE_SCHEMA.md`, `docs/ADMIN_DASHBOARD.md`, `docs/CHANGELOG.md`, `docs/TASK_HISTORY.md`.
+  - Created: `migrations/0013_product_limited_edition.sql`, `src/routes/collections.pairs.tsx`, `src/routes/collections.limited-edition.tsx`, `public/assets/collections/collection-pairs.jpg`.
+- **Verification**: Validated with `npx tsc --noEmit`, `npx tsx scripts/test-denim-and-bundles.ts`, and `npm run build` (`vite build` + Cloudflare Nitro bundle).
+
+---
+
 ## Task 18: Embroidery Category & Production Type Management
 - **Date**: 2026-11-21
 - **Objective**: Implement two clearly distinguishable product production types across RIOTOUS (`DTF Printing` and `Embroidery`). Update homepage promotional card 3 from Oversized to Embroidery (heading, label, description, and link to dedicated listing page). Add required `Printing / Production Type` field to Admin Add & Edit Product forms. Build dedicated storefront Embroidery Collection page (`/collections/embroidery` and `/embroidery`) with real-time updates and clean empty states. Implement color-based search and filtering combined with production type filtering in the admin panel using real dynamic variant data.

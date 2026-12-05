@@ -212,3 +212,13 @@ export function calculateBundleDiscounts(
     pairedBundleTitleByVariantId,
   };
 }
+
+export const GST_RATE = 5;
+
+/**
+ * Calculates additive 5% GST on the discounted merchandise subtotal (after bundles & coupons, before shipping).
+ */
+export function calculateGstAmount(discountedSubtotal: number): number {
+  const safe = Math.max(0, Number(discountedSubtotal) || 0);
+  return Math.round(safe * (GST_RATE / 100) * 100) / 100;
+}

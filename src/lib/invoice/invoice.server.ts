@@ -270,7 +270,11 @@ export async function getOrCreateInvoiceForOrder(
       )
       ON CONFLICT (order_id) DO UPDATE SET
         invoice_number = excluded.invoice_number,
+        invoice_title = excluded.invoice_title,
+        items_snapshot = excluded.items_snapshot,
         totals_snapshot = excluded.totals_snapshot,
+        tax_breakup = excluded.tax_breakup,
+        payment_status = excluded.payment_status,
         updated_at = excluded.updated_at
     `;
 

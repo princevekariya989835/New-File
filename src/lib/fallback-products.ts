@@ -98,6 +98,7 @@ export interface ProductRow {
   production_type?: "dtf" | "embroidery";
   is_featured?: boolean | number;
   is_best_seller?: boolean | number | null;
+  is_limited_edition?: boolean | number | null;
   sizes: string[];
   colors: string[];
   stock_quantity: number;

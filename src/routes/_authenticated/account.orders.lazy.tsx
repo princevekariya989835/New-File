@@ -655,7 +655,7 @@ function OrdersPage() {
                 </div>
                 {parseFloat(selectedOrder.taxAmount.amount) > 0 && (
                   <div className="flex justify-between text-muted-foreground">
-                    <span>Estimated Tax</span>
+                    <span>GST (5%)</span>
                     <span>
                       {formatPrice(
                         selectedOrder.taxAmount.amount,

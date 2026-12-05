@@ -152,7 +152,9 @@ export function QuickShopProductCard({
     ? node.fit?.trim() || "Heavyweight Denim"
     : node.productType?.trim() || "Streetwear";
 
-  const topLeftBadge = badgeText || (node.isBestSeller ? "BEST SELLER" : categoryLabel);
+  const isLimitedBadge = badgeText === "LIMITED EDITION" || (Boolean(node.isLimitedEdition) && !badgeText);
+  const topLeftBadge =
+    badgeText || (node.isLimitedEdition ? "LIMITED EDITION" : node.isBestSeller ? "BEST SELLER" : categoryLabel);
 
   return (
     <div className="group flex flex-col rounded-2xl bg-white border border-zinc-200/80 overflow-hidden transition-all duration-300 hover:border-[#111111] hover:shadow-[0_14px_34px_rgba(0,0,0,0.08)]">
@@ -181,8 +183,14 @@ export function QuickShopProductCard({
 
         {/* Top Left Pill */}
         <div className="absolute top-3 left-3 flex flex-col gap-1.5 z-10 pointer-events-none">
-          <span className="inline-flex items-center gap-1 rounded-full bg-black/85 backdrop-blur-sm text-white text-[10px] font-bold uppercase tracking-widest px-2.5 py-1">
-            {badgeText || node.isBestSeller ? (
+          <span
+            className={`inline-flex items-center gap-1 rounded-full text-white text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 ${
+              isLimitedBadge ? "bg-[#ED171F] shadow-sm" : "bg-black/85 backdrop-blur-sm"
+            }`}
+          >
+            {isLimitedBadge ? (
+              topLeftBadge
+            ) : badgeText || node.isBestSeller ? (
               <>
                 <Flame className="h-3 w-3 text-[#ED171F] fill-[#ED171F]" />
                 {topLeftBadge}

@@ -207,18 +207,18 @@ const COLLECTION_CARD_PRESETS = [
     objectPosition: "object-top",
   },
   {
-    key: "embroidery",
-    eyebrow: "EMBROIDERY COLLECTION",
-    title: "Embroidery",
-    description: "Premium embroidery. Made to stand out.",
-    fallbackImg: "/assets/collections/collection-oversized.jpg",
+    key: "pairs",
+    eyebrow: "OUTFIT BUNDLES",
+    title: "Pairs",
+    description: "Curated Tee + Denim fits. Save more.",
+    fallbackImg: "/assets/collections/collection-pairs.jpg",
     objectPosition: "object-top",
   },
   {
-    key: "bestsellers",
-    eyebrow: "COMMUNITY FAVORITES",
-    title: "Best Sellers",
-    description: "Most loved. Always in rotation.",
+    key: "limited-edition",
+    eyebrow: "ARCHIVE DROPS",
+    title: "Limited Edition",
+    description: "Small-batch drops. Once gone, gone.",
     fallbackImg: "/assets/collections/collection-best-sellers.jpg",
     objectPosition: "object-top",
   },
@@ -293,7 +293,7 @@ export function WebsiteHomepageContent({
             return (
               <section
                 key="sec-collections"
-                className="mx-auto w-full max-w-[1400px] px-6 py-12 sm:py-16 md:px-10 md:py-24"
+                className="mx-auto w-full max-w-[1400px] overflow-x-clip px-6 py-12 sm:py-16 md:px-10 md:py-24"
               >
                 {/* Section Header matching reference */}
                 <div className="mb-8 md:mb-12">
@@ -329,8 +329,8 @@ export function WebsiteHomepageContent({
                   <MobileCategoryNavigation collections={enabledCollections} />
                 </div>
 
-                {/* Desktop View (>= md): Existing 4-Column Design UNCHANGED */}
-                <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-4 md:gap-6">
+                {/* Desktop View (>= md): Clean 4-Column Grid with zero clipping or overflow */}
+                <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-4 gap-5 xl:gap-6">
                   {enabledCollections.map((c, idx) => {
                     const preset = COLLECTION_CARD_PRESETS[idx % COLLECTION_CARD_PRESETS.length];
                     const imgUrl = c.imageUrl || preset.fallbackImg;
@@ -344,17 +344,19 @@ export function WebsiteHomepageContent({
                         : idx === 1
                           ? "/design"
                           : idx === 2
-                            ? "/collections/embroidery"
-                            : "/shop";
+                            ? "/collections/pairs"
+                            : idx === 3
+                              ? "/collections/limited-edition"
+                              : "/shop";
 
                     return (
                       <div
                         key={c.id || idx}
-                        className="w-auto max-w-none shrink-0"
+                        className="w-full min-w-0"
                       >
                         <a
                           href={link}
-                          className="group relative flex aspect-[3/4] w-full flex-col justify-end overflow-hidden rounded-2xl md:rounded-3xl bg-neutral-900 p-5 sm:p-6 text-white border border-border/40 shadow-xs transition-transform duration-300 hover:scale-[1.01]"
+                          className="group relative flex aspect-[3/4] w-full flex-col justify-end overflow-hidden rounded-2xl md:rounded-3xl bg-neutral-900 p-4 lg:p-5 text-white border border-border/40 shadow-xs transition-transform duration-300 hover:scale-[1.01]"
                         >
                           {imgUrl && (
                             <img
@@ -372,22 +374,22 @@ export function WebsiteHomepageContent({
                           <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent pointer-events-none" />
 
                           {/* Content at bottom: Labels on left, circular arrow button on right */}
-                          <div className="relative z-10 flex w-full items-end justify-between gap-3">
-                            <div className="flex flex-col min-w-0 pr-1">
-                              <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.2em] text-white/70 mb-1 line-clamp-1">
+                          <div className="relative z-10 flex w-full items-end justify-between gap-2.5">
+                            <div className="flex flex-col min-w-0 flex-1">
+                              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/75 mb-1 leading-tight">
                                 {eyebrow}
                               </span>
-                              <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-white leading-tight line-clamp-1">
+                              <h3 className="text-lg lg:text-[19px] xl:text-[22px] font-bold tracking-tight text-white leading-[1.15]">
                                 {displayTitle}
                               </h3>
-                              <p className="mt-1 text-xs sm:text-sm text-white/80 font-normal leading-snug line-clamp-2">
+                              <p className="mt-1 text-xs sm:text-[13px] text-white/80 font-normal leading-snug line-clamp-2">
                                 {description}
                               </p>
                             </div>
 
                             <div className="shrink-0 mb-0.5">
-                              <div className="flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white transition-all duration-300 group-hover:bg-white group-hover:text-black group-hover:scale-110 shadow-sm">
-                                <ArrowUpRight className="h-5 w-5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                              <div className="flex h-9 w-9 xl:h-10 xl:w-10 items-center justify-center rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white transition-all duration-300 group-hover:bg-white group-hover:text-black group-hover:scale-110 shadow-sm">
+                                <ArrowUpRight className="h-4 w-4 xl:h-5 xl:w-5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                               </div>
                             </div>
                           </div>

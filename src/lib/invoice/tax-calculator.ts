@@ -80,13 +80,14 @@ export function buildInvoiceSnapshot(params: BuildInvoiceSnapshotParams): Invoic
   };
 
   // 3. Tax Classification: Intra-State vs Inter-State
-  // If seller is registered:
-  // Same State -> Intra-State (CGST + SGST)
-  // Different State -> Inter-State (IGST)
-  // If seller is NOT registered: NONE (Bill of Supply)
+  // Checkout adds 5% GST on discounted merchandise subtotal (stored in order.tax_amount).
+  // Split into CGST (2.5%) + SGST (2.5%) for intra-state or IGST (5%) for inter-state.
+  const orderTax = Math.max(0, Number(order.tax_amount) || 0);
+  const hasAdditiveGst = orderTax > 0;
   const isTaxInvoice = hasValidGstin;
-  const isIntraState = isTaxInvoice && customer.stateCode === seller.sellerStateCode;
-  const taxType = !isTaxInvoice ? "NONE" : isIntraState ? "INTRA_STATE" : "INTER_STATE";
+  const isIntraState = customer.stateCode === seller.sellerStateCode;
+  const taxType =
+    !isTaxInvoice && !hasAdditiveGst ? "NONE" : isIntraState ? "INTRA_STATE" : "INTER_STATE";
 
   const invoiceTitle = isTaxInvoice ? "TAX INVOICE" : "BILL OF SUPPLY";
 
@@ -96,8 +97,10 @@ export function buildInvoiceSnapshot(params: BuildInvoiceSnapshotParams): Invoic
     Number(order.subtotal) ||
     items.reduce((acc, i) => acc + (Number(i.subtotal) || Number(i.price) * Number(i.quantity)), 0) ||
     1;
+  const discountedOrderSubtotal = Math.max(0, rawOrderSubtotal - totalOrderDiscount);
 
   // 5. Calculate Itemized Line Items
+  let allocatedTaxSoFar = 0;
   const invoiceItems: InvoiceItem[] = items.map((rawItem, idx) => {
     const qty = Number(rawItem.quantity) || 1;
     const itemSubtotal = Number(rawItem.subtotal) || Number(rawItem.price) * qty;
@@ -110,15 +113,29 @@ export function buildInvoiceSnapshot(params: BuildInvoiceSnapshotParams): Invoic
     const grossUnitPrice = Math.round(((itemSubtotal / qty) + Number.EPSILON) * 100) / 100;
     const netUnitPrice = Math.round(((netLineTotal / qty) + Number.EPSILON) * 100) / 100;
 
-    const gstRate = isTaxInvoice ? seller.defaultGstRate : 0;
-    const rateFactor = 1 + gstRate / 100;
+    let gstRate = 0;
+    let taxableAmount = netLineTotal;
+    let totalTaxForLine = 0;
 
-    // Retail prices include GST; extract taxable net value
-    const taxableAmount = isTaxInvoice
-      ? Math.round(((netLineTotal / rateFactor) + Number.EPSILON) * 100) / 100
-      : netLineTotal;
-
-    const totalTaxForLine = Math.round((netLineTotal - taxableAmount + Number.EPSILON) * 100) / 100;
+    if (hasAdditiveGst) {
+      gstRate = seller.defaultGstRate || 5;
+      taxableAmount = netLineTotal;
+      if (idx === items.length - 1) {
+        totalTaxForLine = Math.max(
+          0,
+          Math.round((orderTax - allocatedTaxSoFar + Number.EPSILON) * 100) / 100,
+        );
+      } else {
+        const netShare = discountedOrderSubtotal > 0 ? netLineTotal / discountedOrderSubtotal : 0;
+        totalTaxForLine = Math.round((orderTax * netShare + Number.EPSILON) * 100) / 100;
+        allocatedTaxSoFar = Math.round((allocatedTaxSoFar + totalTaxForLine) * 100) / 100;
+      }
+    } else if (isTaxInvoice) {
+      gstRate = seller.defaultGstRate || 5;
+      const rateFactor = 1 + gstRate / 100;
+      taxableAmount = Math.round(((netLineTotal / rateFactor) + Number.EPSILON) * 100) / 100;
+      totalTaxForLine = Math.round((netLineTotal - taxableAmount + Number.EPSILON) * 100) / 100;
+    }
 
     let cgstRate = 0;
     let cgstAmount = 0;
@@ -127,7 +144,7 @@ export function buildInvoiceSnapshot(params: BuildInvoiceSnapshotParams): Invoic
     let igstRate = 0;
     let igstAmount = 0;
 
-    if (isTaxInvoice) {
+    if (gstRate > 0) {
       if (taxType === "INTRA_STATE") {
         cgstRate = gstRate / 2;
         sgstRate = gstRate / 2;
@@ -138,6 +155,10 @@ export function buildInvoiceSnapshot(params: BuildInvoiceSnapshotParams): Invoic
         igstAmount = totalTaxForLine;
       }
     }
+
+    const lineTotal = hasAdditiveGst
+      ? Math.round((netLineTotal + totalTaxForLine + Number.EPSILON) * 100) / 100
+      : netLineTotal;
 
     return {
       id: rawItem.id || `item_${idx + 1}`,
@@ -161,7 +182,7 @@ export function buildInvoiceSnapshot(params: BuildInvoiceSnapshotParams): Invoic
       sgstAmount,
       igstRate,
       igstAmount,
-      lineTotal: netLineTotal,
+      lineTotal,
     };
   });
 

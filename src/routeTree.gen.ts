@@ -36,7 +36,9 @@ import { Route as ApiProductsRouteImport } from './routes/api/products'
 import { Route as AuthCallbackRouteImport } from './routes/auth_.callback'
 import { Route as CollectionsDenimRouteImport } from './routes/collections.denim'
 import { Route as CollectionsEmbroideryRouteImport } from './routes/collections.embroidery'
+import { Route as CollectionsLimitedEditionRouteImport } from './routes/collections.limited-edition'
 import { Route as CollectionsMenRouteImport } from './routes/collections.men'
+import { Route as CollectionsPairsRouteImport } from './routes/collections.pairs'
 import { Route as CollectionsWomenRouteImport } from './routes/collections.women'
 import { Route as MenBestSellersRouteImport } from './routes/men.best-sellers'
 import { Route as MenLatestEditionRouteImport } from './routes/men.latest-edition'
@@ -224,9 +226,20 @@ const CollectionsEmbroideryRoute = CollectionsEmbroideryRouteImport.update({
   path: '/collections/embroidery',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CollectionsLimitedEditionRoute =
+  CollectionsLimitedEditionRouteImport.update({
+    id: '/collections/limited-edition',
+    path: '/collections/limited-edition',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const CollectionsMenRoute = CollectionsMenRouteImport.update({
   id: '/collections/men',
   path: '/collections/men',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CollectionsPairsRoute = CollectionsPairsRouteImport.update({
+  id: '/collections/pairs',
+  path: '/collections/pairs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CollectionsWomenRoute = CollectionsWomenRouteImport.update({
@@ -598,7 +611,9 @@ export interface FileRoutesByFullPath {
   '/auth/callback': typeof AuthCallbackRoute
   '/collections/denim': typeof CollectionsDenimRoute
   '/collections/embroidery': typeof CollectionsEmbroideryRoute
+  '/collections/limited-edition': typeof CollectionsLimitedEditionRoute
   '/collections/men': typeof CollectionsMenRouteWithChildren
+  '/collections/pairs': typeof CollectionsPairsRoute
   '/collections/women': typeof CollectionsWomenRouteWithChildren
   '/men/best-sellers': typeof MenBestSellersRoute
   '/men/latest-edition': typeof MenLatestEditionRoute
@@ -678,7 +693,9 @@ export interface FileRoutesByTo {
   '/auth/callback': typeof AuthCallbackRoute
   '/collections/denim': typeof CollectionsDenimRoute
   '/collections/embroidery': typeof CollectionsEmbroideryRoute
+  '/collections/limited-edition': typeof CollectionsLimitedEditionRoute
   '/collections/men': typeof CollectionsMenRouteWithChildren
+  '/collections/pairs': typeof CollectionsPairsRoute
   '/collections/women': typeof CollectionsWomenRouteWithChildren
   '/men/best-sellers': typeof MenBestSellersRoute
   '/men/latest-edition': typeof MenLatestEditionRoute
@@ -761,7 +778,9 @@ export interface FileRoutesById {
   '/auth_/callback': typeof AuthCallbackRoute
   '/collections/denim': typeof CollectionsDenimRoute
   '/collections/embroidery': typeof CollectionsEmbroideryRoute
+  '/collections/limited-edition': typeof CollectionsLimitedEditionRoute
   '/collections/men': typeof CollectionsMenRouteWithChildren
+  '/collections/pairs': typeof CollectionsPairsRoute
   '/collections/women': typeof CollectionsWomenRouteWithChildren
   '/men/best-sellers': typeof MenBestSellersRoute
   '/men/latest-edition': typeof MenLatestEditionRoute
@@ -844,7 +863,9 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/collections/denim'
     | '/collections/embroidery'
+    | '/collections/limited-edition'
     | '/collections/men'
+    | '/collections/pairs'
     | '/collections/women'
     | '/men/best-sellers'
     | '/men/latest-edition'
@@ -924,7 +945,9 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/collections/denim'
     | '/collections/embroidery'
+    | '/collections/limited-edition'
     | '/collections/men'
+    | '/collections/pairs'
     | '/collections/women'
     | '/men/best-sellers'
     | '/men/latest-edition'
@@ -1006,7 +1029,9 @@ export interface FileRouteTypes {
     | '/auth_/callback'
     | '/collections/denim'
     | '/collections/embroidery'
+    | '/collections/limited-edition'
     | '/collections/men'
+    | '/collections/pairs'
     | '/collections/women'
     | '/men/best-sellers'
     | '/men/latest-edition'
@@ -1088,7 +1113,9 @@ export interface RootRouteChildren {
   AuthCallbackRoute: typeof AuthCallbackRoute
   CollectionsDenimRoute: typeof CollectionsDenimRoute
   CollectionsEmbroideryRoute: typeof CollectionsEmbroideryRoute
+  CollectionsLimitedEditionRoute: typeof CollectionsLimitedEditionRoute
   CollectionsMenRoute: typeof CollectionsMenRouteWithChildren
+  CollectionsPairsRoute: typeof CollectionsPairsRoute
   CollectionsWomenRoute: typeof CollectionsWomenRouteWithChildren
   ProductHandleRoute: typeof ProductHandleRoute
   TrackingWebhookRoute: typeof TrackingWebhookRoute
@@ -1300,11 +1327,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CollectionsEmbroideryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/collections/limited-edition': {
+      id: '/collections/limited-edition'
+      path: '/collections/limited-edition'
+      fullPath: '/collections/limited-edition'
+      preLoaderRoute: typeof CollectionsLimitedEditionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/collections/men': {
       id: '/collections/men'
       path: '/collections/men'
       fullPath: '/collections/men'
       preLoaderRoute: typeof CollectionsMenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/collections/pairs': {
+      id: '/collections/pairs'
+      path: '/collections/pairs'
+      fullPath: '/collections/pairs'
+      preLoaderRoute: typeof CollectionsPairsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/collections/women': {
@@ -1828,7 +1869,9 @@ const rootRouteChildren: RootRouteChildren = {
   AuthCallbackRoute: AuthCallbackRoute,
   CollectionsDenimRoute: CollectionsDenimRoute,
   CollectionsEmbroideryRoute: CollectionsEmbroideryRoute,
+  CollectionsLimitedEditionRoute: CollectionsLimitedEditionRoute,
   CollectionsMenRoute: CollectionsMenRouteWithChildren,
+  CollectionsPairsRoute: CollectionsPairsRoute,
   CollectionsWomenRoute: CollectionsWomenRouteWithChildren,
   ProductHandleRoute: ProductHandleRoute,
   TrackingWebhookRoute: TrackingWebhookRoute,

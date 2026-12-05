@@ -63,6 +63,7 @@ export type ProductFormValues = {
   productionType?: "dtf" | "embroidery";
   isFeatured?: boolean;
   isBestSeller?: boolean;
+  isLimitedEdition?: boolean;
   images: string[];
   colors: string[];
   colorVariants?: ProductColorVariant[];
@@ -1686,6 +1687,7 @@ const EMPTY_FORM: ProductFormValues = {
   productionType: "dtf",
   isFeatured: false,
   isBestSeller: false,
+  isLimitedEdition: false,
   images: [],
   colors: ["Black"],
   colorVariants: [],
@@ -1733,6 +1735,7 @@ export function ProductForm({
     fit: initial?.fit || "",
     isFeatured: Boolean(initial?.isFeatured),
     isBestSeller: Boolean(initial?.isBestSeller),
+    isLimitedEdition: Boolean(initial?.isLimitedEdition),
     mrp: initial?.mrp ?? "",
     isTaxInclusive: initial?.isTaxInclusive !== false,
     highlights: initial?.highlights ?? [],
@@ -2132,6 +2135,15 @@ export function ProductForm({
                 className="h-4 w-4 rounded border-brand-red accent-brand-red"
               />
               <span>Mark as Best Seller (shown on Category Best Sellers page)</span>
+            </label>
+            <label className="flex items-center gap-2 text-sm cursor-pointer select-none font-semibold text-zinc-900 dark:text-zinc-100">
+              <input
+                type="checkbox"
+                checked={Boolean(values.isLimitedEdition)}
+                onChange={(e) => set("isLimitedEdition", e.target.checked)}
+                className="h-4 w-4 rounded border-brand-red accent-brand-red"
+              />
+              <span>Limited Edition (shown on Archive Drops page)</span>
             </label>
           </div>
         </div>

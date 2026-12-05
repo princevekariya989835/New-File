@@ -40,11 +40,11 @@ const DEFAULT_MOBILE_CATEGORIES: MobileCategoryItem[] = [
     fallbackUrl: "/products/zoro-black-1.jpg",
   },
   {
-    id: "mob-cat-embroidery",
-    name: "EMBROIDERY",
-    link: "/collections/embroidery",
-    imageUrl: "/assets/collections/collection-oversized.jpg",
-    fallbackUrl: "/products/zoro-olive-1.jpg",
+    id: "mob-cat-pairs",
+    name: "PAIRS",
+    link: "/collections/pairs",
+    imageUrl: "/assets/collections/collection-pairs.jpg",
+    fallbackUrl: "/assets/denim-editorial-hero.jpg",
   },
   {
     id: "mob-cat-custom",
@@ -54,10 +54,10 @@ const DEFAULT_MOBILE_CATEGORIES: MobileCategoryItem[] = [
     fallbackUrl: "/products/zoro-black-1.jpg",
   },
   {
-    id: "mob-cat-bestsellers",
-    name: "BEST SELLERS",
-    link: "/shop",
-    imageUrl: "/assets/tee-maroon-front.webp",
+    id: "mob-cat-limited",
+    name: "LIMITED EDITION",
+    link: "/collections/limited-edition",
+    imageUrl: "/assets/collections/collection-best-sellers.jpg",
     fallbackUrl: "/products/zenitsu-maroon-1.jpg",
   },
 ];
@@ -76,13 +76,15 @@ export function MobileCategoryNavigation({ collections }: MobileCategoryNavigati
           id: `col-${c.id}`,
           name: c.title.toUpperCase(),
           link:
-            c.link && c.link !== "/shop"
-              ? c.link
-              : idx === 1
-                ? "/design"
-                : idx === 2
-                  ? "/collections/embroidery"
-                  : "/shop",
+              c.link && c.link !== "/shop"
+                ? c.link
+                : idx === 1
+                  ? "/design"
+                  : idx === 2
+                    ? "/collections/pairs"
+                    : idx === 3
+                      ? "/collections/limited-edition"
+                      : "/shop",
           imageUrl: c.imageUrl || "/products/zoro-black-1.jpg",
           fallbackUrl: "/products/zoro-black-1.jpg",
         }));

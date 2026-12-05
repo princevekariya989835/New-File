@@ -311,19 +311,10 @@ export function generateInvoicePdf(invoice: InvoiceRecord): Uint8Array {
   function renderPageHeader(isFirstPage: boolean): number {
     let curY = 32;
 
-    // 1. Top Brand Bar with Official Site Logo on solid dark charcoal background for high contrast
+    // 1. Top Brand Bar with Official Transparent Black+Red Site Logo on clean white background
     const logoW = 104;
     const logoH = Math.round((logoW / RIOTOUS_LOGO_ASPECT_RATIO) * 100) / 100;
-    const padX = 4;
-    const padY = 2.5;
-    const bgX = MARGIN_LEFT - padX;
-    const bgY = curY - 2 - padY;
-    const bgW = logoW + padX * 2;
-    const bgH = logoH + padY * 2;
-
-    // Solid dark charcoal background (#111111) complementing RIOTOUS branding
-    drawRect(bgX, bgY, bgW, bgH, [0.067, 0.067, 0.067], [0.15, 0.15, 0.16], 0.5);
-    drawImage("Im1", MARGIN_LEFT, curY - 2, logoW, logoH);
+    drawImage("Im1", MARGIN_LEFT, curY, logoW, logoH);
 
     drawText("WE DON'T FOLLOW TRENDS. WE PRINT THEM.", MARGIN_LEFT, curY + 32, {
       font: "F2",
@@ -725,7 +716,7 @@ export function generateInvoicePdf(invoice: InvoiceRecord): Uint8Array {
           align: "right",
         });
       } else if (col.id === "rate") {
-        drawText(invoice.isTaxInvoice ? `${item.gstRate}%` : "0%", centerX, midY, {
+        drawText(invoice.isTaxInvoice || item.gstRate > 0 ? `${item.gstRate}%` : "0%", centerX, midY, {
           font: "F1",
           size: 7.5,
           align: "center",
@@ -759,6 +750,7 @@ export function generateInvoicePdf(invoice: InvoiceRecord): Uint8Array {
 
   // --- SUMMARY TOTALS & TAX BREAKDOWN BLOCK ---
   const totalsBlockY = currentY + 8;
+  const totalsBlockH = 112;
   const totalsLeftW = 310;
   const totalsRightW = CONTENT_WIDTH - totalsLeftW;
 
@@ -767,7 +759,7 @@ export function generateInvoicePdf(invoice: InvoiceRecord): Uint8Array {
     MARGIN_LEFT,
     totalsBlockY,
     totalsLeftW,
-    104,
+    totalsBlockH,
     [0.985, 0.985, 0.99],
     [0.88, 0.88, 0.92],
     0.5,
@@ -788,18 +780,18 @@ export function generateInvoicePdf(invoice: InvoiceRecord): Uint8Array {
   // Payment Details Inside Left Block
   drawLine(
     MARGIN_LEFT,
-    totalsBlockY + 44,
+    totalsBlockY + 46,
     MARGIN_LEFT + totalsLeftW,
-    totalsBlockY + 44,
+    totalsBlockY + 46,
     [0.88, 0.88, 0.92],
     0.5,
   );
-  drawText("PAYMENT INFORMATION", MARGIN_LEFT + 8, totalsBlockY + 54, {
+  drawText("PAYMENT INFORMATION", MARGIN_LEFT + 8, totalsBlockY + 56, {
     font: "F2",
     size: 6.5,
     color: [0.45, 0.45, 0.5],
   });
-  drawText(`Method: ${invoice.payment.paymentMethod}`, MARGIN_LEFT + 8, totalsBlockY + 66, {
+  drawText(`Method: ${invoice.payment.paymentMethod}`, MARGIN_LEFT + 8, totalsBlockY + 68, {
     font: "F2",
     size: 7.5,
   });
@@ -808,14 +800,14 @@ export function generateInvoicePdf(invoice: InvoiceRecord): Uint8Array {
     invoice.payment.paymentStatus.toUpperCase() === "PAID" ? "PAID" : "PENDING (CASH ON DELIVERY)";
   const payColor: [number, number, number] =
     invoice.payment.paymentStatus.toUpperCase() === "PAID" ? [0.1, 0.6, 0.2] : [0.75, 0.35, 0.1];
-  drawText(`Status: ${payStatusStr}`, MARGIN_LEFT + 8, totalsBlockY + 77, {
+  drawText(`Status: ${payStatusStr}`, MARGIN_LEFT + 8, totalsBlockY + 79, {
     font: "F2",
     size: 7.5,
     color: payColor,
   });
 
   if (invoice.payment.transactionId) {
-    drawText(`Txn ID: ${invoice.payment.transactionId}`, MARGIN_LEFT + 8, totalsBlockY + 88, {
+    drawText(`Txn ID: ${invoice.payment.transactionId}`, MARGIN_LEFT + 8, totalsBlockY + 90, {
       font: "F1",
       size: 6.5,
       color: [0.4, 0.4, 0.45],
@@ -824,10 +816,10 @@ export function generateInvoicePdf(invoice: InvoiceRecord): Uint8Array {
 
   // Right Side: Order Totals Table
   const totalsTableX = MARGIN_LEFT + totalsLeftW;
-  drawRect(totalsTableX, totalsBlockY, totalsRightW, 104, [1, 1, 1], [0.88, 0.88, 0.92], 0.5);
+  drawRect(totalsTableX, totalsBlockY, totalsRightW, totalsBlockH, [1, 1, 1], [0.88, 0.88, 0.92], 0.5);
 
   let ry = totalsBlockY + 12;
-  const lineH = 12;
+  const lineH = 11.5;
 
   function renderTotalRow(label: string, value: string, isBold = false, isAccent = false) {
     const labelColor: [number, number, number] = isBold ? [0.1, 0.1, 0.1] : [0.35, 0.35, 0.4];
@@ -848,22 +840,32 @@ export function generateInvoicePdf(invoice: InvoiceRecord): Uint8Array {
     ry += lineH;
   }
 
-  renderTotalRow("Taxable Amount", fmtMoney(invoice.totals.taxableSubtotal));
-
-  if (invoice.isTaxInvoice) {
-    if (invoice.totals.totalCgst > 0) {
-      renderTotalRow("CGST (Central Tax)", fmtMoney(invoice.totals.totalCgst));
-      renderTotalRow("SGST (State Tax)", fmtMoney(invoice.totals.totalSgst));
-    } else if (invoice.totals.totalIgst > 0) {
-      renderTotalRow("IGST (Integrated Tax)", fmtMoney(invoice.totals.totalIgst));
-    }
-  }
+  const grossItemsSubtotal =
+    Math.round((invoice.totals.taxableSubtotal + invoice.totals.totalDiscount) * 100) / 100;
 
   if (invoice.totals.totalDiscount > 0) {
+    renderTotalRow("Subtotal", fmtMoney(grossItemsSubtotal));
     const discLabel = invoice.totals.discountCode
       ? `Discount (${invoice.totals.discountCode})`
       : "Total Discount";
     renderTotalRow(discLabel, `-${fmtMoney(invoice.totals.totalDiscount)}`);
+    renderTotalRow("Taxable Value", fmtMoney(invoice.totals.taxableSubtotal));
+  } else {
+    renderTotalRow("Taxable Amount", fmtMoney(invoice.totals.taxableSubtotal));
+  }
+
+  if (invoice.totals.totalTax > 0) {
+    if (invoice.isTaxInvoice && invoice.totals.totalCgst > 0) {
+      const halfRate = invoice.items[0]?.cgstRate || 2.5;
+      renderTotalRow(`CGST (${halfRate}%)`, fmtMoney(invoice.totals.totalCgst));
+      renderTotalRow(`SGST (${halfRate}%)`, fmtMoney(invoice.totals.totalSgst));
+    } else if (invoice.isTaxInvoice && invoice.totals.totalIgst > 0) {
+      const fullRate = invoice.items[0]?.igstRate || 5;
+      renderTotalRow(`IGST (${fullRate}%)`, fmtMoney(invoice.totals.totalIgst));
+    } else {
+      const gstPct = invoice.items[0]?.gstRate || 5;
+      renderTotalRow(`GST (${gstPct}%)`, fmtMoney(invoice.totals.totalTax));
+    }
   }
 
   renderTotalRow(
@@ -873,8 +875,8 @@ export function generateInvoicePdf(invoice: InvoiceRecord): Uint8Array {
 
   // Grand Total Highlight Bar
   const grandH = 22;
-  drawRect(totalsTableX, totalsBlockY + 104 - grandH, totalsRightW, grandH, [0.08, 0.08, 0.09]);
-  drawText("TOTAL INCL. TAXES", totalsTableX + 8, totalsBlockY + 104 - 8, {
+  drawRect(totalsTableX, totalsBlockY + totalsBlockH - grandH, totalsRightW, grandH, [0.08, 0.08, 0.09]);
+  drawText("TOTAL INCL. TAXES", totalsTableX + 8, totalsBlockY + totalsBlockH - 8, {
     font: "F2",
     size: 8,
     color: [1, 1, 1],
@@ -882,7 +884,7 @@ export function generateInvoicePdf(invoice: InvoiceRecord): Uint8Array {
   drawText(
     `INR ${fmtMoney(invoice.totals.grandTotal)}`,
     totalsTableX + totalsRightW - 8,
-    totalsBlockY + 104 - 8,
+    totalsBlockY + totalsBlockH - 8,
     {
       font: "F2",
       size: 10,
@@ -891,7 +893,7 @@ export function generateInvoicePdf(invoice: InvoiceRecord): Uint8Array {
     },
   );
 
-  currentY = totalsBlockY + 104 + 10;
+  currentY = totalsBlockY + totalsBlockH + 10;
 
   // --- FOOTER & SIGNATORY SECTION ---
   const footerH = 46;

@@ -6,6 +6,21 @@ All notable architecture, database, and system modifications are recorded in thi
 
 ## [Current Release] — 2026-12-05
 
+### Homepage Collections Grid (`Pairs` & `Limited Edition`), Dedicated Pages, 5% GST & Invoice PDF Fixes
+- **Homepage Collections Grid ("More than just Tees.")**:
+  - Updated Cards 3 & 4 in `website-config.types.ts`, `website-config.functions.ts`, `website-homepage-content.tsx`, and `mobile-category-navigation.tsx`:
+    - Card 3 → **Pairs** (`OUTFIT BUNDLES`, `"Curated Tee + Denim fits. Save more."`, `/collections/pairs`, crisp paired lookbook photo `/assets/collections/collection-pairs.jpg`).
+    - Card 4 → **Limited Edition** (`ARCHIVE DROPS`, `"Small-batch drops. Once gone, gone."`, `/collections/limited-edition`).
+  - Removed single-line truncation (`line-clamp-1`) and balanced 4-column typography/padding so titles (`Custom Printing`, `Limited Edition`, `Printed Tees`, `Pairs`) display untruncated with zero horizontal overflow.
+- **New Collection Pages & Admin Limited Edition Toggle**:
+  - Added migration `migrations/0013_product_limited_edition.sql`, `ensureDbSchema()` / `mockSql` support (`src/lib/db.ts`), `isLimitedEdition` across `catalog.ts`, `admin-utils.ts`, `admin.functions.ts`, `fallback-products.ts`, Admin product form checkbox + row badge (`product-ui.tsx`, `products.lazy.tsx`), and `QuickShopProductCard` crimson `LIMITED EDITION` pill (`denim-product-card.tsx`).
+  - Created `/collections/pairs` (`src/routes/collections.pairs.tsx`, linked live to Admin Pairs & Bundles `getPublicBundles()` + `<PairSaveModal />`) and `/collections/limited-edition` (`src/routes/collections.limited-edition.tsx`), and registered both in `src/routes/sitemap[.]xml.ts`.
+- **Additive 5% GST Across Checkout, Orders, Razorpay & Emails**:
+  - Added shared `GST_RATE = 5` & `calculateGstAmount` (`src/lib/promotions.ts`), preserved integer/2-decimal precision in `formatPrice` (`src/lib/catalog.ts`), itemized **GST (5%)** and **Total Payable** in [checkout.tsx](file:///d:/New-File/src/routes/checkout.tsx) and `account.orders.lazy.tsx`, updated server-authoritative totals (`computeAuthoritativeOrderTotals` -> `orders.tax_amount`, `orders.total_amount`, and Razorpay `amountInPaise`) in `src/lib/orders.functions.ts`, and included `GST (5%)` in transactional order emails (`email/templates.ts`, `email/index.ts`, `razorpay.webhook.ts`).
+- **Downloadable Invoice PDF Logo & GST Breakdown Fix**:
+  - Updated `src/lib/invoice/logo-data.ts` so transparent corners (`alpha=0`) are pure white and the `RIOTOUS` letterforms render in crisp solid black (`#0A0A0C`) alongside the signature crimson emblem and `O` without a dark background box.
+  - Removed the dark charcoal rectangle (`drawRect(..., [0.067, 0.067, 0.067])`) in `src/lib/invoice/pdf-generator.ts`, added clear additive `5%` GST computation & line-item tax reconciliation in `src/lib/invoice/tax-calculator.ts`, and aligned invoice totals (`Subtotal - Discount + GST + Shipping = Total Incl. Taxes`) with Checkout and Razorpay amounts.
+
 ### `/collections/denim` Editorial Redesign, B2G1 Promo Removal & Category Best Sellers (`/collections/{men,women,denim}/best-sellers`)
 - **`/collections/denim` Redesign**:
   - Updated [collections.denim.tsx](file:///d:/New-File/src/routes/collections.denim.tsx) to match the editorial parity of Men's and Women's collections (`HEAVYWEIGHT DENIM · STREETWEAR FITS` hero banner, bold `DENIM DROP` headline without clipping, right-hand editorial campaign card with `/assets/denim-editorial-hero.jpg`, Fit filter pills, `Best Sellers` link pill, waist filters `28–36`, sort dropdown, Denim Size Guide modal, `DenimProductCard` `3:4` `object-cover` cards with zero letterboxing, empty-state `"View All Denim"` reset, and bottom **PAIR AND SAVE** strip).

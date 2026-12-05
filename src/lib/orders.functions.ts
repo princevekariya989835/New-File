@@ -15,6 +15,7 @@ import { validateAndCalculateCoupon } from "@/lib/coupons.functions";
 import { getActiveBundleRulesForServer } from "@/lib/bundles.functions";
 import {
   calculateBundleDiscounts,
+  calculateGstAmount,
   type PromotionItemInput,
 } from "@/lib/promotions";
 import { getPublicWebsiteConfig } from "@/lib/website-config.functions";
@@ -552,8 +553,8 @@ async function computeAuthoritativeOrderTotals(params: {
       : clientShipping !== undefined && clientShipping >= 0
         ? clientShipping
         : 79;
-  const taxAmount = 0;
-  const total = Math.max(0, finalSubtotal + shipping + taxAmount);
+  const taxAmount = calculateGstAmount(finalSubtotal);
+  const total = Math.round(Math.max(0, finalSubtotal + shipping + taxAmount) * 100) / 100;
 
   const codeParts: string[] = [];
   if (bundleDiscount > 0) codeParts.push("BUNDLE");
@@ -897,7 +898,17 @@ export const placeOrder = createServerFn({ method: "POST" })
           discountAmount: safeDiscountAmount > 0 ? safeDiscountAmount.toLocaleString("en-IN") : null,
           discountCode: appliedCoupon ? appliedCoupon.code : null,
           shippingCharge: shipping.toLocaleString("en-IN"),
-          total: total.toLocaleString("en-IN"),
+          taxAmount:
+            taxAmount > 0
+              ? taxAmount.toLocaleString("en-IN", {
+                  minimumFractionDigits: Number.isInteger(taxAmount) ? 0 : 2,
+                  maximumFractionDigits: 2,
+                })
+              : null,
+          total: total.toLocaleString("en-IN", {
+            minimumFractionDigits: Number.isInteger(total) ? 0 : 2,
+            maximumFractionDigits: 2,
+          }),
           currency: "₹",
           paymentMethod: "Cash on Delivery (COD)",
           paymentStatus: "Confirmed",
@@ -917,7 +928,17 @@ export const placeOrder = createServerFn({ method: "POST" })
           discountAmount: safeDiscountAmount > 0 ? safeDiscountAmount.toLocaleString("en-IN") : null,
           couponCode: appliedCoupon ? appliedCoupon.code : null,
           shippingCharge: shipping.toLocaleString("en-IN"),
-          total: total.toLocaleString("en-IN"),
+          taxAmount:
+            taxAmount > 0
+              ? taxAmount.toLocaleString("en-IN", {
+                  minimumFractionDigits: Number.isInteger(taxAmount) ? 0 : 2,
+                  maximumFractionDigits: 2,
+                })
+              : null,
+          total: total.toLocaleString("en-IN", {
+            minimumFractionDigits: Number.isInteger(total) ? 0 : 2,
+            maximumFractionDigits: 2,
+          }),
           currency: data.currency,
           hasCustomDesign: items.some((i) => !!i.designSubmissionId),
           items: items.map((i) => ({
@@ -1438,7 +1459,17 @@ export const verifyOnlineOrderPayment = createServerFn({ method: "POST" })
               : null,
           discountCode: order.discount_code || null,
           shippingCharge: Number(order.shipping_charge || 0).toLocaleString("en-IN"),
-          total: Number(order.total_amount || 0).toLocaleString("en-IN"),
+          taxAmount:
+            Number(order.tax_amount || 0) > 0
+              ? Number(order.tax_amount).toLocaleString("en-IN", {
+                  minimumFractionDigits: Number.isInteger(Number(order.tax_amount)) ? 0 : 2,
+                  maximumFractionDigits: 2,
+                })
+              : null,
+          total: Number(order.total_amount || 0).toLocaleString("en-IN", {
+            minimumFractionDigits: Number.isInteger(Number(order.total_amount || 0)) ? 0 : 2,
+            maximumFractionDigits: 2,
+          }),
           currency: "₹",
           paymentMethod: "Online Payment (Razorpay)",
           paymentStatus: "Paid",
@@ -1461,7 +1492,17 @@ export const verifyOnlineOrderPayment = createServerFn({ method: "POST" })
               : null,
           couponCode: order.discount_code || null,
           shippingCharge: Number(order.shipping_charge || 0).toLocaleString("en-IN"),
-          total: Number(order.total_amount || 0).toLocaleString("en-IN"),
+          taxAmount:
+            Number(order.tax_amount || 0) > 0
+              ? Number(order.tax_amount).toLocaleString("en-IN", {
+                  minimumFractionDigits: Number.isInteger(Number(order.tax_amount)) ? 0 : 2,
+                  maximumFractionDigits: 2,
+                })
+              : null,
+          total: Number(order.total_amount || 0).toLocaleString("en-IN", {
+            minimumFractionDigits: Number.isInteger(Number(order.total_amount || 0)) ? 0 : 2,
+            maximumFractionDigits: 2,
+          }),
           currency: "INR",
           hasCustomDesign: (orderItems as any[]).some((i) => !!i.design_submission_id),
           items: (orderItems as any[]).map((i) => ({

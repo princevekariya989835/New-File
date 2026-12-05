@@ -97,11 +97,37 @@ export function mergeWithDefaults(savedConfig: any): WebsiteConfig {
               ...c,
               imageUrl: c.imageUrl || def.collections[i]?.imageUrl || "/assets/collections/collection-printed-tees.jpg",
             };
-            if (c.id === "col_3" || i === 2 || (c.title && c.title.toLowerCase().trim() === "oversized")) {
-              base.title = "Embroidery";
-              base.tag = "EMBROIDERY COLLECTION";
-              base.description = "Premium embroidery. Made to stand out.";
-              base.link = "/collections/embroidery";
+            const lowerTitle = String(c.title || "").toLowerCase().trim();
+            if (
+              c.id === "col_3" ||
+              i === 2 ||
+              lowerTitle === "oversized" ||
+              lowerTitle === "embroidery"
+            ) {
+              base.title = "Pairs";
+              base.tag = "OUTFIT BUNDLES";
+              base.description = "Curated Tee + Denim fits. Save more.";
+              base.link = "/collections/pairs";
+              if (
+                !c.imageUrl ||
+                c.imageUrl.includes("collection-oversized") ||
+                c.imageUrl.includes("collection-printed-tees")
+              ) {
+                base.imageUrl = "/assets/collections/collection-pairs.jpg";
+              }
+            } else if (
+              c.id === "col_4" ||
+              i === 3 ||
+              lowerTitle === "best sellers" ||
+              lowerTitle === "limited edition"
+            ) {
+              base.title = "Limited Edition";
+              base.tag = "ARCHIVE DROPS";
+              base.description = "Small-batch drops. Once gone, gone.";
+              base.link = "/collections/limited-edition";
+              if (!c.imageUrl) {
+                base.imageUrl = "/assets/collections/collection-best-sellers.jpg";
+              }
             }
             return base;
           })

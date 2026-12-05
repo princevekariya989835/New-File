@@ -1510,11 +1510,24 @@ export function getSql() {
         }
 
         if (targets.length > 0) {
+          const setStart = lower.indexOf(" set ");
+          const whereIdx = lower.indexOf(" where ", Math.max(0, setStart));
+          const retIdx = lower.indexOf(" returning ", Math.max(0, setStart));
+          const endIdx =
+            whereIdx >= 0 && retIdx >= 0
+              ? Math.min(whereIdx, retIdx)
+              : whereIdx >= 0
+                ? whereIdx
+                : retIdx >= 0
+                  ? retIdx
+                  : queryStr.length;
+          const setSection = setStart >= 0 ? queryStr.slice(setStart + 5, endIdx) : queryStr;
+
           const assignmentRegex =
-            /([a-zA-Z0-9_]+)\s*=\s*(?:COALESCE\(\s*)?(__VAL_(\d+)__|NULL|null|NOW\(\)|now\(\))/g;
+            /([a-zA-Z0-9_]+)\s*=\s*(?:COALESCE\(\s*)?(__VAL_(\d+)__|NULL|null|NOW\(\)|now\(\)|0|1|true|false)/g;
           const assignments: { field: string; token: string; valIdx?: number }[] = [];
           let match: RegExpExecArray | null;
-          while ((match = assignmentRegex.exec(queryStr)) !== null) {
+          while ((match = assignmentRegex.exec(setSection)) !== null) {
             assignments.push({
               field: match[1].toLowerCase(),
               token: match[2],
@@ -1524,8 +1537,17 @@ export function getSql() {
 
           for (const target of targets) {
             for (const { field, token, valIdx } of assignments) {
-              if (token === "NULL" || token === "null") {
+              const tokLow = token.toLowerCase();
+              if (tokLow === "null") {
                 target[field] = null;
+              } else if (tokLow === "0") {
+                target[field] = 0;
+              } else if (tokLow === "1") {
+                target[field] = 1;
+              } else if (tokLow === "true") {
+                target[field] = true;
+              } else if (tokLow === "false") {
+                target[field] = false;
               } else if (valIdx !== undefined) {
                 let val = values[valIdx];
                 if (typeof val === "string" && (val.startsWith("[") || val.startsWith("{"))) {
@@ -1650,6 +1672,7 @@ export function getSql() {
         const rawActive = getVal("is_active");
         const rawFeatured = getVal("is_featured");
         const rawBestSeller = getVal("is_best_seller");
+        const rawLimitedEdition = getVal("is_limited_edition");
 
         const existingIdx = _mockProducts.findIndex((p) => String(p.id) === String(id));
         const newProd = {
@@ -1682,6 +1705,13 @@ export function getSql() {
             rawBestSeller === true ||
             rawBestSeller === "1" ||
             rawBestSeller === "true"
+              ? 1
+              : 0,
+          is_limited_edition:
+            rawLimitedEdition === 1 ||
+            rawLimitedEdition === true ||
+            rawLimitedEdition === "1" ||
+            rawLimitedEdition === "true"
               ? 1
               : 0,
           tags: parseJsonVal(getVal("tags"), ["New"]),
@@ -2270,6 +2300,16 @@ export async function ensureDbSchema() {
             }
             try {
               await sql`CREATE INDEX IF NOT EXISTS idx_products_best_seller ON products (category, department, is_best_seller, is_active)`;
+            } catch {
+              /* index setup handled */
+            }
+            try {
+              await sql`ALTER TABLE products ADD COLUMN is_limited_edition INTEGER NOT NULL DEFAULT 0`;
+            } catch {
+              /* column may already exist */
+            }
+            try {
+              await sql`CREATE INDEX IF NOT EXISTS idx_products_limited_edition ON products (is_limited_edition, is_active, department)`;
             } catch {
               /* index setup handled */
             }
