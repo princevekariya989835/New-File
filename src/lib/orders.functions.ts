@@ -12,7 +12,12 @@ import {
   InventoryError,
 } from "@/lib/inventory.service";
 import { validateAndCalculateCoupon } from "@/lib/coupons.functions";
-import { calculateBuy2Get1Discount } from "@/lib/promotions";
+import { getActiveBundleRulesForServer } from "@/lib/bundles.functions";
+import {
+  calculateBuy2Get1Discount,
+  calculateBundleDiscounts,
+  type PromotionItemInput,
+} from "@/lib/promotions";
 import { getPublicWebsiteConfig } from "@/lib/website-config.functions";
 import { syncOrderToZippyy } from "@/lib/zippyy";
 import { FALLBACK_PRODUCTS } from "@/lib/fallback-products";
@@ -245,6 +250,7 @@ export type PlaceOrderInput = {
   shippingAddress: string;
   items: Array<{
     productId: string | null;
+    productHandle?: string | null;
     designSubmissionId?: string | null;
     productName: string;
     productImage?: string | null;
@@ -252,6 +258,7 @@ export type PlaceOrderInput = {
     price: number;
     selectedSize?: string | null;
     selectedColor?: string | null;
+    attributes?: Array<{ key: string; value: string }>;
   }>;
   shipping?: number;
   currency?: string;
@@ -452,6 +459,161 @@ export const getMyOrders = createServerFn({ method: "GET" })
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
+function sanitizeItemAttributes(attrs: unknown): Array<{ key: string; value: string }> {
+  if (!Array.isArray(attrs)) return [];
+  return attrs
+    .filter((a) => a && typeof a.key === "string" && typeof a.value === "string")
+    .slice(0, 10)
+    .map((a) => ({
+      key: String(a.key).trim().slice(0, 40),
+      value: String(a.value).trim().slice(0, 120),
+    }));
+}
+
+async function computeAuthoritativeOrderTotals(params: {
+  items: Array<{
+    productId: string | null;
+    productHandle?: string | null;
+    productName: string;
+    price: number;
+    quantity: number;
+    subtotal: number;
+    selectedSize?: string | null;
+    selectedColor?: string | null;
+    attributes?: Array<{ key: string; value: string }>;
+  }>;
+  slugById: Map<string, string>;
+  couponCode: string | null;
+  shippingEmail: string;
+  customerUserId: string;
+  clientShipping?: number;
+}) {
+  const { items, slugById, couponCode, shippingEmail, customerUserId, clientShipping } = params;
+  const itemsTotal = items.reduce((s, i) => s + i.subtotal, 0);
+  const subtotal = Number.isFinite(Number(itemsTotal)) ? Math.max(0, Number(itemsTotal)) : 0;
+
+  const promoItems: PromotionItemInput[] = items.map((i) => ({
+    productId: i.productId,
+    productHandle: i.productHandle || (i.productId ? slugById.get(i.productId) : null) || undefined,
+    variantId: `${i.productId || i.productName}__${i.selectedSize || ""}__${i.selectedColor || ""}`,
+    productName: i.productName,
+    price: i.price,
+    quantity: i.quantity,
+    attributes: i.attributes,
+  }));
+
+  let bundleDiscount = 0;
+  let pairedCountByVariantId: Record<string, number> = {};
+  try {
+    const bundleRules = await getActiveBundleRulesForServer();
+    const bundleRes = calculateBundleDiscounts(promoItems, bundleRules);
+    bundleDiscount = Math.max(0, Math.min(subtotal, Number(bundleRes?.discountAmount) || 0));
+    pairedCountByVariantId = bundleRes?.pairedCountByVariantId || {};
+  } catch (bundleErr) {
+    console.warn("[Orders] Bundle discount calculation warning:", bundleErr);
+    bundleDiscount = 0;
+  }
+
+  let b2g1Discount = 0;
+  try {
+    const publicCfg = await getPublicWebsiteConfig();
+    const b2g1Res = calculateBuy2Get1Discount(
+      promoItems,
+      publicCfg?.config?.buy2get1Offer,
+      pairedCountByVariantId,
+    );
+    b2g1Discount = Math.max(0, Math.min(subtotal - bundleDiscount, Number(b2g1Res?.discountAmount) || 0));
+  } catch (b2g1Err) {
+    console.warn("[Orders] B2G1 calculation warning:", b2g1Err);
+    b2g1Discount = 0;
+  }
+
+  let couponDiscount = 0;
+  let appliedCoupon: any = null;
+  let eligibleAmount = subtotal;
+
+  if (couponCode) {
+    const remainingAfterPromos = Math.max(0, subtotal - bundleDiscount - b2g1Discount);
+    const couponRes = await validateAndCalculateCoupon({
+      code: couponCode,
+      items: items.map((i) => ({
+        productId: i.productId,
+        quantity: i.quantity,
+        price: i.price,
+        productName: i.productName,
+      })),
+      subtotal: remainingAfterPromos,
+      customerEmail: shippingEmail,
+      customerId: customerUserId,
+    });
+
+    if (!couponRes.valid) {
+      throw new Error(couponRes.error || "Invalid coupon code.");
+    }
+
+    couponDiscount = Math.max(0, Math.min(remainingAfterPromos, Number(couponRes?.discountAmount) || 0));
+    appliedCoupon = couponRes.coupon;
+    eligibleAmount = couponRes.eligibleSubtotal;
+  }
+
+  const rawDiscountSum = bundleDiscount + b2g1Discount + couponDiscount;
+  const safeDiscountAmount = Math.min(
+    subtotal,
+    Math.max(0, Number.isFinite(rawDiscountSum) ? rawDiscountSum : 0),
+  );
+  const finalSubtotal = Math.max(0, subtotal - safeDiscountAmount);
+
+  const shipping =
+    finalSubtotal >= 1999 || finalSubtotal === 0
+      ? 0
+      : clientShipping !== undefined && clientShipping >= 0
+        ? clientShipping
+        : 79;
+  const taxAmount = 0;
+  const total = Math.max(0, finalSubtotal + shipping + taxAmount);
+
+  const codeParts: string[] = [];
+  if (bundleDiscount > 0) codeParts.push("BUNDLE");
+  if (b2g1Discount > 0) codeParts.push("BUY2GET1");
+  if (appliedCoupon?.code) codeParts.push(appliedCoupon.code);
+  const discountCode = codeParts.length > 0 ? codeParts.join("+") : null;
+
+  const discountType = appliedCoupon
+    ? appliedCoupon.discountType
+    : bundleDiscount > 0 && b2g1Discount > 0
+      ? "BUNDLE+B2G1"
+      : bundleDiscount > 0
+        ? "BUNDLE"
+        : b2g1Discount > 0
+          ? "B2G1"
+          : null;
+
+  const discountValue = appliedCoupon
+    ? appliedCoupon.discountValue
+    : bundleDiscount + b2g1Discount > 0
+      ? bundleDiscount + b2g1Discount
+      : null;
+
+  return {
+    subtotal,
+    bundleDiscount,
+    b2g1Discount,
+    couponDiscount,
+    appliedCoupon,
+    eligibleAmount,
+    safeDiscountAmount,
+    totalDiscount: safeDiscountAmount,
+    finalSubtotal,
+    shipping,
+    taxAmount,
+    total,
+    finalAmount: total,
+    discountCode,
+    discountType,
+    discountValue,
+  };
+}
+
 export const placeOrder = createServerFn({ method: "POST" })
   .middleware([requireAuth])
   .inputValidator((d: PlaceOrderInput) => {
@@ -484,12 +646,14 @@ export const placeOrder = createServerFn({ method: "POST" })
       couponCode: d.couponCode ? str(d.couponCode, 50).toUpperCase().replace(/\s+/g, "") : null,
       items: d.items.map((i) => ({
         productId: typeof i.productId === "string" ? i.productId : null,
+        productHandle: typeof i.productHandle === "string" ? i.productHandle.slice(0, 200) : null,
         designSubmissionId: typeof i.designSubmissionId === "string" ? i.designSubmissionId : null,
         productName: str(i.productName, 200) || "Item",
         productImage: typeof i.productImage === "string" ? i.productImage.slice(0, 2000) : null,
         quantity: Math.max(1, Math.min(99, Math.round(Number(i.quantity) || 1))),
         selectedSize: str(i.selectedSize, 40) || null,
         selectedColor: str(i.selectedColor, 40) || null,
+        attributes: sanitizeItemAttributes(i.attributes),
       })),
     };
   })
@@ -497,8 +661,15 @@ export const placeOrder = createServerFn({ method: "POST" })
     await ensureDbSchema();
     const sql = getSql();
 
-    const productIds = data.items.map((i) => i.productId).filter((v): v is string => !!v);
+    const productIds = Array.from(
+      new Set(
+        data.items
+          .flatMap((i) => [i.productId, i.productHandle])
+          .filter((v): v is string => !!v),
+      ),
+    );
     const priceById = new Map<string, number>();
+    const slugById = new Map<string, string>();
     const imageById = new Map<string, string>();
     if (productIds.length) {
       const prods = await sql`
@@ -510,7 +681,11 @@ export const placeOrder = createServerFn({ method: "POST" })
         const pSlug = p.slug ? String(p.slug) : "";
         const pName = p.name ? String(p.name).toLowerCase().trim() : "";
         priceById.set(pId, Number(p.price || 0));
-        if (pSlug) priceById.set(pSlug, Number(p.price || 0));
+        if (pSlug) {
+          priceById.set(pSlug, Number(p.price || 0));
+          slugById.set(pId, pSlug);
+          slugById.set(pSlug, pSlug);
+        }
 
         let primaryImg =
           extractPrimaryImage(p.images) ||
@@ -563,89 +738,35 @@ export const placeOrder = createServerFn({ method: "POST" })
       };
     });
 
-    const itemsTotal = items.reduce((s, i) => s + i.subtotal, 0);
-
-    // Calculate Buy 2 Get 1 Free promotion discount on verified server items
-    let b2g1Discount = 0;
-    try {
-      const publicCfg = await getPublicWebsiteConfig();
-      const b2g1Res = calculateBuy2Get1Discount(
-        items.map((i) => ({
-          productId: i.productId,
-          productName: i.productName,
-          price: i.price,
-          quantity: i.quantity,
-        })),
-        publicCfg?.config?.buy2get1Offer,
-      );
-      b2g1Discount = Number(b2g1Res?.discountAmount) || 0;
-    } catch (b2g1Err) {
-      console.warn("[Orders] B2G1 calculation warning in placeOrder:", b2g1Err);
-      b2g1Discount = 0;
-    }
-
-    // Validate and calculate coupon discount if code was provided
-    let couponDiscount = 0;
-    let appliedCoupon: any = null;
-    let eligibleAmount = itemsTotal;
-
     const authCtx = context as any;
     const customerUserId = String(authCtx?.userId || "usr_guest");
-
-    if (data.couponCode) {
-      const couponRes = await validateAndCalculateCoupon({
-        code: data.couponCode,
-        items: items.map((i) => ({
-          productId: i.productId,
-          quantity: i.quantity,
-          price: i.price,
-          productName: i.productName,
-        })),
-        subtotal: Math.max(0, itemsTotal - b2g1Discount),
-        customerEmail: data.shippingEmail,
-        customerId: customerUserId,
-      });
-
-      if (!couponRes.valid) {
-        throw new Error(couponRes.error || "Invalid coupon code.");
-      }
-
-      couponDiscount = Number(couponRes?.discountAmount) || 0;
-      appliedCoupon = couponRes.coupon;
-      eligibleAmount = couponRes.eligibleSubtotal;
-    }
-
-    // Calculate discountAmount properly before it is used
-    const calculatedDiscountAmount = (Number(b2g1Discount) || 0) + (Number(couponDiscount) || 0);
-    const discountAmount = calculatedDiscountAmount ?? 0;
-    const safeDiscountAmount = Number.isFinite(Number(discountAmount)) ? Number(discountAmount) : 0;
-    const totalDiscount = safeDiscountAmount;
-
-    const subtotal = Number.isFinite(Number(itemsTotal)) ? Number(itemsTotal) : 0;
-    const finalSubtotal = Math.max(0, subtotal - safeDiscountAmount);
-
-    // Respect client dynamic shipping quote (e.g. ₹45) or free shipping >= 1999, fallback to 79
     const clientShipping = Number.isFinite(Number(data.shipping))
       ? Number(data.shipping)
       : undefined;
-    const shipping =
-      finalSubtotal >= 1999 || finalSubtotal === 0
-        ? 0
-        : clientShipping !== undefined && clientShipping >= 0
-          ? clientShipping
-          : 79;
-    const taxAmount = 0;
-    const total = Math.max(0, finalSubtotal + shipping + taxAmount);
-    const finalAmount = total;
 
-    let discountCode = null;
-    if (b2g1Discount > 0 && appliedCoupon) {
-      discountCode = `BUY2GET1+${appliedCoupon.code}`;
-    } else if (b2g1Discount > 0) {
-      discountCode = "BUY2GET1";
-    } else if (appliedCoupon) {
-      discountCode = appliedCoupon.code;
-    }
+    const {
+      subtotal,
+      couponDiscount,
+      appliedCoupon,
+      eligibleAmount,
+      safeDiscountAmount,
+      totalDiscount,
+      finalSubtotal,
+      shipping,
+      taxAmount,
+      total,
+      finalAmount,
+      discountCode,
+      discountType,
+      discountValue,
+    } = await computeAuthoritativeOrderTotals({
+      items,
+      slugById,
+      couponCode: data.couponCode,
+      shippingEmail: data.shippingEmail,
+      customerUserId,
+      clientShipping,
+    });
 
     const orderId = `ord_${Date.now().toString(36)}_${Math.floor(100000 + Math.random() * 900000)}`;
     const orderNumber = `RIO-${Date.now().toString(36).toUpperCase()}`;
@@ -702,7 +823,7 @@ export const placeOrder = createServerFn({ method: "POST" })
         payment_method, stock_state, shipping_name, shipping_email, shipping_phone, shipping_address
       ) VALUES (
         ${orderId}, ${customerUserId}, ${orderNumber}, ${subtotal}, ${safeDiscountAmount}, ${discountCode}, ${appliedCoupon ? appliedCoupon.id : null},
-        ${appliedCoupon ? appliedCoupon.discountType : b2g1Discount > 0 ? "B2G1" : null}, ${appliedCoupon ? appliedCoupon.discountValue : b2g1Discount > 0 ? b2g1Discount : null}, ${eligibleAmount}, ${subtotal}, ${finalSubtotal},
+        ${discountType}, ${discountValue}, ${eligibleAmount}, ${subtotal}, ${finalSubtotal},
         ${shipping}, ${taxAmount}, ${total}, ${data.currency}, 'Pending', 'Pending', 'COD', 'Deducted',
         ${data.shippingName}, ${data.shippingEmail}, ${data.shippingPhone}, ${data.shippingAddress}
       );
@@ -894,12 +1015,14 @@ export const createOnlineOrder = createServerFn({ method: "POST" })
       couponCode: d.couponCode ? str(d.couponCode, 50).toUpperCase().replace(/\s+/g, "") : null,
       items: d.items.map((i) => ({
         productId: typeof i.productId === "string" ? i.productId : null,
+        productHandle: typeof i.productHandle === "string" ? i.productHandle.slice(0, 200) : null,
         designSubmissionId: typeof i.designSubmissionId === "string" ? i.designSubmissionId : null,
         productName: str(i.productName, 200) || "Item",
         productImage: typeof i.productImage === "string" ? i.productImage.slice(0, 2000) : null,
         quantity: Math.max(1, Math.min(99, Math.round(Number(i.quantity) || 1))),
         selectedSize: str(i.selectedSize, 40) || null,
         selectedColor: str(i.selectedColor, 40) || null,
+        attributes: sanitizeItemAttributes(i.attributes),
       })),
     };
   })
@@ -908,8 +1031,15 @@ export const createOnlineOrder = createServerFn({ method: "POST" })
     const sql = getSql();
     const authCtx = context as any;
 
-    const productIds = data.items.map((i) => i.productId).filter((v): v is string => !!v);
+    const productIds = Array.from(
+      new Set(
+        data.items
+          .flatMap((i) => [i.productId, i.productHandle])
+          .filter((v): v is string => !!v),
+      ),
+    );
     const priceById = new Map<string, number>();
+    const slugById = new Map<string, string>();
     const imageById = new Map<string, string>();
     if (productIds.length) {
       const prods = await sql`
@@ -921,7 +1051,11 @@ export const createOnlineOrder = createServerFn({ method: "POST" })
         const pSlug = p.slug ? String(p.slug) : "";
         const pName = p.name ? String(p.name).toLowerCase().trim() : "";
         priceById.set(pId, Number(p.price || 0));
-        if (pSlug) priceById.set(pSlug, Number(p.price || 0));
+        if (pSlug) {
+          priceById.set(pSlug, Number(p.price || 0));
+          slugById.set(pId, pSlug);
+          slugById.set(pSlug, pSlug);
+        }
 
         let primaryImg =
           extractPrimaryImage(p.images) ||
@@ -974,89 +1108,34 @@ export const createOnlineOrder = createServerFn({ method: "POST" })
       };
     });
 
-    const itemsTotal = items.reduce((s, i) => s + i.subtotal, 0);
-
-    // Calculate Buy 2 Get 1 Free promotion discount on verified server items
-    let b2g1Discount = 0;
-    try {
-      const publicCfg = await getPublicWebsiteConfig();
-      const b2g1Res = calculateBuy2Get1Discount(
-        items.map((i) => ({
-          productId: i.productId,
-          productName: i.productName,
-          price: i.price,
-          quantity: i.quantity,
-        })),
-        publicCfg?.config?.buy2get1Offer,
-      );
-      b2g1Discount = Number(b2g1Res?.discountAmount) || 0;
-    } catch (b2g1Err) {
-      console.warn("[Orders] B2G1 calculation warning in createOnlineOrder:", b2g1Err);
-      b2g1Discount = 0;
-    }
-
-    // Validate and calculate coupon discount if code was provided
-    let couponDiscount = 0;
-    let appliedCoupon: any = null;
-    let eligibleAmount = itemsTotal;
-
     const customerUserId = String(authCtx?.userId || "usr_guest");
-
-    if (data.couponCode) {
-      const couponRes = await validateAndCalculateCoupon({
-        code: data.couponCode,
-        items: items.map((i) => ({
-          productId: i.productId,
-          quantity: i.quantity,
-          price: i.price,
-          productName: i.productName,
-        })),
-        subtotal: Math.max(0, itemsTotal - b2g1Discount),
-        customerEmail: data.shippingEmail,
-        customerId: customerUserId,
-      });
-
-      if (!couponRes.valid) {
-        throw new Error(couponRes.error || "Invalid coupon code.");
-      }
-
-      couponDiscount = Number(couponRes?.discountAmount) || 0;
-      appliedCoupon = couponRes.coupon;
-      eligibleAmount = couponRes.eligibleSubtotal;
-    }
-
-    // Calculate discountAmount properly before it is used
-    const calculatedDiscountAmount = (Number(b2g1Discount) || 0) + (Number(couponDiscount) || 0);
-    const discountAmount = calculatedDiscountAmount ?? 0;
-    const safeDiscountAmount = Number.isFinite(Number(discountAmount)) ? Number(discountAmount) : 0;
-    const totalDiscount = safeDiscountAmount;
-
-    const subtotal = Number.isFinite(Number(itemsTotal)) ? Number(itemsTotal) : 0;
-    const finalSubtotal = Math.max(0, subtotal - safeDiscountAmount);
-
-    // Respect client dynamic shipping quote (e.g. ₹45) or free shipping >= 1999, fallback to 79
     const clientShipping = Number.isFinite(Number(data.shipping))
       ? Number(data.shipping)
       : undefined;
-    const shipping =
-      finalSubtotal >= 1999 || finalSubtotal === 0
-        ? 0
-        : clientShipping !== undefined && clientShipping >= 0
-          ? clientShipping
-          : 79;
-    const taxAmount = 0;
-    const total = Math.max(0, finalSubtotal + shipping + taxAmount);
-    const finalAmount = total;
-    const amountInPaise = Math.round(total * 100);
 
-    let discountCode = null;
-    if (b2g1Discount > 0 && appliedCoupon) {
-      discountCode = `BUY2GET1+${appliedCoupon.code}`;
-    } else if (b2g1Discount > 0) {
-      discountCode = "BUY2GET1";
-    } else if (appliedCoupon) {
-      discountCode = appliedCoupon.code;
-    }
+    const {
+      subtotal,
+      appliedCoupon,
+      eligibleAmount,
+      safeDiscountAmount,
+      totalDiscount,
+      finalSubtotal,
+      shipping,
+      taxAmount,
+      total,
+      finalAmount,
+      discountCode,
+      discountType,
+      discountValue,
+    } = await computeAuthoritativeOrderTotals({
+      items,
+      slugById,
+      couponCode: data.couponCode,
+      shippingEmail: data.shippingEmail,
+      customerUserId,
+      clientShipping,
+    });
+    const amountInPaise = Math.round(total * 100);
 
     const orderId = `ord_${Date.now().toString(36)}_${Math.floor(100000 + Math.random() * 900000)}`;
     const orderNumber = `RIO-${Date.now().toString(36).toUpperCase()}`;
@@ -1097,7 +1176,7 @@ export const createOnlineOrder = createServerFn({ method: "POST" })
         ) VALUES (
           ${orderId}, ${customerUserId}, ${orderNumber}, ${subtotal}, ${safeDiscountAmount},
           ${discountCode}, ${appliedCoupon ? appliedCoupon.id : null},
-          ${appliedCoupon ? appliedCoupon.discountType : b2g1Discount > 0 ? "B2G1" : null}, ${appliedCoupon ? appliedCoupon.discountValue : b2g1Discount > 0 ? b2g1Discount : null},
+          ${discountType}, ${discountValue},
           ${eligibleAmount}, ${subtotal}, ${finalSubtotal}, ${shipping}, ${taxAmount}, ${total}, ${data.currency},
           'Pending', 'Pending', 'Online Payment', 'Pending', ${razorpayOrder.id}, 'Razorpay',
           ${data.shippingName}, ${data.shippingEmail}, ${data.shippingPhone}, ${data.shippingAddress}
@@ -1132,8 +1211,8 @@ export const createOnlineOrder = createServerFn({ method: "POST" })
             shipping_email, shipping_phone, shipping_address
           ) VALUES (
             ${orderId}, ${customerUserId}, ${orderNumber}, ${subtotal}, ${safeDiscountAmount},
-            ${appliedCoupon ? appliedCoupon.code : null}, ${appliedCoupon ? appliedCoupon.id : null},
-            ${appliedCoupon ? appliedCoupon.discountType : null}, ${appliedCoupon ? appliedCoupon.discountValue : null},
+            ${discountCode}, ${appliedCoupon ? appliedCoupon.id : null},
+            ${discountType}, ${discountValue},
             ${eligibleAmount}, ${subtotal}, ${finalSubtotal}, ${shipping}, ${taxAmount}, ${total}, ${data.currency},
             'Pending', 'Pending', 'Online Payment', 'Pending', ${razorpayOrder.id}, 'Razorpay',
             ${data.shippingName}, ${data.shippingEmail}, ${data.shippingPhone}, ${data.shippingAddress}

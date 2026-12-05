@@ -6,7 +6,6 @@ import {
   ShoppingBag,
   Pencil,
   Info,
-  Phone,
   ChevronRight,
   Settings,
   LogOut,
@@ -205,7 +204,9 @@ export function MobileNavDrawer({
             <Link
               to="/collections/men"
               onClick={onClose}
+              activeOptions={{ exact: false }}
               className="flex items-center justify-between px-3.5 py-2.5 rounded-lg hover:bg-zinc-50 transition-colors group"
+              activeProps={{ className: "bg-zinc-100 ring-1 ring-zinc-200/80" }}
             >
               <div className="flex items-center gap-3">
                 <span className="text-[14.5px] font-semibold text-zinc-900 group-hover:text-[#e50914] transition-colors">
@@ -220,7 +221,9 @@ export function MobileNavDrawer({
             <Link
               to="/collections/women"
               onClick={onClose}
+              activeOptions={{ exact: false }}
               className="flex items-center justify-between px-3.5 py-2.5 rounded-lg hover:bg-zinc-50 transition-colors group"
+              activeProps={{ className: "bg-zinc-100 ring-1 ring-zinc-200/80" }}
             >
               <div className="flex items-center gap-3">
                 <span className="text-[14.5px] font-semibold text-zinc-900 group-hover:text-[#e50914] transition-colors">
@@ -231,11 +234,30 @@ export function MobileNavDrawer({
             </Link>
             <div className="border-b border-zinc-100 mx-3.5" />
 
+            {/* Denim Collection Row */}
+            <Link
+              to="/collections/denim"
+              onClick={onClose}
+              activeOptions={{ exact: false }}
+              className="flex items-center justify-between px-3.5 py-2.5 rounded-lg hover:bg-zinc-50 transition-colors group"
+              activeProps={{ className: "bg-zinc-100 ring-1 ring-zinc-200/80" }}
+            >
+              <div className="flex items-center gap-3">
+                <span className="text-[14.5px] font-semibold text-zinc-900 group-hover:text-[#e50914] transition-colors">
+                  Denim
+                </span>
+              </div>
+              <ChevronRight className="h-4 w-4 text-zinc-400 group-hover:text-zinc-600 transition-colors" />
+            </Link>
+            <div className="border-b border-zinc-100 mx-3.5" />
+
             {/* Design Your Own Row */}
             <Link
               to="/design"
               onClick={onClose}
+              activeOptions={{ exact: false }}
               className="flex items-center justify-between px-3.5 py-2.5 rounded-lg hover:bg-zinc-50 transition-colors group"
+              activeProps={{ className: "bg-zinc-100 ring-1 ring-zinc-200/80" }}
             >
               <div className="flex items-center gap-3">
                 <Pencil className="h-4 w-4 text-zinc-800 stroke-[1.75]" />
@@ -251,28 +273,14 @@ export function MobileNavDrawer({
             <Link
               to="/about"
               onClick={onClose}
+              activeOptions={{ exact: false }}
               className="flex items-center justify-between px-3.5 py-2.5 rounded-lg hover:bg-zinc-50 transition-colors group"
+              activeProps={{ className: "bg-zinc-100 ring-1 ring-zinc-200/80" }}
             >
               <div className="flex items-center gap-3">
                 <Info className="h-4 w-4 text-zinc-800 stroke-[1.75]" />
                 <span className="text-[14.5px] font-medium text-zinc-800 group-hover:text-black transition-colors">
                   About
-                </span>
-              </div>
-              <ChevronRight className="h-4 w-4 text-zinc-400 group-hover:text-zinc-600 transition-colors" />
-            </Link>
-            <div className="border-b border-zinc-100 mx-3.5" />
-
-            {/* Contact Row */}
-            <Link
-              to="/contact"
-              onClick={onClose}
-              className="flex items-center justify-between px-3.5 py-2.5 rounded-lg hover:bg-zinc-50 transition-colors group"
-            >
-              <div className="flex items-center gap-3">
-                <Phone className="h-4 w-4 text-zinc-800 stroke-[1.75]" />
-                <span className="text-[14.5px] font-medium text-zinc-800 group-hover:text-black transition-colors">
-                  Contact
                 </span>
               </div>
               <ChevronRight className="h-4 w-4 text-zinc-400 group-hover:text-zinc-600 transition-colors" />

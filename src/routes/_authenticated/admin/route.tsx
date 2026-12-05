@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   LayoutDashboard,
+  Layers,
   Receipt,
   Package,
   Boxes,
@@ -119,6 +120,7 @@ const NAV: NavItem[] = [
   { to: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { to: "/admin/orders", label: "Orders", icon: Receipt, badge: true },
   { to: "/admin/products", label: "Products", icon: Package },
+  { to: "/admin/bundles", label: "Pairs & Bundles", icon: Layers },
   { to: "/admin/categories", label: "Categories", icon: FolderTree },
   { to: "/admin/collections", label: "Collections", icon: Sparkles },
   { to: "/admin/featured-collections", label: "Featured Collections", icon: Flame },

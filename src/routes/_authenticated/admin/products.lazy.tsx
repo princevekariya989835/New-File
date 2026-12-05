@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   ExternalLink,
+  Layers,
   Pencil,
   Plus,
   Trash2,
@@ -253,6 +254,13 @@ function ProductsPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/admin/bundles"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-semibold hover:bg-muted transition-colors"
+          >
+            <Layers className="h-3.5 w-3.5 text-brand-red" />
+            Pairs &amp; Bundles
+          </Link>
           {!creating && !editing && (
             <Button className="gap-2 bg-brand-red text-white hover:bg-brand-red/90 cursor-pointer" onClick={() => setCreating(true)}>
               <Plus className="h-4 w-4" /> New product
@@ -321,6 +329,7 @@ function ProductsPage() {
             category: editing.category ?? "",
             subcategory: editing.subcategory ?? "",
             collection: editing.collection ?? "",
+            fit: editing.fit ?? "",
             department: editing.department || "men",
             productionType: editing.productionType || (editing as any).production_type || "dtf",
             isFeatured: Boolean(editing.isFeatured),
@@ -695,6 +704,12 @@ function ProductsPage() {
                         <span className="font-medium text-foreground">
                           {p.category} {p.subcategory ? `› ${p.subcategory}` : ""}
                         </span>
+                      )}
+
+                      {p.fit && (
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-brand-red/40 text-brand-red">
+                          {p.fit}
+                        </Badge>
                       )}
 
                       <span>·</span>

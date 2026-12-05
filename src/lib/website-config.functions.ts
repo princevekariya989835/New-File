@@ -5,9 +5,57 @@ import { assertAdmin, logAudit } from "@/lib/admin-utils";
 import {
   DEFAULT_WEBSITE_CONFIG,
   type WebsiteConfig,
+  type WebsiteNavItem,
+  type WebsiteSectionOrderItem,
   type WebsiteStateResponse,
   type WebsiteVersion,
 } from "@/lib/website-config.types";
+
+function normalizeNavigation(
+  savedNav: WebsiteNavItem[] | undefined,
+  defNav: WebsiteNavItem[],
+): WebsiteNavItem[] {
+  const canonicalOrder = ["/collections/men", "/collections/women", "/collections/denim", "/design", "/about"];
+  const byTo = new Map<string, WebsiteNavItem>();
+  for (const item of defNav) {
+    byTo.set(item.to, { ...item, enabled: true });
+  }
+  if (Array.isArray(savedNav)) {
+    for (const item of savedNav) {
+      if (!item || !item.to) continue;
+      const toNorm = item.to.trim();
+      if (toNorm === "/shop" || toNorm === "/contact") continue;
+      if (canonicalOrder.includes(toNorm)) {
+        const base = byTo.get(toNorm);
+        byTo.set(toNorm, {
+          ...(base || item),
+          label: item.label || base?.label || "Link",
+          to: toNorm,
+          enabled: true,
+        });
+      }
+    }
+  }
+  return canonicalOrder.map((path) => byTo.get(path)!).filter(Boolean);
+}
+
+function normalizeSectionOrder(
+  savedSections: WebsiteSectionOrderItem[] | undefined,
+  defSections: WebsiteSectionOrderItem[],
+): WebsiteSectionOrderItem[] {
+  if (!Array.isArray(savedSections) || savedSections.length === 0) {
+    return defSections;
+  }
+  const existingIds = new Set(savedSections.map((s) => s.id));
+  const result = savedSections.map((s) => ({ ...s }));
+  const missing = defSections.filter((d) => !existingIds.has(d.id));
+  if (missing.length === 0) return result;
+
+  const featIdx = result.findIndex((s) => s.id === "featuredProducts");
+  const insertAt = featIdx >= 0 ? featIdx + 1 : result.length;
+  result.splice(insertAt, 0, ...missing);
+  return result;
+}
 
 /**
  * Deep merge helper to ensure older or partial configs retain default fields.
@@ -40,10 +88,7 @@ export function mergeWithDefaults(savedConfig: any): WebsiteConfig {
         ...(savedConfig.hero?.animationSettings || {}),
       },
     },
-    navigation:
-      Array.isArray(savedConfig.navigation) && savedConfig.navigation.length > 0
-        ? savedConfig.navigation
-        : def.navigation,
+    navigation: normalizeNavigation(savedConfig.navigation, def.navigation),
     collections:
       Array.isArray(savedConfig.collections) && savedConfig.collections.length > 0
         ? savedConfig.collections.map((c: any, i: number) => {
@@ -102,11 +147,7 @@ export function mergeWithDefaults(savedConfig: any): WebsiteConfig {
       },
     },
     sectionOrder: {
-      sections:
-        Array.isArray(savedConfig.sectionOrder?.sections) &&
-        savedConfig.sectionOrder.sections.length > 0
-          ? savedConfig.sectionOrder.sections
-          : def.sectionOrder.sections,
+      sections: normalizeSectionOrder(savedConfig.sectionOrder?.sections, def.sectionOrder.sections),
     },
     cartContent: {
       ...def.cartContent!,

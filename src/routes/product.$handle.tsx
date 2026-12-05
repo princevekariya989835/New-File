@@ -16,7 +16,7 @@ import {
   Zap,
   Package,
 } from "lucide-react";
-import { fetchProductByHandle, fetchProducts, formatPrice } from "@/lib/catalog";
+import { fetchProductByHandle, fetchProducts, formatPrice, isDenimProductNode } from "@/lib/catalog";
 import { ProductGallery } from "@/components/product/product-gallery";
 import { ProductPromotionalBanner } from "@/components/product/product-promotional-banner";
 import {
@@ -28,6 +28,8 @@ import { ProductStickyBar } from "@/components/product/product-sticky-bar";
 import { ProductRecommendations } from "@/components/product/product-recommendations";
 import { ProductReviews } from "@/components/reviews/product-reviews";
 import { ProductSizeGuideModal } from "@/components/product/product-size-guide-modal";
+import { DenimSizeGuideModal } from "@/components/denim-size-guide-modal";
+import { ProductPairCrossSell } from "@/components/product/product-pair-cross-sell";
 import { getProductReviews } from "@/lib/reviews.functions";
 import { useCartStore } from "@/stores/cart-store";
 import { toast } from "sonner";
@@ -341,6 +343,8 @@ function ProductPage() {
     selectedVariant?.selectedOptions.find((o) => o.name.toLowerCase() === "color")?.value ||
     "";
 
+  const isDenim = isDenimProductNode(p);
+
   // Derive title matching variant color if color explicitly varies
   const displayTitle = useMemo(() => {
     let title = p.title || "RIOTOUS Streetwear T-Shirt";
@@ -577,6 +581,12 @@ function ProductPage() {
           {/* CATEGORY & SKU */}
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-neutral-500">
             <span>{p.productType ? p.productType.toUpperCase() : "APPAREL"}</span>
+            {isDenim && p.fit && (
+              <>
+                <span>|</span>
+                <span className="text-[#ED171F]">{p.fit}</span>
+              </>
+            )}
             <span>|</span>
             <span className="font-mono">
               SKU: {currentVariant?.sku || p.sku || `RT-${p.handle.slice(0, 8).toUpperCase()}`}
@@ -694,7 +704,7 @@ function ProductPage() {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <span className="text-xs sm:text-sm font-bold text-neutral-900">
-                        Select Size
+                        {isDenim ? "Select Waist Size" : "Select Size"}
                       </span>
                       {selected[sizeOpt.name] && (
                         <span className="text-xs font-semibold text-neutral-500">
@@ -950,6 +960,15 @@ function ProductPage() {
             </button>
           </div>
 
+          {!isDenim && (
+            <ProductPairCrossSell
+              productId={p.productId || p.id}
+              productHandle={p.handle}
+              selectedTopSize={selected["Size"] || null}
+              selectedTopColor={selectedColor || null}
+            />
+          )}
+
           {/* TRUST AND REASSURANCE ROW (3 Items with vertical separators matching reference) */}
           <div className="mt-6 grid grid-cols-3 gap-2 py-3 text-center border-t border-neutral-200/80">
             <div className="flex flex-col items-center justify-center gap-0.5 px-1 border-r border-neutral-200">
@@ -1010,14 +1029,21 @@ function ProductPage() {
       <ProductRecommendations currentProduct={p} />
 
       {/* 7. DYNAMIC SIZE GUIDE MODAL - Rendered on-demand */}
-      {isSizeGuideOpen && (
-        <ProductSizeGuideModal
-          isOpen={isSizeGuideOpen}
-          onClose={() => setIsSizeGuideOpen(false)}
-          measurements={p.sizeMeasurements}
-          productTitle={p.title}
-        />
-      )}
+      {isSizeGuideOpen &&
+        (isDenim ? (
+          <DenimSizeGuideModal
+            open={isSizeGuideOpen}
+            onOpenChange={(o) => setIsSizeGuideOpen(o)}
+            showTrigger={false}
+          />
+        ) : (
+          <ProductSizeGuideModal
+            isOpen={isSizeGuideOpen}
+            onClose={() => setIsSizeGuideOpen(false)}
+            measurements={p.sizeMeasurements}
+            productTitle={p.title}
+          />
+        ))}
 
       {/* 8. MOBILE STICKY PURCHASE BAR (Phase 16) */}
       <ProductStickyBar

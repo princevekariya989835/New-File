@@ -507,6 +507,7 @@ let _mockFeaturedCollections: any[] = [
   },
 ];
 let _mockFeaturedCollectionItems: any[] = [];
+let _mockProductBundles: any[] = [];
 const _mockWebsiteMedia = new Map<string, any>();
 const _mockRateLimits = new Map<string, any>();
 const _mockPasswordResets = new Map<string, any>();
@@ -1547,55 +1548,145 @@ export function getSql() {
 
       // INSERT INTO products
       if (lower.includes("insert into products")) {
-        const id = values[0] ? String(values[0]) : `prod_${Date.now()}`;
-        const name = values[1] ? String(values[1]) : "Product";
-        const slug = values[2] ? String(values[2]) : id;
-        let images: string[] = [];
-        for (const v of values) {
-          if (
-            Array.isArray(v) &&
-            v.some(
-              (item) =>
-                typeof item === "string" && (item.startsWith("/") || item.startsWith("http")),
-            )
-          ) {
-            images = [...v];
-            break;
-          } else if (typeof v === "string" && v.startsWith("[")) {
-            try {
-              const p = JSON.parse(v);
-              if (
-                Array.isArray(p) &&
-                p.some(
-                  (item) =>
-                    typeof item === "string" && (item.startsWith("/") || item.startsWith("http")),
-                )
-              ) {
-                images = [...p];
-                break;
+        const colMatch = queryStr.match(/insert\s+into\s+products\s*\(([^)]+)\)/i);
+        let colNames: string[] = [];
+        if (colMatch && colMatch[1]) {
+          colNames = colMatch[1].split(",").map((c) => c.trim().toLowerCase());
+        }
+
+        const getVal = (colName: string, fallbackIdx?: number) => {
+          if (colNames.length > 0) {
+            const idx = colNames.indexOf(colName.toLowerCase());
+            if (idx !== -1) {
+              const valuesSection = queryStr.slice(queryStr.toLowerCase().indexOf("values"));
+              const valTokensMatch = valuesSection.match(/\(([\s\S]*)\)/);
+              if (valTokensMatch && valTokensMatch[1]) {
+                const rawTokens = valTokensMatch[1].split(",").map((t) => t.trim());
+                const tok = rawTokens[idx];
+                if (tok) {
+                  const valIdxMatch = tok.match(/__VAL_(\d+)__/);
+                  if (valIdxMatch) {
+                    return values[parseInt(valIdxMatch[1], 10)];
+                  }
+                  if (/^'(.*)'$/.test(tok)) return tok.slice(1, -1);
+                  if (tok.toLowerCase() === "null") return null;
+                  if (tok.toLowerCase() === "true") return true;
+                  if (tok.toLowerCase() === "false") return false;
+                  if (!isNaN(Number(tok))) return Number(tok);
+                }
               }
+            }
+          }
+          return fallbackIdx !== undefined ? values[fallbackIdx] : undefined;
+        };
+
+        const parseJsonVal = (raw: any, fallback: any) => {
+          if (Array.isArray(raw)) return [...raw];
+          if (typeof raw === "string") {
+            try {
+              return JSON.parse(raw);
             } catch {
-              /* non-fatal */
+              return fallback;
+            }
+          }
+          return raw ?? fallback;
+        };
+
+        const id = getVal("id", 0) ? String(getVal("id", 0)) : `prod_${Date.now()}`;
+        const name = getVal("name", 1) ? String(getVal("name", 1)) : "Product";
+        const slug = getVal("slug", 2) ? String(getVal("slug", 2)) : id;
+
+        let images = parseJsonVal(getVal("images"), null);
+        if (!Array.isArray(images)) {
+          images = [];
+          for (const v of values) {
+            if (
+              Array.isArray(v) &&
+              v.some(
+                (item) =>
+                  typeof item === "string" && (item.startsWith("/") || item.startsWith("http")),
+              )
+            ) {
+              images = [...v];
+              break;
+            } else if (typeof v === "string" && v.startsWith("[")) {
+              try {
+                const p = JSON.parse(v);
+                if (
+                  Array.isArray(p) &&
+                  p.some(
+                    (item) =>
+                      typeof item === "string" && (item.startsWith("/") || item.startsWith("http")),
+                  )
+                ) {
+                  images = [...p];
+                  break;
+                }
+              } catch {
+                /* non-fatal */
+              }
             }
           }
         }
+
+        const rawCategory = getVal("category");
+        const category = rawCategory != null ? String(rawCategory) : "Oversized Tees";
+        const isDenim = category.toLowerCase() === "denim";
+        const rawProdType = getVal("production_type");
         const prodType =
-          values.some((v) => typeof v === "string" && v.toLowerCase() === "embroidery") ||
-          lower.includes("'embroidery'")
-            ? "embroidery"
-            : "dtf";
+          rawProdType != null
+            ? String(rawProdType).toLowerCase() === "embroidery"
+              ? "embroidery"
+              : "dtf"
+            : values.some((v) => typeof v === "string" && v.toLowerCase() === "embroidery") ||
+                lower.includes("'embroidery'")
+              ? "embroidery"
+              : "dtf";
+
+        const rawPrice = getVal("price");
+        const rawMrp = getVal("mrp");
+        const rawCompare = getVal("compare_at_price");
+        const rawStock = getVal("stock_quantity");
+        const rawActive = getVal("is_active");
+        const rawFeatured = getVal("is_featured");
+
         const existingIdx = _mockProducts.findIndex((p) => String(p.id) === String(id));
         const newProd = {
           id,
           name,
           slug,
+          sku: getVal("sku") ?? null,
+          description: getVal("description") ?? "",
+          details_html: getVal("details_html") ?? null,
+          price: rawPrice !== undefined && rawPrice !== null ? Number(rawPrice) : 999,
+          mrp: rawMrp !== undefined && rawMrp !== null ? Number(rawMrp) : null,
+          compare_at_price: rawCompare !== undefined && rawCompare !== null ? Number(rawCompare) : null,
+          is_tax_inclusive: getVal("is_tax_inclusive") !== false,
+          currency: getVal("currency") ? String(getVal("currency")) : "INR",
+          category,
+          subcategory: getVal("subcategory") ?? null,
+          collection: getVal("collection") ?? null,
+          fit: getVal("fit") ?? null,
+          department: getVal("department") ? String(getVal("department")) : "men",
           production_type: prodType,
           images: images.length ? images : ["/placeholder-tee.jpg"],
-          sizes: ["S", "M", "L", "XL", "XXL"],
-          colors: ["Black", "Maroon"],
-          stock_quantity: 25,
-          is_active: 1,
-          tags: ["New"],
+          sizes: parseJsonVal(getVal("sizes"), isDenim ? ["28", "30", "32", "34", "36"] : ["S", "M", "L", "XL", "XXL"]),
+          colors: parseJsonVal(getVal("colors"), ["Black"]),
+          color_variants: parseJsonVal(getVal("color_variants"), []),
+          stock_quantity: rawStock !== undefined && rawStock !== null ? Number(rawStock) : 25,
+          is_active: rawActive !== undefined ? (rawActive === false || rawActive === 0 ? 0 : 1) : 1,
+          is_featured: rawFeatured ? 1 : 0,
+          tags: parseJsonVal(getVal("tags"), ["New"]),
+          features: parseJsonVal(getVal("features"), []),
+          care_instructions: parseJsonVal(getVal("care_instructions"), []),
+          manufacturing_info: parseJsonVal(getVal("manufacturing_info"), {}),
+          size_measurements: parseJsonVal(getVal("size_measurements"), []),
+          front_showcase_image: getVal("front_showcase_image") ?? null,
+          back_showcase_image: getVal("back_showcase_image") ?? null,
+          front_showcase_title: getVal("front_showcase_title") ?? null,
+          front_showcase_subtitle: getVal("front_showcase_subtitle") ?? null,
+          back_showcase_title: getVal("back_showcase_title") ?? null,
+          back_showcase_subtitle: getVal("back_showcase_subtitle") ?? null,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         };
@@ -1838,6 +1929,131 @@ export function getSql() {
         }
       }
 
+      // SELECT / INSERT / UPDATE / DELETE from product_bundles
+      if (lower.includes("product_bundles")) {
+        if (lower.startsWith("select")) {
+          const whereIdMatch = /where\s+id\s*=\s*__VAL_(\d+)__/i.exec(queryStr);
+          const idMatch = whereIdMatch
+            ? values[parseInt(whereIdMatch[1], 10)]
+            : values.find((v) => typeof v === "string" && v.startsWith("bnd_"));
+          let rows = [..._mockProductBundles];
+          if (idMatch) {
+            rows = rows.filter((b) => String(b.id) === String(idMatch));
+          }
+          if (lower.includes("is_active = 1") || lower.includes("is_active = true")) {
+            rows = rows.filter((b) => b.is_active === 1 || b.is_active === true);
+          }
+          if (lower.includes("featured_on_home = 1") || lower.includes("featured_on_home = true")) {
+            rows = rows.filter((b) => b.featured_on_home === 1 || b.featured_on_home === true);
+          }
+          rows.sort((a, b) => (Number(a.display_order) || 0) - (Number(b.display_order) || 0));
+          return rows;
+        }
+        if (lower.startsWith("insert")) {
+          const insertMatch = /insert\s+into\s+product_bundles\s*\(([^)]+)\)\s*values\s*\(([^)]+)\)/i.exec(
+            queryStr.replace(/\n/g, " "),
+          );
+          const colMap: Record<string, any> = {};
+          if (insertMatch) {
+            const cols = insertMatch[1].split(",").map((c) => c.trim().toLowerCase());
+            const valsRaw = insertMatch[2].split(",").map((v) => v.trim());
+            cols.forEach((col, i) => {
+              const token = valsRaw[i] ?? "";
+              const valMatch = /^__VAL_(\d+)__$/.exec(token);
+              if (valMatch) {
+                colMap[col] = values[parseInt(valMatch[1], 10)];
+              } else if (token.startsWith("'") && token.endsWith("'")) {
+                colMap[col] = token.slice(1, -1);
+              } else if (token.toLowerCase() === "true") {
+                colMap[col] = 1;
+              } else if (token.toLowerCase() === "false") {
+                colMap[col] = 0;
+              } else if (token.toLowerCase() === "null") {
+                colMap[col] = null;
+              } else if (!Number.isNaN(Number(token)) && token !== "") {
+                colMap[col] = Number(token);
+              } else {
+                colMap[col] = token;
+              }
+            });
+          }
+          const id = colMap.id ? String(colMap.id) : values[0] ? String(values[0]) : `bnd_${Date.now()}`;
+          const newBundle = {
+            id,
+            title: String(colMap.title ?? (insertMatch ? "Bundle" : values[1] ?? "Bundle")),
+            top_product_id: String(
+              colMap.top_product_id ?? (insertMatch ? "" : values[2] ?? ""),
+            ),
+            bottom_product_id: String(
+              colMap.bottom_product_id ?? (insertMatch ? "" : values[3] ?? ""),
+            ),
+            discount_type: String(
+              colMap.discount_type ?? (insertMatch ? "percentage" : values[4] ?? "percentage"),
+            ),
+            discount_value: Number(
+              colMap.discount_value ?? (insertMatch ? 15 : values[5] ?? 15),
+            ),
+            cover_image_url: insertMatch
+              ? colMap.cover_image_url
+                ? String(colMap.cover_image_url)
+                : null
+              : values[6]
+                ? String(values[6])
+                : null,
+            is_active:
+              (insertMatch ? colMap.is_active : values[7]) === 0 ||
+              (insertMatch ? colMap.is_active : values[7]) === false
+                ? 0
+                : 1,
+            featured_on_home:
+              (insertMatch ? colMap.featured_on_home : values[8]) === 0 ||
+              (insertMatch ? colMap.featured_on_home : values[8]) === false
+                ? 0
+                : 1,
+            display_order: Number(
+              colMap.display_order ?? (insertMatch ? 0 : values[9] ?? 0),
+            ),
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          };
+          const idx = _mockProductBundles.findIndex((b) => b.id === id);
+          if (idx >= 0) {
+            _mockProductBundles[idx] = { ..._mockProductBundles[idx], ...newBundle };
+          } else {
+            _mockProductBundles.push(newBundle);
+          }
+          return [newBundle];
+        }
+        if (lower.startsWith("update")) {
+          const targetId = values[values.length - 1] ? String(values[values.length - 1]) : "";
+          const target = _mockProductBundles.find((b) => b.id === targetId);
+          if (target) {
+            const assignmentRegex = /([a-zA-Z0-9_]+)\s*=\s*(__VAL_(\d+)__|NULL|null|NOW\(\)|now\(\))/g;
+            let m: RegExpExecArray | null;
+            while ((m = assignmentRegex.exec(queryStr)) !== null) {
+              const field = m[1].toLowerCase();
+              const tok = m[2];
+              const idx = m[3] !== undefined ? parseInt(m[3], 10) : undefined;
+              if (tok.toLowerCase() === "null") {
+                target[field] = null;
+              } else if (idx !== undefined) {
+                target[field] = values[idx];
+              }
+            }
+            target.updated_at = new Date().toISOString();
+            return [target];
+          }
+          return [];
+        }
+        if (lower.startsWith("delete")) {
+          const targetId = values[0] ? String(values[0]) : "";
+          if (targetId) {
+            _mockProductBundles = _mockProductBundles.filter((b) => b.id !== targetId);
+          }
+          return [];
+        }
+      }
+
       return [];
     };
 
@@ -2028,6 +2244,41 @@ export async function ensureDbSchema() {
               await sql`CREATE INDEX IF NOT EXISTS idx_products_prod_type ON products (production_type)`;
             } catch {
               /* index setup handled */
+            }
+            try {
+              await sql`ALTER TABLE products ADD COLUMN fit TEXT`;
+            } catch {
+              /* column may already exist */
+            }
+            try {
+              await sql`CREATE INDEX IF NOT EXISTS idx_products_category_fit ON products (category, fit)`;
+            } catch {
+              /* index setup handled */
+            }
+
+            // Product Bundles / Pairs ("PAIR AND SAVE") table
+            try {
+              await sql`
+                CREATE TABLE IF NOT EXISTS product_bundles (
+                  id TEXT PRIMARY KEY,
+                  title TEXT NOT NULL,
+                  top_product_id TEXT NOT NULL,
+                  bottom_product_id TEXT NOT NULL,
+                  discount_type TEXT NOT NULL DEFAULT 'percentage',
+                  discount_value NUMERIC NOT NULL DEFAULT 15,
+                  cover_image_url TEXT,
+                  is_active INTEGER NOT NULL DEFAULT 1,
+                  featured_on_home INTEGER NOT NULL DEFAULT 1,
+                  display_order INTEGER NOT NULL DEFAULT 0,
+                  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                  updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+                )
+              `;
+              await sql`CREATE INDEX IF NOT EXISTS idx_product_bundles_active ON product_bundles (is_active, featured_on_home, display_order ASC)`;
+              await sql`CREATE INDEX IF NOT EXISTS idx_product_bundles_top ON product_bundles (top_product_id)`;
+              await sql`CREATE INDEX IF NOT EXISTS idx_product_bundles_bottom ON product_bundles (bottom_product_id)`;
+            } catch {
+              /* product_bundles setup handled */
             }
 
             // High-Performance Query Indexes

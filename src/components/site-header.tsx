@@ -37,9 +37,17 @@ import { toast } from "sonner";
 const defaultNav = [
   { to: "/collections/men", label: "Men" },
   { to: "/collections/women", label: "Women" },
+  { to: "/collections/denim", label: "Denim" },
   { to: "/design", label: "Design Your Own" },
   { to: "/about", label: "About" },
-  { to: "/contact", label: "Contact" },
+] as const;
+
+const CANONICAL_TOP_NAV_PATHS = [
+  "/collections/men",
+  "/collections/women",
+  "/collections/denim",
+  "/design",
+  "/about",
 ] as const;
 
 export function SiteHeader({ customConfig }: { customConfig?: WebsiteConfig }) {
@@ -63,24 +71,32 @@ export function SiteHeader({ customConfig }: { customConfig?: WebsiteConfig }) {
       ? (config as any).navigation.items
       : [];
 
-  const navItems = rawNavItems
-    .filter((n) => n && n.enabled !== false && n.to !== "/shop" && n.label?.toLowerCase() !== "shop")
+  const filteredNavItems = rawNavItems
+    .filter(
+      (n) =>
+        n &&
+        n.enabled !== false &&
+        n.to !== "/shop" &&
+        n.to !== "/contact" &&
+        n.label?.toLowerCase().trim() !== "shop" &&
+        n.label?.toLowerCase().trim() !== "contact",
+    )
     .map((n) => ({
       to: n.to || "/",
       label: n.label || "Link",
       isExternal: Boolean(n.isExternal),
     }));
 
-  if (navItems.length > 0) {
-    const hasMen = navItems.some((n) => n.to === "/collections/men" || n.label.toLowerCase() === "men");
-    const hasWomen = navItems.some((n) => n.to === "/collections/women" || n.label.toLowerCase() === "women");
-    if (!hasMen || !hasWomen) {
-      const prepend: { to: string; label: string; isExternal: boolean }[] = [];
-      if (!hasMen) prepend.push({ to: "/collections/men", label: "Men", isExternal: false });
-      if (!hasWomen) prepend.push({ to: "/collections/women", label: "Women", isExternal: false });
-      navItems.unshift(...prepend);
+  const navByPath = new Map<string, { to: string; label: string; isExternal: boolean }>();
+  for (const d of defaultNav) {
+    navByPath.set(d.to, { to: d.to, label: d.label, isExternal: false });
+  }
+  for (const item of filteredNavItems) {
+    if (CANONICAL_TOP_NAV_PATHS.includes(item.to as any)) {
+      navByPath.set(item.to, item);
     }
   }
+  const navItems = CANONICAL_TOP_NAV_PATHS.map((p) => navByPath.get(p)!).filter(Boolean);
 
   const activeNav = config || !isLoading ? (navItems.length > 0 ? navItems : defaultNav) : [];
 
@@ -233,7 +249,7 @@ export function SiteHeader({ customConfig }: { customConfig?: WebsiteConfig }) {
                   href={n.to}
                   target="_blank"
                   rel="noreferrer"
-                  className="rounded-full px-3.5 py-1.5 text-sm font-medium text-white transition-all duration-300 hover:text-brand-red"
+                  className="rounded-full px-3.5 py-1.5 text-sm font-medium text-white/90 transition-all duration-300 hover:bg-white/10 hover:text-white"
                 >
                   {n.label}
                 </a>
@@ -241,10 +257,11 @@ export function SiteHeader({ customConfig }: { customConfig?: WebsiteConfig }) {
                 <Link
                   key={n.to}
                   to={n.to}
-                  activeOptions={{ exact: true }}
-                  className="relative rounded-full px-3.5 py-1.5 text-sm font-medium text-white transition-all duration-300 hover:text-brand-red"
+                  activeOptions={{ exact: false }}
+                  className="relative rounded-full px-3.5 py-1.5 text-sm font-medium text-white/85 transition-all duration-300 hover:bg-white/10 hover:text-white"
                   activeProps={{
-                    className: "text-white font-semibold after:content-[''] after:absolute after:bottom-0 after:left-3.5 after:right-3.5 after:h-0.5 after:bg-brand-red after:rounded-full",
+                    className:
+                      "!text-white font-semibold bg-white/15 ring-1 ring-white/25 after:content-[''] after:absolute after:bottom-0.5 after:left-3.5 after:right-3.5 after:h-0.5 after:bg-brand-red after:rounded-full",
                   }}
                 >
                   {scrolled && n.label === "Design Your Own" ? "Design" : n.label}

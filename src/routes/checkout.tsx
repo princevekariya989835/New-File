@@ -1,8 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
   ArrowUpRight,
+  Layers,
   Lock,
   ShieldCheck,
   Truck,
@@ -28,7 +30,8 @@ import { validateCouponCode } from "@/lib/coupons.functions";
 import { getShippingEstimate } from "@/lib/shipping.functions";
 import { useAuth } from "@/hooks/use-auth";
 import { usePublishedWebsiteConfig } from "@/hooks/use-website-config";
-import { calculateBuy2Get1Discount } from "@/lib/promotions";
+import { getPublicBundles } from "@/lib/bundles.functions";
+import { calculateBundleDiscounts, calculateBuy2Get1Discount } from "@/lib/promotions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -99,6 +102,12 @@ function CheckoutPage() {
   const { items, isLoading, isSyncing, clearCart } = useCartStore();
   const { user } = useAuth();
   const { config } = usePublishedWebsiteConfig();
+  const { data: activeBundles = [] } = useQuery({
+    queryKey: ["public", "active-bundles"],
+    queryFn: () => getPublicBundles(),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
   const placeOrderFn = useServerFn(placeOrder);
   const createOnlineOrderFn = useServerFn(createOnlineOrder);
   const verifyPaymentFn = useServerFn(verifyOnlineOrderPayment);
@@ -183,15 +192,30 @@ function CheckoutPage() {
     0,
   );
 
-  const b2g1 = calculateBuy2Get1Discount(displayItems, config?.buy2get1Offer);
-  const b2g1Discount = Number(b2g1?.discountAmount) || 0;
-  const couponDiscount = appliedCoupon ? (Number(appliedCoupon.discountAmount) || 0) : 0;
-  const calculatedDiscountAmount = b2g1Discount + couponDiscount;
+  const subtotalAmount = Number.isFinite(Number(subtotal)) ? Math.max(0, Number(subtotal)) : 0;
+  const bundleRes = calculateBundleDiscounts(displayItems, activeBundles);
+  const bundleDiscount = Math.min(subtotalAmount, Number(bundleRes?.discountAmount) || 0);
+  const b2g1 = calculateBuy2Get1Discount(
+    displayItems,
+    config?.buy2get1Offer,
+    bundleRes.pairedCountByVariantId,
+  );
+  const b2g1Discount = Math.min(
+    Math.max(0, subtotalAmount - bundleDiscount),
+    Number(b2g1?.discountAmount) || 0,
+  );
+  const remainingAfterPromos = Math.max(0, subtotalAmount - bundleDiscount - b2g1Discount);
+  const couponDiscount = appliedCoupon
+    ? Math.min(remainingAfterPromos, Number(appliedCoupon.discountAmount) || 0)
+    : 0;
+  const calculatedDiscountAmount = Math.min(
+    subtotalAmount,
+    bundleDiscount + b2g1Discount + couponDiscount,
+  );
   const discountAmount = calculatedDiscountAmount ?? 0;
   const safeDiscountAmount = Number.isFinite(Number(discountAmount)) ? Number(discountAmount) : 0;
   const totalDiscount = safeDiscountAmount;
 
-  const subtotalAmount = Number.isFinite(Number(subtotal)) ? Number(subtotal) : 0;
   const finalSubtotal = Math.max(0, subtotalAmount - safeDiscountAmount);
   const baseShipping = Number.isFinite(Number(shippingQuote?.cheapestRate)) ? Number(shippingQuote?.cheapestRate) : 79;
   const shippingAmount = finalSubtotal >= 1999 || finalSubtotal === 0 ? 0 : baseShipping;
@@ -256,7 +280,7 @@ function CheckoutPage() {
       const res = await validateCouponFn({
         data: {
           code: clean,
-          subtotal: Math.max(0, subtotal - b2g1Discount),
+          subtotal: remainingAfterPromos,
           items: displayItems.map((i) => ({
             productId: i.productId,
             quantity: i.quantity,
@@ -370,6 +394,7 @@ function CheckoutPage() {
       finalAmount: finalAmount,
       items: displayItems.map((i) => ({
         productId: i.productId,
+        productHandle: i.productHandle || null,
         designSubmissionId: i.designSubmissionId ?? null,
         productName: i.productTitle,
         productImage: i.imageUrl,
@@ -379,6 +404,7 @@ function CheckoutPage() {
           i.selectedOptions.find((o) => o.name.toLowerCase() === "size")?.value ?? null,
         selectedColor:
           i.selectedOptions.find((o) => o.name.toLowerCase() === "color")?.value ?? null,
+        attributes: i.attributes || [],
       })),
     };
 
@@ -582,6 +608,8 @@ function CheckoutPage() {
 
               <ul className="divide-y divide-border">
                 {displayItems.map((item) => {
+                  const pairedCount = bundleRes.pairedCountByVariantId[item.variantId] || 0;
+                  const pairedTitle = bundleRes.pairedBundleTitleByVariantId[item.variantId];
                   const freeCount =
                     b2g1.freeCountByVariantId[item.variantId] ||
                     (item.productId ? b2g1.freeCountByProductId[item.productId] : 0) ||
@@ -628,6 +656,12 @@ function CheckoutPage() {
                               <p className="mt-0.5 text-xs text-muted-foreground">
                                 {variantText}
                               </p>
+                            )}
+                            {pairedCount > 0 && (
+                              <span className="mt-1 mr-1 inline-flex items-center gap-1 rounded bg-[#ED171F]/10 border border-[#ED171F]/25 px-1.5 py-0.5 text-[10px] font-bold text-[#ED171F]">
+                                <Layers className="h-2.5 w-2.5" />
+                                {pairedTitle ? `PAIRED · ${pairedTitle}` : "PAIR & SAVE"}
+                              </span>
                             )}
                             {freeCount > 0 && (
                               <span className="mt-1 inline-flex items-center gap-1 rounded bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
@@ -698,6 +732,12 @@ function CheckoutPage() {
                             <p className="mt-1 text-xs text-muted-foreground">
                               {item.selectedOptions.map((o) => o.value).join(" · ")}
                             </p>
+                            {pairedCount > 0 && (
+                              <span className="mt-1.5 mr-1 inline-flex items-center gap-1 rounded bg-[#ED171F]/10 border border-[#ED171F]/25 px-1.5 py-0.5 text-[10px] font-bold text-[#ED171F]">
+                                <Layers className="h-2.5 w-2.5" />
+                                {pairedTitle ? `PAIRED · ${pairedTitle}` : "PAIR & SAVE"}
+                              </span>
+                            )}
                             {freeCount > 0 && (
                               <span className="mt-1.5 inline-flex items-center gap-1 rounded bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-500">
                                 <Sparkles className="h-2.5 w-2.5" />
@@ -987,6 +1027,15 @@ function CheckoutPage() {
                   </dt>
                   <dd className="font-medium text-foreground">{formatPrice(subtotal, currency)}</dd>
                 </div>
+                {bundleDiscount > 0 && (
+                  <div className="flex justify-between text-[#ED171F] font-semibold">
+                    <dt className="flex items-center gap-1.5">
+                      <Layers className="h-3.5 w-3.5" />
+                      <span>Pair &amp; Save Bundle</span>
+                    </dt>
+                    <dd>-{formatPrice(bundleDiscount, currency)}</dd>
+                  </div>
+                )}
                 {b2g1Discount > 0 && (
                   <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
                     <dt className="flex items-center gap-1.5">

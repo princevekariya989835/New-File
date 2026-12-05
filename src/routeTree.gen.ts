@@ -15,6 +15,7 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CheckoutRouteImport } from './routes/checkout'
 import { Route as ContactRouteImport } from './routes/contact'
+import { Route as DenimRouteImport } from './routes/denim'
 import { Route as DesignRouteImport } from './routes/design'
 import { Route as EmbroideryRouteImport } from './routes/embroidery'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
@@ -33,6 +34,7 @@ import { Route as WomenRouteImport } from './routes/women'
 import { Route as AuthenticatedAdminRouteRouteImport } from './routes/_authenticated/admin/route'
 import { Route as ApiProductsRouteImport } from './routes/api/products'
 import { Route as AuthCallbackRouteImport } from './routes/auth_.callback'
+import { Route as CollectionsDenimRouteImport } from './routes/collections.denim'
 import { Route as CollectionsEmbroideryRouteImport } from './routes/collections.embroidery'
 import { Route as CollectionsMenRouteImport } from './routes/collections.men'
 import { Route as CollectionsWomenRouteImport } from './routes/collections.women'
@@ -49,6 +51,7 @@ import { Route as AuthenticatedAccountReviewsRouteImport } from './routes/_authe
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin/index'
 import { Route as AuthenticatedAdminActivityRouteImport } from './routes/_authenticated/admin/activity'
 import { Route as AuthenticatedAdminAnalyticsRouteImport } from './routes/_authenticated/admin/analytics'
+import { Route as AuthenticatedAdminBundlesRouteImport } from './routes/_authenticated/admin/bundles'
 import { Route as AuthenticatedAdminCategoriesRouteImport } from './routes/_authenticated/admin/categories'
 import { Route as AuthenticatedAdminCollectionsRouteImport } from './routes/_authenticated/admin/collections'
 import { Route as AuthenticatedAdminCouponsRouteImport } from './routes/_authenticated/admin/coupons'
@@ -115,6 +118,11 @@ const ContactRoute = ContactRouteImport.update({
   path: '/contact',
   getParentRoute: () => rootRouteImport,
 } as any).lazy(() => import('./routes/contact.lazy').then((d) => d.Route))
+const DenimRoute = DenimRouteImport.update({
+  id: '/denim',
+  path: '/denim',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DesignRoute = DesignRouteImport.update({
   id: '/design',
   path: '/design',
@@ -203,6 +211,11 @@ const ApiProductsRoute = ApiProductsRouteImport.update({
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/auth_/callback',
   path: '/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CollectionsDenimRoute = CollectionsDenimRouteImport.update({
+  id: '/collections/denim',
+  path: '/collections/denim',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CollectionsEmbroideryRoute = CollectionsEmbroideryRouteImport.update({
@@ -304,6 +317,14 @@ const AuthenticatedAdminAnalyticsRoute =
     getParentRoute: () => AuthenticatedAdminRouteRoute,
   } as any).lazy(() =>
     import('./routes/_authenticated/admin/analytics.lazy').then((d) => d.Route),
+  )
+const AuthenticatedAdminBundlesRoute =
+  AuthenticatedAdminBundlesRouteImport.update({
+    id: '/bundles',
+    path: '/bundles',
+    getParentRoute: () => AuthenticatedAdminRouteRoute,
+  } as any).lazy(() =>
+    import('./routes/_authenticated/admin/bundles.lazy').then((d) => d.Route),
   )
 const AuthenticatedAdminCategoriesRoute =
   AuthenticatedAdminCategoriesRouteImport.update({
@@ -549,6 +570,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/checkout': typeof CheckoutRoute
   '/contact': typeof ContactRoute
+  '/denim': typeof DenimRoute
   '/design': typeof DesignRoute
   '/embroidery': typeof EmbroideryRoute
   '/llms.txt': typeof LlmsDottxtRoute
@@ -567,6 +589,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AuthenticatedAdminRouteRouteWithChildren
   '/api/products': typeof ApiProductsRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/collections/denim': typeof CollectionsDenimRoute
   '/collections/embroidery': typeof CollectionsEmbroideryRoute
   '/collections/men': typeof CollectionsMenRouteWithChildren
   '/collections/women': typeof CollectionsWomenRouteWithChildren
@@ -582,6 +605,7 @@ export interface FileRoutesByFullPath {
   '/account/reviews': typeof AuthenticatedAccountReviewsRoute
   '/admin/activity': typeof AuthenticatedAdminActivityRoute
   '/admin/analytics': typeof AuthenticatedAdminAnalyticsRoute
+  '/admin/bundles': typeof AuthenticatedAdminBundlesRoute
   '/admin/categories': typeof AuthenticatedAdminCategoriesRoute
   '/admin/collections': typeof AuthenticatedAdminCollectionsRoute
   '/admin/coupons': typeof AuthenticatedAdminCouponsRoute
@@ -626,6 +650,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/checkout': typeof CheckoutRoute
   '/contact': typeof ContactRoute
+  '/denim': typeof DenimRoute
   '/design': typeof DesignRoute
   '/embroidery': typeof EmbroideryRoute
   '/llms.txt': typeof LlmsDottxtRoute
@@ -643,6 +668,7 @@ export interface FileRoutesByTo {
   '/women': typeof WomenRouteWithChildren
   '/api/products': typeof ApiProductsRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/collections/denim': typeof CollectionsDenimRoute
   '/collections/embroidery': typeof CollectionsEmbroideryRoute
   '/collections/men': typeof CollectionsMenRouteWithChildren
   '/collections/women': typeof CollectionsWomenRouteWithChildren
@@ -658,6 +684,7 @@ export interface FileRoutesByTo {
   '/account/reviews': typeof AuthenticatedAccountReviewsRoute
   '/admin/activity': typeof AuthenticatedAdminActivityRoute
   '/admin/analytics': typeof AuthenticatedAdminAnalyticsRoute
+  '/admin/bundles': typeof AuthenticatedAdminBundlesRoute
   '/admin/categories': typeof AuthenticatedAdminCategoriesRoute
   '/admin/collections': typeof AuthenticatedAdminCollectionsRoute
   '/admin/coupons': typeof AuthenticatedAdminCouponsRoute
@@ -704,6 +731,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/checkout': typeof CheckoutRoute
   '/contact': typeof ContactRoute
+  '/denim': typeof DenimRoute
   '/design': typeof DesignRoute
   '/embroidery': typeof EmbroideryRoute
   '/llms.txt': typeof LlmsDottxtRoute
@@ -722,6 +750,7 @@ export interface FileRoutesById {
   '/_authenticated/admin': typeof AuthenticatedAdminRouteRouteWithChildren
   '/api/products': typeof ApiProductsRoute
   '/auth_/callback': typeof AuthCallbackRoute
+  '/collections/denim': typeof CollectionsDenimRoute
   '/collections/embroidery': typeof CollectionsEmbroideryRoute
   '/collections/men': typeof CollectionsMenRouteWithChildren
   '/collections/women': typeof CollectionsWomenRouteWithChildren
@@ -737,6 +766,7 @@ export interface FileRoutesById {
   '/_authenticated/account/reviews': typeof AuthenticatedAccountReviewsRoute
   '/_authenticated/admin/activity': typeof AuthenticatedAdminActivityRoute
   '/_authenticated/admin/analytics': typeof AuthenticatedAdminAnalyticsRoute
+  '/_authenticated/admin/bundles': typeof AuthenticatedAdminBundlesRoute
   '/_authenticated/admin/categories': typeof AuthenticatedAdminCategoriesRoute
   '/_authenticated/admin/collections': typeof AuthenticatedAdminCollectionsRoute
   '/_authenticated/admin/coupons': typeof AuthenticatedAdminCouponsRoute
@@ -783,6 +813,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/checkout'
     | '/contact'
+    | '/denim'
     | '/design'
     | '/embroidery'
     | '/llms.txt'
@@ -801,6 +832,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/api/products'
     | '/auth/callback'
+    | '/collections/denim'
     | '/collections/embroidery'
     | '/collections/men'
     | '/collections/women'
@@ -816,6 +848,7 @@ export interface FileRouteTypes {
     | '/account/reviews'
     | '/admin/activity'
     | '/admin/analytics'
+    | '/admin/bundles'
     | '/admin/categories'
     | '/admin/collections'
     | '/admin/coupons'
@@ -860,6 +893,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/checkout'
     | '/contact'
+    | '/denim'
     | '/design'
     | '/embroidery'
     | '/llms.txt'
@@ -877,6 +911,7 @@ export interface FileRouteTypes {
     | '/women'
     | '/api/products'
     | '/auth/callback'
+    | '/collections/denim'
     | '/collections/embroidery'
     | '/collections/men'
     | '/collections/women'
@@ -892,6 +927,7 @@ export interface FileRouteTypes {
     | '/account/reviews'
     | '/admin/activity'
     | '/admin/analytics'
+    | '/admin/bundles'
     | '/admin/categories'
     | '/admin/collections'
     | '/admin/coupons'
@@ -937,6 +973,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/checkout'
     | '/contact'
+    | '/denim'
     | '/design'
     | '/embroidery'
     | '/llms.txt'
@@ -955,6 +992,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin'
     | '/api/products'
     | '/auth_/callback'
+    | '/collections/denim'
     | '/collections/embroidery'
     | '/collections/men'
     | '/collections/women'
@@ -970,6 +1008,7 @@ export interface FileRouteTypes {
     | '/_authenticated/account/reviews'
     | '/_authenticated/admin/activity'
     | '/_authenticated/admin/analytics'
+    | '/_authenticated/admin/bundles'
     | '/_authenticated/admin/categories'
     | '/_authenticated/admin/collections'
     | '/_authenticated/admin/coupons'
@@ -1016,6 +1055,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   CheckoutRoute: typeof CheckoutRoute
   ContactRoute: typeof ContactRoute
+  DenimRoute: typeof DenimRoute
   DesignRoute: typeof DesignRoute
   EmbroideryRoute: typeof EmbroideryRoute
   LlmsDottxtRoute: typeof LlmsDottxtRoute
@@ -1033,6 +1073,7 @@ export interface RootRouteChildren {
   WomenRoute: typeof WomenRouteWithChildren
   ApiProductsRoute: typeof ApiProductsRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
+  CollectionsDenimRoute: typeof CollectionsDenimRoute
   CollectionsEmbroideryRoute: typeof CollectionsEmbroideryRoute
   CollectionsMenRoute: typeof CollectionsMenRouteWithChildren
   CollectionsWomenRoute: typeof CollectionsWomenRouteWithChildren
@@ -1094,6 +1135,13 @@ declare module '@tanstack/react-router' {
       path: '/contact'
       fullPath: '/contact'
       preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/denim': {
+      id: '/denim'
+      path: '/denim'
+      fullPath: '/denim'
+      preLoaderRoute: typeof DenimRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/design': {
@@ -1222,6 +1270,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/collections/denim': {
+      id: '/collections/denim'
+      path: '/collections/denim'
+      fullPath: '/collections/denim'
+      preLoaderRoute: typeof CollectionsDenimRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/collections/embroidery': {
       id: '/collections/embroidery'
       path: '/collections/embroidery'
@@ -1332,6 +1387,13 @@ declare module '@tanstack/react-router' {
       path: '/analytics'
       fullPath: '/admin/analytics'
       preLoaderRoute: typeof AuthenticatedAdminAnalyticsRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
+    '/_authenticated/admin/bundles': {
+      id: '/_authenticated/admin/bundles'
+      path: '/bundles'
+      fullPath: '/admin/bundles'
+      preLoaderRoute: typeof AuthenticatedAdminBundlesRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
     '/_authenticated/admin/categories': {
@@ -1592,6 +1654,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedAdminRouteRouteChildren {
   AuthenticatedAdminActivityRoute: typeof AuthenticatedAdminActivityRoute
   AuthenticatedAdminAnalyticsRoute: typeof AuthenticatedAdminAnalyticsRoute
+  AuthenticatedAdminBundlesRoute: typeof AuthenticatedAdminBundlesRoute
   AuthenticatedAdminCategoriesRoute: typeof AuthenticatedAdminCategoriesRoute
   AuthenticatedAdminCollectionsRoute: typeof AuthenticatedAdminCollectionsRoute
   AuthenticatedAdminCouponsRoute: typeof AuthenticatedAdminCouponsRoute
@@ -1619,6 +1682,7 @@ const AuthenticatedAdminRouteRouteChildren: AuthenticatedAdminRouteRouteChildren
   {
     AuthenticatedAdminActivityRoute: AuthenticatedAdminActivityRoute,
     AuthenticatedAdminAnalyticsRoute: AuthenticatedAdminAnalyticsRoute,
+    AuthenticatedAdminBundlesRoute: AuthenticatedAdminBundlesRoute,
     AuthenticatedAdminCategoriesRoute: AuthenticatedAdminCategoriesRoute,
     AuthenticatedAdminCollectionsRoute: AuthenticatedAdminCollectionsRoute,
     AuthenticatedAdminCouponsRoute: AuthenticatedAdminCouponsRoute,
@@ -1725,6 +1789,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   CheckoutRoute: CheckoutRoute,
   ContactRoute: ContactRoute,
+  DenimRoute: DenimRoute,
   DesignRoute: DesignRoute,
   EmbroideryRoute: EmbroideryRoute,
   LlmsDottxtRoute: LlmsDottxtRoute,
@@ -1742,6 +1807,7 @@ const rootRouteChildren: RootRouteChildren = {
   WomenRoute: WomenRouteWithChildren,
   ApiProductsRoute: ApiProductsRoute,
   AuthCallbackRoute: AuthCallbackRoute,
+  CollectionsDenimRoute: CollectionsDenimRoute,
   CollectionsEmbroideryRoute: CollectionsEmbroideryRoute,
   CollectionsMenRoute: CollectionsMenRouteWithChildren,
   CollectionsWomenRoute: CollectionsWomenRouteWithChildren,

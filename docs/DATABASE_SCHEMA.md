@@ -92,6 +92,7 @@ The database access layer is centralized in `src/lib/db.ts`:
    - `category` (TEXT): Category name.
    - `department` (TEXT, DEFAULT `'men'`): Target department (`'men'`, `'women'`, `'unisex'`).
    - `production_type` (TEXT, DEFAULT `'dtf'`): Printing / Production method (`'dtf'` for DTF Printing, `'embroidery'` for Embroidery).
+   - `fit` (TEXT, NULLABLE): Garment silhouette cut, used primarily for `denim` category products (`'Baggy'`, `'Cargo'`, `'Wide-Leg'`, `'Straight'`, `'Distressed'`).
    - `sizes` (TEXT/JSON): Available sizes (e.g. `['S', 'M', 'L', 'XL', 'XXL']`).
    - `colors` (TEXT/JSON): Available colors.
    - `color_variants` (TEXT/JSON): Array of color variant objects (`{ name, hex, images }`).
@@ -198,3 +199,5 @@ The database access layer is centralized in `src/lib/db.ts`:
     - `id` (TEXT, PK), `template_name` (TEXT), `mapping_json` (TEXT), `created_at` (TEXT).
 36. **`email_logs`**: Outgoing transactional email delivery log.
     - `id` (TEXT, PK), `recipient_email` (TEXT), `template_name` (TEXT), `status` (TEXT: `'SENT'`, `'FAILED'`), `error_message` (TEXT), `sent_at` (TEXT).
+37. **`product_bundles`**: Top + Bottom (Tee + Denim) complete-fit pairing & bundle pricing rules (`migrations/0011_denim_and_bundles.sql`).
+    - `id` (TEXT, PK), `title` (TEXT), `top_product_id` (TEXT, FK -> `products.id`), `bottom_product_id` (TEXT, FK -> `products.id`), `discount_type` (TEXT: `'percentage'` | `'fixed_price'`), `discount_value` (NUMERIC), `cover_image_url` (TEXT, NULLABLE), `is_active` (INTEGER/BOOLEAN, DEFAULT 1), `featured_on_home` (INTEGER/BOOLEAN, DEFAULT 1), `display_order` (INTEGER, DEFAULT 0), `created_at`, `updated_at` (TEXT).

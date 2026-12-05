@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ShoppingBag, Minus, Plus, Trash2, Loader2, ArrowUpRight, Sparkles } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ShoppingBag, Minus, Plus, Trash2, Loader2, ArrowUpRight, Sparkles, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -13,7 +14,8 @@ import {
 import { useCartStore } from "@/stores/cart-store";
 import { formatPrice } from "@/lib/catalog";
 import { usePublishedWebsiteConfig } from "@/hooks/use-website-config";
-import { calculateBuy2Get1Discount } from "@/lib/promotions";
+import { getPublicBundles } from "@/lib/bundles.functions";
+import { calculateBundleDiscounts, calculateBuy2Get1Discount } from "@/lib/promotions";
 
 export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
   const [open, setOpen] = useState(false);
@@ -21,6 +23,12 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
   const navigate = useNavigate();
   const { items, isLoading, isSyncing, updateQuantity, removeItem, syncCart } = useCartStore();
   const { config } = usePublishedWebsiteConfig();
+  const { data: activeBundles = [] } = useQuery({
+    queryKey: ["public", "active-bundles"],
+    queryFn: () => getPublicBundles(),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
   const cartTxt = config?.cartContent;
 
   const cartHeading = cartTxt?.heading || "Your bag";
@@ -43,8 +51,15 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
     0,
   );
 
-  const b2g1 = calculateBuy2Get1Discount(displayItems, config?.buy2get1Offer);
-  const finalCartTotal = Math.max(0, totalPrice - b2g1.discountAmount);
+  const bundleRes = calculateBundleDiscounts(displayItems, activeBundles);
+  const bundleDiscount = Math.min(totalPrice, Number(bundleRes?.discountAmount) || 0);
+  const b2g1 = calculateBuy2Get1Discount(
+    displayItems,
+    config?.buy2get1Offer,
+    bundleRes.pairedCountByVariantId,
+  );
+  const totalPromosDiscount = Math.min(totalPrice, bundleDiscount + b2g1.discountAmount);
+  const finalCartTotal = Math.max(0, totalPrice - totalPromosDiscount);
 
   useEffect(() => {
     if (open) syncCart();
@@ -98,6 +113,8 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
               <div className="min-h-0 flex-1 overflow-y-auto pr-1">
                 <div className="space-y-5">
                   {displayItems.map((item) => {
+                    const pairedCount = bundleRes.pairedCountByVariantId[item.variantId] || 0;
+                    const pairedTitle = bundleRes.pairedBundleTitleByVariantId[item.variantId];
                     const freeCount =
                       b2g1.freeCountByVariantId[item.variantId] ||
                       (item.productId ? b2g1.freeCountByProductId[item.productId] : 0) ||
@@ -126,6 +143,12 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
                               <p className="truncate text-xs text-muted-foreground">
                                 {item.selectedOptions.map((o) => o.value).join(" · ")}
                               </p>
+                              {pairedCount > 0 && (
+                                <span className="mt-1 mr-1 inline-flex items-center gap-1 rounded bg-[#ED171F]/10 border border-[#ED171F]/25 px-1.5 py-0.5 text-[10px] font-bold text-[#ED171F]">
+                                  <Layers className="h-2.5 w-2.5" />
+                                  {pairedTitle ? `PAIRED · ${pairedTitle}` : "PAIR & SAVE"}
+                                </span>
+                              )}
                               {freeCount > 0 && (
                                 <span className="mt-1 inline-flex items-center gap-1 rounded bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
                                   <Sparkles className="h-2.5 w-2.5" />
@@ -201,6 +224,16 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
                     {formatPrice(totalPrice, currency)}
                   </span>
                 </div>
+
+                {bundleDiscount > 0 && (
+                  <div className="flex items-baseline justify-between text-sm font-semibold text-[#ED171F]">
+                    <span className="flex items-center gap-1.5">
+                      <Layers className="h-3.5 w-3.5" />
+                      Pair &amp; Save Bundle
+                    </span>
+                    <span>-{formatPrice(bundleDiscount, currency)}</span>
+                  </div>
+                )}
 
                 {b2g1.discountAmount > 0 && (
                   <div className="flex items-baseline justify-between text-sm font-semibold text-emerald-600 dark:text-emerald-400">

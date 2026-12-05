@@ -271,6 +271,7 @@ export type ProductInput = {
   category?: string;
   subcategory?: string | null;
   collection?: string | null;
+  fit?: string | null;
   department?: "men" | "women" | "unisex";
   productionType?: "dtf" | "embroidery";
   production_type?: "dtf" | "embroidery";
@@ -335,9 +336,13 @@ export function normalizeProductInput(d: ProductInput) {
 
   const isTaxInclusive = d.isTaxInclusive !== false;
 
+  const isDenim =
+    String(d.category || "").toLowerCase().trim() === "denim" ||
+    String(d.collection || "").toLowerCase().trim() === "denim";
+
   let sizes = cleanList(d.sizes);
   if (sizes.length === 0) {
-    sizes = ["S", "M", "L", "XL", "XXL"];
+    sizes = isDenim ? ["28", "30", "32", "34", "36"] : ["S", "M", "L", "XL", "XXL"];
   }
 
   const explicitStockSum =
@@ -510,6 +515,7 @@ export function normalizeProductInput(d: ProductInput) {
     category: d.category?.trim() ? d.category.trim() : "Oversized Tees",
     subcategory: d.subcategory?.trim() ? d.subcategory.trim() : null,
     collection: d.collection?.trim() ? d.collection.trim() : null,
+    fit: d.fit?.trim() ? d.fit.trim() : null,
     department: ["men", "women", "unisex"].includes(String(d.department || "men").toLowerCase().trim())
       ? (String(d.department).toLowerCase().trim() as "men" | "women" | "unisex")
       : "men",

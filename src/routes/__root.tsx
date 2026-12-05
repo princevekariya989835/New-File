@@ -7,7 +7,7 @@ import {
   Scripts,
   useLocation,
 } from "@tanstack/react-router";
-import { type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 
 import appCss from "../styles.css?url";
@@ -198,6 +198,9 @@ function AppShell() {
   const { queryClient } = Route.useRouteContext();
   useCatalogSync(queryClient);
   const location = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [location.pathname]);
   const isAuthPage = location.pathname === "/auth" || location.pathname.startsWith("/auth/");
   const isAdminPage = location.pathname.startsWith("/admin");
   const isCheckoutPage = location.pathname === "/checkout";

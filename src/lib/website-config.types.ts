@@ -210,6 +210,8 @@ export type WebsiteSectionType =
   | "hero"
   | "collections"
   | "featuredProducts"
+  | "denimDrop"
+  | "pairAndSave"
   | "whyUs"
   | "promoBanner"
   | "reviews"
@@ -357,12 +359,11 @@ export const DEFAULT_WEBSITE_CONFIG: WebsiteConfig = {
     },
   },
   navigation: [
-    { id: "nav_shop", label: "Shop", to: "/shop", enabled: true },
     { id: "nav_men", label: "Men", to: "/collections/men", enabled: true },
     { id: "nav_women", label: "Women", to: "/collections/women", enabled: true },
+    { id: "nav_denim", label: "Denim", to: "/collections/denim", enabled: true },
     { id: "nav_design", label: "Design Your Own", to: "/design", enabled: true },
     { id: "nav_about", label: "About", to: "/about", enabled: true },
-    { id: "nav_contact", label: "Contact", to: "/contact", enabled: true },
   ],
   collections: [
     {
@@ -521,8 +522,10 @@ export const DEFAULT_WEBSITE_CONFIG: WebsiteConfig = {
       { id: "hero", name: "Hero Section", enabled: true },
       { id: "collections", name: "Collections Grid", enabled: true },
       { id: "featuredProducts", name: "Featured Products", enabled: true },
-      { id: "whyUs", name: "Why RIOTOUS", enabled: true },
+      { id: "denimDrop", name: "Denim Drop", enabled: true },
+      { id: "pairAndSave", name: "Pair and Save — Complete the Fit", enabled: true },
       { id: "promoBanner", name: "Design Studio CTA Banner", enabled: true },
+      { id: "whyUs", name: "Why RIOTOUS", enabled: true },
       { id: "reviews", name: "Community Reviews", enabled: true },
       { id: "footer", name: "Footer", enabled: true },
     ],

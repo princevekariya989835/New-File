@@ -26,6 +26,8 @@ All public storefront routes are server-side rendered (SSR) and configured with 
 | `/refund-policy` | `src/routes/refund-policy.tsx` | N/A (Direct) | No | `index, follow` (Canonical: `https://riotous.store/refund-policy`) | Static Policy | 7-day return policy and refund guidelines |
 | `/collections/men` | `src/routes/collections.men.tsx` | N/A (Direct) | No | `index, follow` (Canonical: `https://riotous.store/collections/men`) | `products`, `featured_collections` | Men's department hub, hero banner, Latest Edition & Best Sellers |
 | `/collections/women` | `src/routes/collections.women.tsx` | N/A (Direct) | No | `index, follow` (Canonical: `https://riotous.store/collections/women`) | `products`, `featured_collections` | Women's department hub, hero banner, Latest Edition & Best Sellers |
+| `/collections/denim` | `src/routes/collections.denim.tsx` | N/A (Direct) | No | `index, follow` (Canonical: `https://riotous.store/collections/denim`) | `products`, `product_variants` | Streetwear Denim catalog, Fit filters, Waist filters (28–36), `DenimProductCard`, Denim Size Guide |
+| `/denim` | `src/routes/denim.tsx` | N/A (Direct) | No | Redirects permanently to `/collections/denim` | Static | Alias redirect |
 | `/men` | `src/routes/men.tsx` | N/A (Direct) | No | Permanent redirect to `/collections/men` | Static | Alias redirect |
 | `/women` | `src/routes/women.tsx` | N/A (Direct) | No | Permanent redirect to `/collections/women` | Static | Alias redirect |
 | `/men/best-sellers` | `src/routes/men.best-sellers.tsx` | N/A (Direct) | No | `index, follow` | `featured_collections`, `products` | Dedicated Men's Best Sellers collection page with sort & category filters |
@@ -74,7 +76,8 @@ Protected by `src/routes/_authenticated/admin/route.tsx`. Requires staff role (`
 | :--- | :--- | :--- | :--- |
 | `/admin` | `src/routes/_authenticated/admin/index.tsx` | `index.lazy.tsx` | Executive dashboard, revenue statistics, live order feed |
 | `/admin/orders` | `src/routes/_authenticated/admin/orders.tsx` | `orders.lazy.tsx` | Order dispatch, Zippyy shipping labels, order status updates |
-| `/admin/products` | `src/routes/_authenticated/admin/products.tsx` | N/A (Direct) | Product creation/editing, variant matrices, highlights, offers |
+| `/admin/products` | `src/routes/_authenticated/admin/products.tsx` | N/A (Direct) | Product creation/editing, Denim fit/waist matrix, variant matrices, highlights, offers |
+| `/admin/bundles` | `src/routes/_authenticated/admin/bundles.tsx` | `bundles.lazy.tsx` | Pairs & Bundles complete-fit CRUD (Top Tee + Denim, % / ₹ rules, homepage showcase toggles) |
 | `/admin/inventory` | `src/routes/_authenticated/admin/inventory.tsx` | `inventory.lazy.tsx` | Real-time stock counts, reservation release, restocking |
 | `/admin/returns` | `src/routes/_authenticated/admin/returns.tsx` | `returns.lazy.tsx` | Return request inspection, refund approvals |
 | `/admin/reviews` | `src/routes/_authenticated/admin/reviews.tsx` | `reviews.lazy.tsx` | Product review moderation, verified badges |

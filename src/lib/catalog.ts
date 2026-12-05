@@ -95,6 +95,7 @@ export interface CatalogProductNode {
   productionType?: "dtf" | "embroidery";
   subcategory?: string | null;
   collection?: string | null;
+  fit?: string | null;
   isFeatured?: boolean;
   highlights?: ProductHighlight[];
   specifications?: ProductSpecification[];
@@ -162,7 +163,12 @@ export function toCatalogProduct(row: ProductRow, isListing = false): CatalogPro
     if (s) byKey.set(`${s}`, v);
   }
 
-  const DEFAULT_SIZES = ["S", "M", "L", "XL", "XXL"];
+  const isDenimRow =
+    String(row.category || "").toLowerCase().trim() === "denim" ||
+    String(row.collection || "").toLowerCase().trim() === "denim";
+  const DEFAULT_SIZES = isDenimRow
+    ? ["28", "30", "32", "34", "36"]
+    : ["S", "M", "L", "XL", "XXL"];
   const rawSizes = row.sizes?.length ? row.sizes : DEFAULT_SIZES;
   const sizes = rawSizes.filter(Boolean);
 
@@ -429,6 +435,7 @@ export function toCatalogProduct(row: ProductRow, isListing = false): CatalogPro
       productionType: (row.production_type as "dtf" | "embroidery") || "dtf",
       subcategory: row.subcategory ?? null,
       collection: row.collection ?? null,
+      fit: row.fit || (row as any).fit || null,
       isFeatured: Boolean(row.is_featured),
       handle: row.slug,
       tags: row.tags ?? [],
@@ -488,6 +495,11 @@ export function invalidateCatalogCache() {
   }
   try {
     import("./featured-collections.functions").then((m) => m.invalidateFeaturedCollectionCache()).catch(() => {});
+  } catch {
+    /* non-fatal */
+  }
+  try {
+    import("./bundles.functions").then((m) => m.invalidateBundlesCache()).catch(() => {});
   } catch {
     /* non-fatal */
   }
@@ -620,7 +632,7 @@ export async function getPublishedProducts(first = 200): Promise<CatalogProduct[
         SELECT 
           p.id, p.name, p.slug, p.price, p.mrp, p.compare_at_price, p.is_tax_inclusive, p.currency,
           p.images,
-          p.category, p.subcategory, p.collection, p.department, p.production_type, p.is_featured,
+          p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured,
           p.sizes, p.colors, p.color_variants, p.stock_quantity, p.is_active, p.tags, p.updated_at
         FROM products p
         WHERE (p.is_active = 1 OR p.is_active = true OR p.is_active = 'true' OR p.is_active = '1' OR p.is_active IS NULL OR LOWER(p.status) = 'active')
@@ -698,6 +710,7 @@ export async function getPublishedProducts(first = 200): Promise<CatalogProduct[
       category: (p.category as string) || null,
       subcategory: (p.subcategory as string) || null,
       collection: (p.collection as string) || null,
+      fit: (p.fit as string) || null,
       department: (p.department as "men" | "women" | "unisex") || "men",
       production_type: (p.production_type as "dtf" | "embroidery") || "dtf",
       is_featured: Boolean(p.is_featured),
@@ -785,7 +798,7 @@ export async function getProductByHandleDirect(handle: string): Promise<CatalogP
           SELECT 
             p.id, p.name, p.slug, p.description, p.details_html, p.price, p.mrp, p.compare_at_price, p.is_tax_inclusive,
             p.features, p.care_instructions, p.manufacturing_info, p.size_measurements,
-            p.currency, p.images, p.category, p.subcategory, p.collection, p.department, p.is_featured, p.sizes, p.colors, p.color_variants, p.stock_quantity, p.is_active, p.tags, p.updated_at,
+            p.currency, p.images, p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured, p.sizes, p.colors, p.color_variants, p.stock_quantity, p.is_active, p.tags, p.updated_at,
             p.sku, p.front_showcase_image, p.back_showcase_image, p.front_showcase_title, p.front_showcase_subtitle, p.back_showcase_title, p.back_showcase_subtitle
           FROM products p
           WHERE p.slug = ${handle} OR p.id = ${handle} OR p.slug = ${handleKey}
@@ -913,6 +926,7 @@ export async function getProductByHandleDirect(handle: string): Promise<CatalogP
         category: (p.category as string) || null,
         subcategory: (p.subcategory as string) || null,
         collection: (p.collection as string) || null,
+        fit: (p.fit as string) || null,
         department: (p.department as "men" | "women" | "unisex") || "men",
         production_type: (p.production_type as "dtf" | "embroidery") || "dtf",
         is_featured: Boolean(p.is_featured),
@@ -1093,7 +1107,7 @@ export const fetchDepartmentProductsServerFn = createServerFn({ method: "POST" }
       const rows = await sql`
         SELECT 
           p.id, p.name, p.slug, p.description, p.details_html, p.price, p.mrp, p.compare_at_price, p.is_tax_inclusive,
-          p.images, p.category, p.subcategory, p.collection, p.department, p.production_type, p.is_featured,
+          p.images, p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured,
           p.sizes, p.colors, p.color_variants, p.stock_quantity, p.is_active, p.tags, p.created_at, p.updated_at
         FROM products p
         WHERE (p.is_active = 1 OR p.is_active = true OR p.is_active = 'true' OR p.is_active = '1' OR p.is_active IS NULL OR LOWER(p.status) = 'active')
@@ -1119,6 +1133,7 @@ export const fetchDepartmentProductsServerFn = createServerFn({ method: "POST" }
         category: (p.category as string) || null,
         subcategory: (p.subcategory as string) || null,
         collection: (p.collection as string) || null,
+        fit: (p.fit as string) || null,
         department: (p.department as "men" | "women" | "unisex") || "men",
         production_type: (p.production_type as "dtf" | "embroidery") || "dtf",
         is_featured: Boolean(p.is_featured),
@@ -1443,6 +1458,38 @@ export async function fetchCollectionsByDepartment(department?: "men" | "women" 
   try {
     return await fetchCollectionsByDepartmentServerFn({ data: { department } });
   } catch {
+    return [];
+  }
+}
+
+export const DENIM_FITS = ["Baggy", "Cargo", "Wide-Leg", "Straight", "Distressed"] as const;
+export const DENIM_WAIST_SIZES = ["28", "30", "32", "34", "36"] as const;
+
+export function isDenimProductNode(node?: Partial<CatalogProductNode> | null): boolean {
+  if (!node) return false;
+  const cat = String(node.productType || (node as any).category || "").toLowerCase().trim();
+  const col = String(node.collection || "").toLowerCase().trim();
+  const tags = Array.isArray(node.tags) ? node.tags.map((t) => String(t).toLowerCase().trim()) : [];
+  return cat === "denim" || col === "denim" || tags.includes("denim");
+}
+
+export const fetchDenimProductsServerFn = createServerFn({ method: "POST" })
+  .inputValidator((d?: { fit?: string; q?: string; sort?: string }) => ({
+    fit: d?.fit ? String(d.fit).trim() : undefined,
+    q: d?.q ? String(d.q).trim() : undefined,
+    sort: d?.sort || "featured",
+  }))
+  .handler(async (): Promise<CatalogProduct[]> => {
+    const all = await getPublishedProducts(200);
+    return all.filter((p) => isDenimProductNode(p.node));
+  });
+
+export async function fetchDenimProducts(): Promise<CatalogProduct[]> {
+  try {
+    const res = await fetchDenimProductsServerFn({ data: {} });
+    return Array.isArray(res) ? res : [];
+  } catch (err) {
+    console.warn("fetchDenimProducts error:", err);
     return [];
   }
 }

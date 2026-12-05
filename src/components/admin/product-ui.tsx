@@ -58,6 +58,7 @@ export type ProductFormValues = {
   category: string;
   subcategory?: string;
   collection?: string;
+  fit?: string | null;
   department: "men" | "women" | "unisex";
   productionType?: "dtf" | "embroidery";
   isFeatured?: boolean;
@@ -1679,6 +1680,7 @@ const EMPTY_FORM: ProductFormValues = {
   category: "Oversized Tees",
   subcategory: "",
   collection: "",
+  fit: "",
   department: "men",
   productionType: "dtf",
   isFeatured: false,
@@ -1726,6 +1728,7 @@ export function ProductForm({
     productionType: initial?.productionType || (initial as any)?.production_type || "dtf",
     subcategory: initial?.subcategory || "",
     collection: initial?.collection || "",
+    fit: initial?.fit || "",
     isFeatured: Boolean(initial?.isFeatured),
     mrp: initial?.mrp ?? "",
     isTaxInclusive: initial?.isTaxInclusive !== false,
@@ -1767,6 +1770,55 @@ export function ProductForm({
 
   const set = <K extends keyof ProductFormValues>(key: K, value: ProductFormValues[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
+
+  const isDenim =
+    values.category.trim().toLowerCase() === "denim" ||
+    (values.collection || "").trim().toLowerCase() === "denim";
+
+  const handleCategorySelectChange = (nextCategory: string) => {
+    const nextIsDenim = nextCategory.trim().toLowerCase() === "denim";
+    setValues((prev) => {
+      const next: ProductFormValues = {
+        ...prev,
+        category: nextCategory,
+        collection: nextIsDenim ? "denim" : prev.collection,
+        fit: nextIsDenim ? prev.fit || "Baggy" : prev.fit,
+      };
+      const hasTeeDefaults =
+        prev.sizes.length === 5 &&
+        ["S", "M", "L", "XL", "XXL"].every((s) => prev.sizes.includes(s));
+      const hasDenimDefaults =
+        prev.sizes.length === 5 &&
+        ["28", "30", "32", "34", "36"].every((s) => prev.sizes.includes(s));
+
+      if (nextIsDenim && (hasTeeDefaults || prev.sizes.length === 0)) {
+        next.sizes = ["28", "30", "32", "34", "36"];
+        setSizeStock((ss) => {
+          const total = Math.max(0, Number(prev.stock || 25));
+          const base = Math.floor(total / 5);
+          const rem = total % 5;
+          const out: Record<string, number> = {};
+          ["28", "30", "32", "34", "36"].forEach((sz, idx) => {
+            out[sz] = ss[sz] ?? base + (idx < rem ? 1 : 0);
+          });
+          return out;
+        });
+      } else if (!nextIsDenim && hasDenimDefaults) {
+        next.sizes = ["S", "M", "L", "XL", "XXL"];
+        setSizeStock((ss) => {
+          const total = Math.max(0, Number(prev.stock || 25));
+          const base = Math.floor(total / 5);
+          const rem = total % 5;
+          const out: Record<string, number> = {};
+          ["S", "M", "L", "XL", "XXL"].forEach((sz, idx) => {
+            out[sz] = ss[sz] ?? base + (idx < rem ? 1 : 0);
+          });
+          return out;
+        });
+      }
+      return next;
+    });
+  };
 
   const handleSizesChange = (newSizes: string[]) => {
     set("sizes", newSizes);
@@ -1940,19 +1992,82 @@ export function ProductForm({
 
           <div>
             <Label className="text-xs font-semibold">Category</Label>
-            <Input
-              value={values.category}
-              onChange={(e) => set("category", e.target.value)}
-              placeholder="e.g. Oversized Tees, Baby Tees, Hoodies"
-              className="mt-1"
-            />
+            <div className="mt-1 space-y-1.5">
+              <select
+                value={
+                  [
+                    "Oversized Tees",
+                    "Graphic Tees",
+                    "Baby Tees",
+                    "Embroidery",
+                    "Hoodies",
+                    "denim",
+                    "Accessories",
+                  ].find((c) => c.toLowerCase() === values.category.trim().toLowerCase()) ||
+                  "__custom__"
+                }
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === "__custom__") {
+                    set("category", "");
+                  } else {
+                    handleCategorySelectChange(val);
+                  }
+                }}
+                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <option value="Oversized Tees">Oversized Tees</option>
+                <option value="Graphic Tees">Graphic Tees</option>
+                <option value="Baby Tees">Baby Tees</option>
+                <option value="Embroidery">Embroidery</option>
+                <option value="Hoodies">Hoodies</option>
+                <option value="denim">Denim</option>
+                <option value="Accessories">Accessories</option>
+                <option value="__custom__">Custom Category...</option>
+              </select>
+              {![
+                "oversized tees",
+                "graphic tees",
+                "baby tees",
+                "embroidery",
+                "hoodies",
+                "denim",
+                "accessories",
+              ].includes(values.category.trim().toLowerCase()) && (
+                <Input
+                  value={values.category}
+                  onChange={(e) => set("category", e.target.value)}
+                  placeholder="Enter custom category name"
+                  className="h-8 text-xs"
+                />
+              )}
+            </div>
           </div>
+
+          {isDenim && (
+            <div>
+              <Label className="text-xs font-semibold">Denim Fit *</Label>
+              <select
+                value={values.fit || "Baggy"}
+                onChange={(e) => set("fit", e.target.value)}
+                className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                required
+              >
+                <option value="Baggy">Baggy</option>
+                <option value="Cargo">Cargo</option>
+                <option value="Wide-Leg">Wide-Leg</option>
+                <option value="Straight">Straight</option>
+                <option value="Distressed">Distressed</option>
+              </select>
+            </div>
+          )}
+
           <div>
             <Label className="text-xs font-semibold">Subcategory</Label>
             <Input
               value={values.subcategory || ""}
               onChange={(e) => set("subcategory", e.target.value)}
-              placeholder="e.g. Crop, Acid Wash, Graphic"
+              placeholder={isDenim ? "e.g. Vintage Wash, Raw Indigo, Black" : "e.g. Crop, Acid Wash, Graphic"}
               className="mt-1"
             />
           </div>
@@ -1962,7 +2077,7 @@ export function ProductForm({
             <Input
               value={values.collection || ""}
               onChange={(e) => set("collection", e.target.value)}
-              placeholder="e.g. Summer Drop, Anime Series"
+              placeholder={isDenim ? "denim" : "e.g. Summer Drop, Anime Series, denim"}
               className="mt-1"
             />
           </div>
@@ -2166,11 +2281,11 @@ export function ProductForm({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <ChipInput
-              label="Available sizes"
+              label={isDenim ? "Available Waist Sizes (28–36)" : "Available sizes"}
               values={values.sizes}
               onChange={handleSizesChange}
-              placeholder="S, M, L, XL, XXL…"
-              suggestions={["S", "M", "L", "XL", "XXL"]}
+              placeholder={isDenim ? "28, 30, 32, 34, 36…" : "S, M, L, XL, XXL…"}
+              suggestions={isDenim ? ["28", "30", "32", "34", "36"] : ["S", "M", "L", "XL", "XXL"]}
             />
           </div>
 

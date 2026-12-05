@@ -415,3 +415,21 @@ This document tracks completed engineering tasks, the files modified, verificati
   - Ran `npm run build` (Exit code 0, zero TypeScript errors).
 - **Outcome**: A robust, authentic, tamper-resistant product review system is live across all published products and the admin dashboard.
 
+---
+
+## Task 5: Top Navbar Update, Denim Collection, Pair & Save Bundles, & Admin Upgrades
+- **Date**: 2026-12-05
+- **Objective**: Update the top navbar across desktop, floating pill, and mobile drawer (`Men`, `Women`, `Denim`, `Design Your Own`, `About`), fix dark-header active link contrast and scroll-to-top behavior, build `/collections/denim` + Homepage `DENIM DROP`, build `PAIR AND SAVE — COMPLETE THE FIT` showcase + PDP cross-sell + Cart/Checkout/Razorpay bundle pricing, and extend Admin Product Manager + add `/admin/bundles`.
+- **Files Created / Modified**:
+  - `migrations/0011_denim_and_bundles.sql`, `src/lib/db.ts`, `src/lib/fallback-products.ts`, `src/lib/admin-utils.ts`, `src/lib/catalog.ts`, `src/lib/admin.functions.ts`
+  - `src/lib/bundles.functions.ts`, `src/lib/promotions.ts`, `src/lib/orders.functions.ts`
+  - `src/lib/website-config.types.ts`, `src/lib/website-config.functions.ts`
+  - `src/components/site-header.tsx`, `src/components/mobile-nav-drawer.tsx`, `src/routes/__root.tsx`
+  - `src/components/denim-product-card.tsx`, `src/components/denim-size-guide-modal.tsx`, `src/routes/collections.denim.tsx`, `src/routes/denim.tsx`
+  - `src/components/pair-save-modal.tsx`, `src/components/home/denim-pair-sections.tsx`, `src/components/website-homepage-content.tsx`
+  - `src/components/product/product-pair-cross-sell.tsx`, `src/routes/product.$handle.tsx`, `src/components/cart-drawer.tsx`, `src/routes/checkout.tsx`
+  - `src/components/admin/product-ui.tsx`, `src/routes/_authenticated/admin/products.lazy.tsx`, `src/routes/_authenticated/admin/route.tsx`, `src/routes/_authenticated/admin/bundles.tsx`, `src/routes/_authenticated/admin/bundles.lazy.tsx`
+  - `scripts/test-denim-and-bundles.ts`
+- **Tests Performed**: `npx tsc --noEmit`, `npx tsx scripts/test-denim-and-bundles.ts`, `npm run build` (Verified passing after final edits).
+- **Outcome**: End-to-end Denim catalog, Pair & Save bundles, authoritative COD/Razorpay bundle pricing, dark-header active contrast, and Admin management implemented and verified.
+

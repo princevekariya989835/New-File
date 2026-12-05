@@ -4,7 +4,29 @@ All notable architecture, database, and system modifications are recorded in thi
 
 ---
 
-## [Current Release] — 2026-11-21
+## [Current Release] — 2026-12-05
+
+### Top Navbar Reorganization, Denim Collection (`/collections/denim`), Pair & Save Bundles, & Admin Upgrades
+- **Top Navbar & Routing Updates**:
+  - Updated `DEFAULT_WEBSITE_CONFIG.navigation`, `mergeWithDefaults` (`src/lib/website-config.functions.ts`), desktop/floating pill header (`src/components/site-header.tsx`), and mobile drawer (`src/components/mobile-nav-drawer.tsx`) to enforce the 5-link order: `Men`, `Women`, `Denim` (`/collections/denim`), `Design Your Own`, `About`, removing `Contact` and `Shop` from the top bar while keeping `/contact` and footer links intact.
+  - Fixed active link contrast on dark/gradient headers (`/design`, scrolled dark pill) using crisp white highlights + crimson indicator (`bg-white/15 ring-1 ring-white/25`).
+  - Added global instant scroll-to-top behavior on pathname changes in `src/routes/__root.tsx`.
+- **Database Schema & Denim/Bundle Backend**:
+  - Added `migrations/0011_denim_and_bundles.sql` and runtime provisioning in `src/lib/db.ts` for `products.fit` + `product_bundles` table across Cloudflare D1, Neon PostgreSQL, and `mockSql`.
+  - Added `DENIM_FITS`, `DENIM_WAIST_SIZES`, `isDenimProductNode`, and `fetchDenimProducts` in `src/lib/catalog.ts`, plus `fit` support in `admin-utils.ts`, `admin.functions.ts`, and `fallback-products.ts`.
+  - Created `src/lib/bundles.functions.ts` with public/home/product bundle queries and admin-protected CRUD endpoints + `invalidateBundlesCache()`.
+- **Storefront Denim Experience**:
+  - Created `src/components/denim-product-card.tsx` (full-bleed `3:4` `object-cover` with zero letterboxing, quick waist-size pills `28–36`, direct `ADD TO BAG +`), `src/components/denim-size-guide-modal.tsx`, `src/routes/collections.denim.tsx`, and `/denim` redirect route.
+  - Added `DENIM DROP` and `PAIR AND SAVE — COMPLETE THE FIT` homepage sections (`src/components/home/denim-pair-sections.tsx`, `src/components/pair-save-modal.tsx`, `src/components/website-homepage-content.tsx`) and **"Pair It With"** cross-sell card on T-shirt product pages (`src/components/product/product-pair-cross-sell.tsx`, `src/routes/product.$handle.tsx`).
+- **Cart, Checkout & Razorpay Authoritative Pricing**:
+  - Updated `src/lib/promotions.ts`, `src/components/cart-drawer.tsx`, `src/routes/checkout.tsx`, and `src/lib/orders.functions.ts` (`placeOrder` + `createOnlineOrder`) so bundle discounts apply cleanly, revert to regular pricing when one paired item is removed, exclude paired units from B2G1 double-stacking, clamp totals non-negative, and pass exact server-verified `amountInPaise` to Razorpay.
+- **Admin Dashboard Enhancements**:
+  - Added `denim` to Category presets in `ProductForm` (`src/components/admin/product-ui.tsx`) with automatic `28–36` waist size switching + `Denim Fit` selector.
+  - Added **Pairs & Bundles** management (`/admin/bundles`) in `src/routes/_authenticated/admin/route.tsx`, `src/routes/_authenticated/admin/bundles.tsx`, and `src/routes/_authenticated/admin/bundles.lazy.tsx`.
+
+---
+
+## [Previous Release] — 2026-11-21
 
 ### Embroidery Category & Production Type Management
 - **Homepage Card 3 Update (Embroidery)**:

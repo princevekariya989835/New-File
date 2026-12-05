@@ -1,5 +1,6 @@
 import { useMemo, useState, useRef, useEffect, useCallback } from "react";
 import { Link } from "@tanstack/react-router";
+import { DenimDropSection, PairAndSaveSection } from "@/components/home/denim-pair-sections";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -263,8 +264,10 @@ export function WebsiteHomepageContent({
         { id: "hero" as WebsiteSectionType, enabled: true },
         { id: "collections" as WebsiteSectionType, enabled: true },
         { id: "featuredProducts" as WebsiteSectionType, enabled: true },
-        { id: "whyUs" as WebsiteSectionType, enabled: true },
+        { id: "denimDrop" as WebsiteSectionType, enabled: true },
+        { id: "pairAndSave" as WebsiteSectionType, enabled: true },
         { id: "promoBanner" as WebsiteSectionType, enabled: true },
+        { id: "whyUs" as WebsiteSectionType, enabled: true },
         { id: "reviews" as WebsiteSectionType, enabled: true },
       ];
     }
@@ -408,6 +411,14 @@ export function WebsiteHomepageContent({
                 isLoadingProducts={isLoadingProducts}
               />
             );
+          }
+
+          case "denimDrop": {
+            return <DenimDropSection key="sec-denim-drop" />;
+          }
+
+          case "pairAndSave": {
+            return <PairAndSaveSection key="sec-pair-save" />;
           }
 
           case "whyUs": {

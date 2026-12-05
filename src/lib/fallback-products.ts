@@ -93,6 +93,7 @@ export interface ProductRow {
   category: string | null;
   subcategory?: string | null;
   collection?: string | null;
+  fit?: string | null;
   department?: "men" | "women" | "unisex";
   production_type?: "dtf" | "embroidery";
   is_featured?: boolean | number;
