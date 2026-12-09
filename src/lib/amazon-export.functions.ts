@@ -353,7 +353,7 @@ export const amazonListTemplates = createServerFn({ method: "GET" })
     const rows = await sql`
       SELECT id, name, purpose, file_name, file_format, headers, mapping, is_active, created_at, updated_at, created_by
       FROM amazon_export_templates
-      WHERE is_active = true
+      WHERE (is_active = 1 OR is_active = true)
       ORDER BY created_at DESC
     `;
 

@@ -4,7 +4,22 @@ All notable architecture, database, and system modifications are recorded in thi
 
 ---
 
-## [Current Release] — 2026-12-05
+## [Current Release] — 2026-12-08
+
+### System & Store Settings Database Schema, Cloudflare D1 Binding & End-to-End Persistence Fix
+- **Database Migration & Worker Env Types**:
+  - Created [src/env.d.ts](file:///d:/New-File/src/env.d.ts) declaring Cloudflare Worker `Env` bindings (`DB?: D1Database`, `ASSETS?: WorkerFetcher`, env vars) matching `wrangler.json`.
+  - Created idempotent migration [migrations/0014_store_settings_complete.sql](file:///d:/New-File/migrations/0014_store_settings_complete.sql) adding the 12 missing GST/Tax, Invoicing, Signatory, and catalog tombstone columns (`legal_business_name`, `seller_pan`, `seller_state`, `seller_state_code`, `seller_pincode`, `is_gst_registered`, `default_hsn_code`, `default_gst_rate`, `authorized_signatory_name`, `invoice_prefix`, `invoice_notes`, `deleted_product_ids`) plus idempotent `'default'` row seeding.
+- **Runtime Schema Self-Healing & Local Mock Persistence (`src/lib/db.ts`)**:
+  - Added and exported `ensureStoreSettingsSchema()` called unconditionally at the top of `ensureDbSchema()` (even before `products` is populated), ensuring `store_settings` and `amazon_export_templates` exist and `'default'` row is seeded.
+  - Replaced the static stub in `mockSql` with stateful `_mockStoreSettings`, `_mockAuditLogs`, `_mockAmazonTemplates`, and quote/parenthesis-safe SQL value parsing.
+- **Settings API, Health Checks & Admin UI (`admin-settings.functions.ts`, `admin-health.functions.ts`, `settings.lazy.tsx`)**:
+  - Updated `getStoreSettings`, `updateStoreSettings`, `toggleMaintenanceMode`, `updateAccountProfile`, `changeAccountPassword`, and `exportStoreData` to invoke `ensureDbSchema()`/`ensureStoreSettingsSchema()`, coerce SQLite `0`/`1` integers and booleans cleanly (`toBool`), handle partial merges without clobbering columns, retry Postgres/D1 boolean-vs-integer mismatches, and export `getPublicStoreSettingsServerFn` with safe fallback defaults.
+  - Fixed `adminGetEmailLogsServerFn` to query actual `email_logs` columns (`email_type`, `recipient`, `sender`, `provider_message_id`), fixed `amazon-export.functions.ts` & `coupons.functions.ts` D1 compatibility, updated `adminGetSystemHealth` to report active Cloudflare D1 (`riotous-db`) + `store_settings` status accurately, and added error/retry UI + optimistic cache hydration in [settings.lazy.tsx](file:///d:/New-File/src/routes/_authenticated/admin/settings.lazy.tsx).
+
+---
+
+## [Previous Release] — 2026-12-05
 
 ### Homepage Collections Grid (`Pairs` & `Limited Edition`), Dedicated Pages, 5% GST & Invoice PDF Fixes
 - **Homepage Collections Grid ("More than just Tees.")**:

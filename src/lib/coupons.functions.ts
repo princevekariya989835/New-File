@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireAuth } from "@/lib/auth-middleware";
 import { assertAdmin, logAudit } from "@/lib/admin-utils";
-import { getSql, ensureDbSchema } from "@/lib/db";
+import { getSql, ensureDbSchema, getDatabaseUrl, isD1Active } from "@/lib/db";
 
 export type DiscountType = "percentage" | "fixed";
 
@@ -165,7 +165,7 @@ export async function ensureCouponsSchema() {
   await ensureDbSchema();
   const sql = getSql();
 
-  if (!process.env.DATABASE_URL) {
+  if (!getDatabaseUrl() && !isD1Active()) {
     _couponSchemaEnsured = true;
     return;
   }

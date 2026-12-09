@@ -60,7 +60,12 @@ async function getSellerConfig(): Promise<SellerInvoiceConfig> {
     console.warn("[Invoice Seller Config] store_settings query error:", err);
   }
 
-  const isGstRegistered = Boolean(row?.is_gst_registered);
+  const isGstRegistered = Boolean(
+    row?.is_gst_registered === 1 ||
+      row?.is_gst_registered === true ||
+      String(row?.is_gst_registered ?? "") === "1" ||
+      String(row?.is_gst_registered ?? "").toLowerCase() === "true",
+  );
   const businessGstin = String(row?.business_gstin || "")
     .trim()
     .toUpperCase();

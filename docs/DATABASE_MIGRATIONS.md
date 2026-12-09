@@ -20,6 +20,8 @@ Migrations MUST always be executed in strict numerical sequence:
 | **`0005_add_invoice_fields_to_orders.sql`** | Order invoice reference extension | Adds `invoice_number` and `invoice_date` columns to the `orders` table. |
 | **`0006_auth_security_and_password_recovery.sql`** | Authentication security and password recovery | Creates `rate_limits` and `password_resets` tables for persistent IP/account rate limiting and reset tokens. |
 | **`0007_reviews_admin_columns.sql`** | Review moderation and audit columns | Ensures `admin_note` and `is_sample` columns and status/sample indices exist on the `reviews` table. |
+| **`0013_product_limited_edition.sql`** | Limited Edition archive drops column | Adds `is_limited_edition` column and index on `products`. |
+| **`0014_store_settings_complete.sql`** | Complete System & Store Settings schema + seed | Ensures `store_settings` table exists with all 12 GST/Tax, Invoicing, Signatory, and catalog tombstone columns and idempotently seeds the `'default'` configuration row. |
 
 ---
 

@@ -1,7 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireAuth } from "@/lib/auth-middleware";
 import { assertAdmin } from "@/lib/admin-utils";
-import { getSql, ensureDbSchema, getDatabaseUrl } from "@/lib/db";
+import {
+  getSql,
+  ensureDbSchema,
+  ensureStoreSettingsSchema,
+  getDatabaseUrl,
+  isD1Active,
+  getDatabaseEngineName,
+  getLocalD1Token,
+} from "@/lib/db";
 import { getBrevoApiKey, getEmailMode, getEmailFrom } from "@/lib/env.server";
 
 export type ComponentHealth = {
@@ -26,9 +34,14 @@ export const adminGetSystemHealth = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<SystemHealthReport> => {
     await assertAdmin(context as any);
     await ensureDbSchema();
+    await ensureStoreSettingsSchema();
     const sql = getSql();
     const dbUrl = getDatabaseUrl();
-    const isProductionDb = Boolean(dbUrl && (dbUrl.includes("neon") || dbUrl.includes("postgres")));
+    const d1Bound = isD1Active();
+    const d1Rest = Boolean(getLocalD1Token());
+    const engineName = getDatabaseEngineName();
+    const isProductionDb =
+      d1Bound || d1Rest || Boolean(dbUrl && (dbUrl.includes("neon") || dbUrl.includes("postgres")));
 
     const components: ComponentHealth[] = [];
 
@@ -38,25 +51,59 @@ export const adminGetSystemHealth = createServerFn({ method: "GET" })
       const res = await sql`SELECT 1 as ok, NOW() as server_time`;
       const dbLatency = Date.now() - dbStart;
       components.push({
-        name: "Database (Neon PostgreSQL)",
+        name: `Database (${engineName})`,
         key: "database",
         status: "healthy",
         latencyMs: dbLatency,
         message: isProductionDb
-          ? `Connected to Neon PostgreSQL (${dbLatency}ms)`
-          : "Active (Local mock engine)",
+          ? `Connected to ${engineName} (${dbLatency}ms)`
+          : "Active (Local in-memory SQL fallback engine)",
         details: {
+          engine: engineName,
+          d1Bound,
           serverTime: res[0]?.server_time || new Date().toISOString(),
           isProduction: isProductionDb,
         },
       });
     } catch (err: any) {
       components.push({
-        name: "Database (Neon PostgreSQL)",
+        name: `Database (${engineName})`,
         key: "database",
         status: "error",
         latencyMs: Date.now() - dbStart,
         message: `Database connection error: ${err?.message || String(err)}`,
+      });
+    }
+
+    // 1b. Store Settings Table & Default Row Check
+    const settingsStart = Date.now();
+    try {
+      const rows = await sql`SELECT id, store_name, updated_at FROM store_settings WHERE id = 'default' LIMIT 1`;
+      if (rows && rows.length > 0) {
+        components.push({
+          name: "Store Settings Configuration",
+          key: "store_settings",
+          status: "healthy",
+          latencyMs: Date.now() - settingsStart,
+          message: `Initialized ('${rows[0].store_name || "RIOTOUS"}')`,
+          details: { id: rows[0].id, updatedAt: rows[0].updated_at || null },
+        });
+      } else {
+        components.push({
+          name: "Store Settings Configuration",
+          key: "store_settings",
+          status: "warning",
+          latencyMs: Date.now() - settingsStart,
+          message: "Table exists; default configuration row pending seed.",
+        });
+      }
+    } catch (err: any) {
+      components.push({
+        name: "Store Settings Configuration",
+        key: "store_settings",
+        status: "error",
+        latencyMs: Date.now() - settingsStart,
+        message: `store_settings error: ${err?.message || String(err)}`,
       });
     }
 
@@ -84,7 +131,7 @@ export const adminGetSystemHealth = createServerFn({ method: "GET" })
     // 3. Products API
     const prodStart = Date.now();
     try {
-      const rows = await sql`SELECT COUNT(*)::int as count FROM products WHERE is_active = true`;
+      const rows = await sql`SELECT COUNT(*) as count FROM products WHERE (is_active = 1 OR is_active = true OR is_active IS NULL)`;
       const count = Number(rows[0]?.count ?? 0);
       components.push({
         name: "Products API",
@@ -273,7 +320,7 @@ export const adminGetSystemHealth = createServerFn({ method: "GET" })
     return {
       timestamp: new Date().toISOString(),
       overallStatus,
-      databaseEngine: isProductionDb ? "Neon PostgreSQL (Production)" : "Neon SQL Fallback / Dev",
+      databaseEngine: isProductionDb ? engineName : "Local In-Memory SQL Engine (Dev)",
       isProductionDb,
       components,
     };

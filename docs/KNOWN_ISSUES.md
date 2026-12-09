@@ -76,6 +76,21 @@
 
 ---
 
+### ISSUE-008: System & Store Settings Missing Columns / Database Engine Detection
+- **Status**: **RESOLVED**
+- **Symptoms**: Saving or loading **System & Store Settings** (`/admin/settings`) and **System Health** (`/admin/health`) failed with missing column/table errors (`legal_business_name`, `is_gst_registered`, `event_type` on `email_logs`), integer boolean coercion bugs on Cloudflare D1 (`0 !== false`), non-persistent local mock fallback, or "Local mock engine" reporting when Cloudflare D1 (`DB`) was bound instead of `DATABASE_URL`.
+- **Root Causes**:
+  1. `migrations/0001_initial_d1_schema.sql` omitted 12 columns used by `updateStoreSettings` and `catalog.ts` (`legal_business_name`, `seller_pan`, `seller_state`, `seller_state_code`, `seller_pincode`, `is_gst_registered`, `default_hsn_code`, `default_gst_rate`, `authorized_signatory_name`, `invoice_prefix`, `invoice_notes`, `deleted_product_ids`).
+  2. `ensureDbSchema()` skipped initialization on empty `products` tables and lacked `store_settings` provisioning/seeding.
+  3. `adminGetEmailLogsServerFn` queried legacy column names (`event_type`, `recipient_email`, `subject`, `message_id`) instead of `email_logs` columns (`email_type`, `recipient`, `sender`, `provider_message_id`).
+  4. `mapRowToSettings` did not coerce SQLite integer booleans (`0`/`1`), `updateStoreSettings` lacked Neon/D1 boolean-vs-integer fallback, and `adminGetSystemHealth` ignored `isD1Active()`.
+- **Affected Files**: `src/env.d.ts`, `migrations/0014_store_settings_complete.sql`, `src/lib/db.ts`, `src/lib/admin-settings.functions.ts`, `src/lib/admin-health.functions.ts`, `src/lib/coupons.functions.ts`, `src/lib/amazon-export.functions.ts`, `src/lib/invoice/invoice.server.ts`, `src/routes/_authenticated/admin/settings.lazy.tsx`.
+- **Fix Implemented**: Added Cloudflare `Env` type definitions (`src/env.d.ts`), idempotent migration `migrations/0014_store_settings_complete.sql`, runtime `ensureStoreSettingsSchema()` with auto-seeding and stateful `mockSql` support, resilient boolean/type handling on UPSERT/read, `email_logs` column fix, D1 health detection, and explicit UI error/hydration handling in Admin Settings.
+- **Verification**: Validated via `scripts/test-store-settings.ts`, `npx tsc --noEmit`, and `npm run build`.
+- **Remaining Risks**: Apply `migrations/0014_store_settings_complete.sql` to production D1 (`npx wrangler d1 migrations apply riotous-db --remote`), though `ensureStoreSettingsSchema()` also auto-heals missing columns/seed row on cold start.
+
+---
+
 ## 2. Active Technical Considerations & Mitigations
 
 ### ISSUE-007: Dual-Engine SQL Dialect Variance (D1 SQLite vs Neon PostgreSQL)

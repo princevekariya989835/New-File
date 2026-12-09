@@ -192,8 +192,12 @@ function AdminSettingsPage() {
   // Mutations
   const saveSettingsMutation = useMutation({
     mutationFn: (data: Partial<StoreSettings>) => updateSettingsFn({ data }),
-    onSuccess: () => {
-      toast.success("Settings saved successfully!");
+    onSuccess: (res: any) => {
+      if (res?.settings) {
+        qc.setQueryData(["admin", "settings"], res.settings);
+        setForm(res.settings);
+      }
+      toast.success(res?.message || "Settings saved successfully!");
       qc.invalidateQueries({ queryKey: ["admin", "settings"] });
     },
     onError: (err: any) => {
@@ -291,6 +295,34 @@ function AdminSettingsPage() {
       <div className="py-24 text-center text-muted-foreground">
         <RefreshCw className="h-8 w-8 animate-spin mx-auto mb-3 text-brand-red" />
         Loading system configuration...
+      </div>
+    );
+  }
+
+  if (settingsQuery.isError && !settingsQuery.data) {
+    return (
+      <div className="max-w-xl mx-auto my-12 rounded-2xl border border-destructive/40 bg-destructive/5 p-8 text-center space-y-4">
+        <AlertTriangle className="h-10 w-10 text-destructive mx-auto" />
+        <div className="space-y-1">
+          <h2 className="text-lg font-bold text-destructive">Failed to Load Store Settings</h2>
+          <p className="text-sm text-muted-foreground">
+            {(settingsQuery.error as Error)?.message ||
+              "A database or permission error prevented loading system settings."}
+          </p>
+        </div>
+        <div className="flex justify-center gap-3">
+          <Button
+            variant="outline"
+            onClick={() => settingsQuery.refetch()}
+            disabled={settingsQuery.isFetching}
+          >
+            <RefreshCw className={`mr-2 h-4 w-4 ${settingsQuery.isFetching ? "animate-spin" : ""}`} />
+            Retry Loading Settings
+          </Button>
+          <Link to="/admin/health">
+            <Button variant="secondary">Check System Health</Button>
+          </Link>
+        </div>
       </div>
     );
   }
@@ -1134,6 +1166,13 @@ function AdminSettingsPage() {
                     <div className="py-6 text-center text-xs text-muted-foreground">
                       <RefreshCw className="h-5 w-5 mx-auto mb-2 animate-spin opacity-50" />
                       Loading transactional email audit trail...
+                    </div>
+                  ) : emailLogsQuery.data?.success === false ? (
+                    <div className="py-6 text-center text-xs text-destructive space-y-2">
+                      <p>{emailLogsQuery.data?.error || "Unable to load email audit logs."}</p>
+                      <Button variant="outline" size="sm" onClick={() => emailLogsQuery.refetch()}>
+                        Retry
+                      </Button>
                     </div>
                   ) : emailLogsQuery.data?.logs && emailLogsQuery.data.logs.length > 0 ? (
                     <div className="overflow-x-auto">

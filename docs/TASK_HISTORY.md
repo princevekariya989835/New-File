@@ -4,6 +4,16 @@ This document tracks completed engineering tasks, the files modified, verificati
 
 ---
 
+## Task 22: Fix "System & Store Settings" Database Schema, Binding, and Persistence Errors
+- **Date**: 2026-12-08
+- **Objective**: Audit and resolve database/table/binding errors in the Admin Panel **System & Store Settings** (`/admin/settings`) and connected diagnostics (`/admin/health`), ensuring full end-to-end persistence on Cloudflare D1, Neon PostgreSQL, and local mock environments.
+- **Files Modified/Created**:
+  - Created: `src/env.d.ts`, `migrations/0014_store_settings_complete.sql`, `scripts/test-store-settings.ts`.
+  - Modified: `src/lib/db.ts`, `src/lib/admin-settings.functions.ts`, `src/lib/admin-health.functions.ts`, `src/lib/amazon-export.functions.ts`, `src/lib/coupons.functions.ts`, `src/lib/invoice/invoice.server.ts`, `src/routes/_authenticated/admin/settings.lazy.tsx`, `docs/DATABASE_MIGRATIONS.md`, `docs/DATABASE_SCHEMA.md`, `docs/KNOWN_ISSUES.md`, `docs/CHANGELOG.md`, `docs/TASK_HISTORY.md`.
+- **Verification**: Verified via `npx tsc --noEmit`, `npx tsx scripts/test-store-settings.ts`, `npx tsx scripts/test-denim-and-bundles.ts`, ESLint, and full `npm run build` (`vite build` + Cloudflare Nitro bundle).
+
+---
+
 ## Task 21: Collections Grid (`Pairs` & `Limited Edition`), Admin Toggle, 5% GST & Invoice PDF Fix
 - **Date**: 2026-12-05
 - **Objective**: Replace Homepage Collection Card 3 (`Embroidery`) → `Pairs` (`/collections/pairs`) and Card 4 (`Best Sellers`) → `Limited Edition` (`/collections/limited-edition`) while fixing card title truncation and right-edge overflow; build dedicated `/collections/pairs` and `/collections/limited-edition` pages; add Admin `isLimitedEdition` toggle and real-time cache invalidation; enforce additive `5%` GST at Checkout, Razorpay, order emails, and invoice records; remove dark background box behind invoice PDF logo and render crisp transparent black+crimson `RIOTOUS` logo with exact GST breakdown.

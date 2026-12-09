@@ -34,6 +34,7 @@ export function getCloudflareEnv(): any {
     const g = globalThis as any;
     if (g.__cf_env__) return g.__cf_env__;
     if (g.__env__) return g.__env__;
+    if (g.__cloudflare__?.env) return g.__cloudflare__.env;
     if (g.env) return g.env;
     if (g.DB) return { DB: g.DB };
   }
@@ -48,6 +49,7 @@ export function getD1Binding(): any {
     if (g.DB) return g.DB;
     if (g.__cf_env__?.DB) return g.__cf_env__.DB;
     if (g.__env__?.DB) return g.__env__.DB;
+    if (g.__cloudflare__?.env?.DB) return g.__cloudflare__.env.DB;
   }
   return null;
 }
@@ -125,6 +127,60 @@ const _mockProfiles: any[] = [
 
 const _mockEmailOtps: any[] = [];
 const _mockEmailLogs: any[] = [];
+const _mockAuditLogs: any[] = [];
+const _mockAmazonTemplates: any[] = [];
+
+const _mockStoreSettings: Record<string, any> = {
+  id: "default",
+  store_name: "RIOTOUS",
+  store_logo: "",
+  store_email: "support@riotous.store",
+  store_phone: "+91 90998 66791",
+  store_address: "Plot 42, Streetwear District, Surat, Gujarat 395006, India",
+  business_gstin: "24AAAAA0000A1Z5",
+  currency_symbol: "₹",
+  currency_code: "INR",
+  timezone: "Asia/Kolkata",
+  date_format: "DD/MM/YYYY",
+  time_format: "12h",
+  country: "India",
+  language: "en",
+  maintenance_mode: 0,
+  maintenance_message: "We are currently updating the store. Please check back shortly.",
+  order_notifications: 1,
+  low_stock_notifications: 1,
+  return_notifications: 1,
+  review_notifications: 1,
+  payment_notifications: 1,
+  shipping_notifications: 1,
+  notification_email: "support@riotous.store",
+  appearance_theme: "dark",
+  free_shipping_threshold: 1499,
+  standard_shipping_charge: 99,
+  express_shipping_charge: 199,
+  cod_enabled: 1,
+  cod_extra_charge: 0,
+  upi_enabled: 1,
+  card_enabled: 1,
+  netbanking_enabled: 1,
+  wallet_enabled: 1,
+  legal_business_name: "RIOTOUS Brandworks",
+  seller_pan: "",
+  seller_state: "Gujarat",
+  seller_state_code: "24",
+  seller_pincode: "395006",
+  is_gst_registered: 0,
+  default_hsn_code: "6109",
+  default_gst_rate: 5,
+  authorized_signatory_name: "Authorized Signatory",
+  invoice_prefix: "RIO",
+  invoice_notes:
+    "1. Goods once sold are eligible for return/exchange within 7 days as per RIOTOUS policy.\n2. Subject to Surat jurisdiction.",
+  deleted_product_ids: "[]",
+  initial_catalog_seeded: 1,
+  updated_at: new Date().toISOString(),
+  updated_by: "Admin",
+};
 
 const _mockCoupons: any[] = [
   {
@@ -954,6 +1010,89 @@ export function getSql() {
 
   // 4. In-Memory Mock Database Engine (Priority 4 - Local offline fallback)
   {
+    /** Parses `INSERT INTO <table> (<cols>) VALUES (<vals>)` handling quoted commas and nested parens. */
+    const parseMockInsertRow = (
+      queryStr: string,
+      tableName: string,
+      values: any[],
+    ): Record<string, any> | null => {
+      const normalizedSql = queryStr.replace(/\n/g, " ");
+      const colMatch = new RegExp(
+        `insert\\s+into\\s+${tableName}\\s*\\(([^)]+)\\)\\s*values\\s*\\(`,
+        "i",
+      ).exec(normalizedSql);
+      if (!colMatch) return null;
+
+      const cols = colMatch[1].split(",").map((c) => c.trim().toLowerCase());
+      const startIdx = colMatch.index + colMatch[0].length;
+      let depth = 1;
+      let inQuote = false;
+      let pos = startIdx;
+      for (; pos < normalizedSql.length && depth > 0; pos++) {
+        const ch = normalizedSql[pos];
+        if (ch === "'") {
+          if (inQuote && normalizedSql[pos + 1] === "'") pos++;
+          else inQuote = !inQuote;
+        } else if (!inQuote) {
+          if (ch === "(") depth++;
+          else if (ch === ")") depth--;
+        }
+      }
+
+      const valsBody = normalizedSql.slice(startIdx, Math.max(startIdx, pos - 1));
+      const valsRaw: string[] = [];
+      let cur = "";
+      let q = false;
+      let pd = 0;
+      for (let i = 0; i < valsBody.length; i++) {
+        const ch = valsBody[i];
+        if (ch === "'") {
+          cur += ch;
+          if (q && valsBody[i + 1] === "'") {
+            cur += "'";
+            i++;
+          } else {
+            q = !q;
+          }
+        } else if (!q) {
+          if (ch === "(") pd++;
+          else if (ch === ")") pd = Math.max(0, pd - 1);
+          if (ch === "," && pd === 0) {
+            valsRaw.push(cur.trim());
+            cur = "";
+            continue;
+          }
+          cur += ch;
+        } else {
+          cur += ch;
+        }
+      }
+      if (cur.trim()) valsRaw.push(cur.trim());
+
+      const parsed: Record<string, any> = {};
+      cols.forEach((col, idx) => {
+        const tok = valsRaw[idx] ?? "";
+        const tokLow = tok.toLowerCase();
+        const vm = /^__VAL_(\d+)__$/.exec(tok);
+        if (vm) {
+          parsed[col] = values[parseInt(vm[1], 10)];
+        } else if (tokLow === "now()" || tokLow === "current_timestamp") {
+          parsed[col] = new Date().toISOString();
+        } else if (tokLow === "null") {
+          parsed[col] = null;
+        } else if (tok.startsWith("'") && tok.endsWith("'")) {
+          parsed[col] = tok.slice(1, -1);
+        } else if (tokLow === "true") {
+          parsed[col] = true;
+        } else if (tokLow === "false") {
+          parsed[col] = false;
+        } else if (tok !== "" && !Number.isNaN(Number(tok))) {
+          parsed[col] = Number(tok);
+        }
+      });
+      return parsed;
+    };
+
     const mockSql = async (strings: TemplateStringsArray | string[] | string, ...values: any[]) => {
       let queryStr = "";
       if (typeof strings === "string") {
@@ -990,7 +1129,140 @@ export function getSql() {
       }
 
       if (lower.includes("store_settings")) {
-        return [{ id: "default", store_name: "RIOTOUS", initial_catalog_seeded: 1 }];
+        if (lower.startsWith("select")) {
+          return [{ ..._mockStoreSettings }];
+        }
+        if (lower.startsWith("insert")) {
+          const parsedRow = parseMockInsertRow(queryStr, "store_settings", values);
+          const isDoNothing = lower.includes("do nothing");
+          if (parsedRow && (!isDoNothing || !_mockStoreSettings.id)) {
+            for (const [k, v] of Object.entries(parsedRow)) {
+              if (v !== undefined) _mockStoreSettings[k] = v;
+            }
+            _mockStoreSettings.updated_at = new Date().toISOString();
+          }
+          return [{ ..._mockStoreSettings }];
+        }
+        if (lower.startsWith("update")) {
+          const setStart = lower.indexOf(" set ");
+          const whereIdx = lower.indexOf(" where ", Math.max(0, setStart));
+          const setSection =
+            setStart >= 0
+              ? queryStr.slice(setStart + 5, whereIdx >= 0 ? whereIdx : queryStr.length)
+              : queryStr;
+          const assignmentRegex =
+            /([a-zA-Z0-9_]+)\s*=\s*(?:COALESCE\(\s*)?(__VAL_(\d+)__|NULL|null|NOW\(\)|now\(\)|CURRENT_TIMESTAMP|current_timestamp|0|1|true|false)/g;
+          let m: RegExpExecArray | null;
+          while ((m = assignmentRegex.exec(setSection)) !== null) {
+            const field = m[1].toLowerCase();
+            const tok = m[2];
+            const valIdx = m[3] !== undefined ? parseInt(m[3], 10) : undefined;
+            const tokLow = tok.toLowerCase();
+            if (tokLow === "null") {
+              _mockStoreSettings[field] = null;
+            } else if (tokLow === "now()" || tokLow === "current_timestamp") {
+              _mockStoreSettings[field] = new Date().toISOString();
+            } else if (tokLow === "0") {
+              _mockStoreSettings[field] = 0;
+            } else if (tokLow === "1") {
+              _mockStoreSettings[field] = 1;
+            } else if (tokLow === "true") {
+              _mockStoreSettings[field] = true;
+            } else if (tokLow === "false") {
+              _mockStoreSettings[field] = false;
+            } else if (valIdx !== undefined && values[valIdx] !== null && values[valIdx] !== undefined) {
+              _mockStoreSettings[field] = values[valIdx];
+            }
+          }
+          _mockStoreSettings.updated_at = new Date().toISOString();
+          return [{ ..._mockStoreSettings }];
+        }
+        return [{ ..._mockStoreSettings }];
+      }
+
+      if (lower.includes("admin_audit_log")) {
+        if (lower.startsWith("insert")) {
+          const entry = {
+            id: values[0] ? String(values[0]) : `aud_${Date.now()}`,
+            actor_id: values[1] ? String(values[1]) : null,
+            actor_email: values[2] ? String(values[2]) : null,
+            action: values[3] ? String(values[3]) : "Action",
+            entity_type: values[4] ? String(values[4]) : null,
+            entity_id: values[5] ? String(values[5]) : null,
+            details: values[6] ?? "{}",
+            module: values[7] ? String(values[7]) : "General",
+            target_name: values[8] ? String(values[8]) : null,
+            ip_address: values[9] ? String(values[9]) : null,
+            user_agent: values[10] ? String(values[10]) : null,
+            created_at: new Date().toISOString(),
+          };
+          _mockAuditLogs.unshift(entry);
+          return [entry];
+        }
+        if (lower.startsWith("select")) {
+          return [..._mockAuditLogs].slice(0, 100);
+        }
+        if (lower.startsWith("delete")) {
+          _mockAuditLogs.length = 0;
+          return [];
+        }
+      }
+
+      if (lower.includes("amazon_export_templates")) {
+        if (lower.startsWith("select")) {
+          const activeOnly = lower.includes("is_active = 1") || lower.includes("is_active = true");
+          const idVal = values[0] ? String(values[0]) : "";
+          let rows = activeOnly
+            ? _mockAmazonTemplates.filter((t) => t.is_active === 1 || t.is_active === true)
+            : [..._mockAmazonTemplates];
+          if (lower.includes("where id =") && idVal) {
+            rows = rows.filter((t) => String(t.id) === idVal);
+          }
+          return rows;
+        }
+        if (lower.startsWith("insert")) {
+          const parseMaybeJson = (v: any, fb: any) => {
+            if (typeof v !== "string") return v ?? fb;
+            try {
+              return JSON.parse(v);
+            } catch {
+              return fb;
+            }
+          };
+          const tmpl = {
+            id: values[0] ? String(values[0]) : `amz_${Date.now()}`,
+            name: values[1] ? String(values[1]) : "Template",
+            purpose: values[2] ? String(values[2]) : "General",
+            file_name: values[3] ? String(values[3]) : "template.xlsx",
+            file_format: values[4] ? String(values[4]) : "xlsx",
+            headers: parseMaybeJson(values[5], []),
+            mapping: parseMaybeJson(values[6], {}),
+            is_active: 1,
+            created_by: values[7] ? String(values[7]) : "Admin",
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          };
+          _mockAmazonTemplates.unshift(tmpl);
+          return [tmpl];
+        }
+        if (lower.startsWith("update")) {
+          const targetId = values[values.length - 1] ? String(values[values.length - 1]) : "";
+          const tmpl = _mockAmazonTemplates.find((t) => String(t.id) === targetId);
+          if (tmpl) {
+            if (lower.includes("is_active = false") || lower.includes("is_active = 0")) {
+              tmpl.is_active = 0;
+            } else if (values[0]) {
+              try {
+                tmpl.mapping = typeof values[0] === "string" ? JSON.parse(values[0]) : values[0];
+              } catch {
+                /* keep mapping */
+              }
+            }
+            tmpl.updated_at = new Date().toISOString();
+            return [tmpl];
+          }
+          return [];
+        }
       }
 
       // SELECT from products
@@ -1060,6 +1332,35 @@ export function getSql() {
           return _mockVariants.filter((v) => String(v.product_id).toLowerCase().trim() === id);
         }
         return [..._mockVariants];
+      }
+
+      // UPDATE profiles (account profile / password change in Settings)
+      if (lower.startsWith("update") && lower.includes("profiles")) {
+        const targetId = values[values.length - 1] ? String(values[values.length - 1]) : "";
+        const target = _mockProfiles.find(
+          (p) => String(p.id) === targetId || String(p.email).toLowerCase() === targetId.toLowerCase(),
+        );
+        if (target) {
+          const setStart = lower.indexOf(" set ");
+          const whereIdx = lower.indexOf(" where ", Math.max(0, setStart));
+          const setSection =
+            setStart >= 0
+              ? queryStr.slice(setStart + 5, whereIdx >= 0 ? whereIdx : queryStr.length)
+              : queryStr;
+          const assignmentRegex = /([a-zA-Z0-9_]+)\s*=\s*(__VAL_(\d+)__|NULL|null|NOW\(\)|now\(\))/g;
+          let m: RegExpExecArray | null;
+          while ((m = assignmentRegex.exec(setSection)) !== null) {
+            const field = m[1].toLowerCase();
+            const tok = m[2];
+            const valIdx = m[3] !== undefined ? parseInt(m[3], 10) : undefined;
+            if (tok.toLowerCase() === "null") target[field] = null;
+            else if (tok.toLowerCase() === "now()") target[field] = new Date().toISOString();
+            else if (valIdx !== undefined) target[field] = values[valIdx];
+          }
+          target.updated_at = new Date().toISOString();
+          return [target];
+        }
+        return [];
       }
 
       // SELECT from profiles
@@ -1846,20 +2147,36 @@ export function getSql() {
           return matches.slice(0, 50);
         }
         if (lower.startsWith("insert")) {
-          const newLog = {
-            id: values[0] ? String(values[0]) : `eml_${Date.now()}`,
-            user_id: values[1] ? String(values[1]) : null,
-            order_id: values[2] ? String(values[2]) : null,
-            email_type: values[3] ? String(values[3]) : "UNKNOWN",
-            recipient: values[4] ? String(values[4]) : "",
-            sender: values[5] ? String(values[5]) : "order@riotous.store",
-            status: values[6] ? String(values[6]) : "sent",
-            provider: values[7] ? String(values[7]) : "brevo",
-            provider_message_id: values[8] ? String(values[8]) : null,
-            error_message: values[9] ? String(values[9]) : null,
-            created_at: values[10] ? String(values[10]) : new Date().toISOString(),
-            sent_at: values[11] ? String(values[11]) : null,
-          };
+          const parsedRow = parseMockInsertRow(queryStr, "email_logs", values);
+          const newLog = parsedRow
+            ? {
+                id: parsedRow.id ? String(parsedRow.id) : `eml_${Date.now()}`,
+                user_id: parsedRow.user_id ?? null,
+                order_id: parsedRow.order_id ?? null,
+                email_type: parsedRow.email_type ? String(parsedRow.email_type) : "UNKNOWN",
+                recipient: parsedRow.recipient ? String(parsedRow.recipient) : "",
+                sender: parsedRow.sender ? String(parsedRow.sender) : "order@riotous.store",
+                status: parsedRow.status ? String(parsedRow.status) : "sent",
+                provider: parsedRow.provider ? String(parsedRow.provider) : "brevo",
+                provider_message_id: parsedRow.provider_message_id ?? null,
+                error_message: parsedRow.error_message ?? null,
+                created_at: parsedRow.created_at ? String(parsedRow.created_at) : new Date().toISOString(),
+                sent_at: parsedRow.sent_at ?? null,
+              }
+            : {
+                id: values[0] ? String(values[0]) : `eml_${Date.now()}`,
+                user_id: values[1] ? String(values[1]) : null,
+                order_id: values[2] ? String(values[2]) : null,
+                email_type: values[3] ? String(values[3]) : "UNKNOWN",
+                recipient: values[4] ? String(values[4]) : "",
+                sender: values[5] ? String(values[5]) : "order@riotous.store",
+                status: values[6] ? String(values[6]) : "sent",
+                provider: values[7] ? String(values[7]) : "brevo",
+                provider_message_id: values[8] ? String(values[8]) : null,
+                error_message: values[9] ? String(values[9]) : null,
+                created_at: values[10] ? String(values[10]) : new Date().toISOString(),
+                sent_at: values[11] ? String(values[11]) : null,
+              };
           _mockEmailLogs.unshift(newLog);
           return [newLog];
         }
@@ -2104,6 +2421,109 @@ export function getSql() {
  * Initializes or verifies database schema and initial catalog.
  * Highly optimized with single check.
  */
+let _storeSettingsSchemaEnsured = false;
+
+/**
+ * Ensures the `store_settings` table, all Tax/Invoice/System columns, and the 'default' seed row exist.
+ * Idempotent and compatible with Cloudflare D1 (SQLite), Neon PostgreSQL, and the local mock engine.
+ */
+export async function ensureStoreSettingsSchema(sqlInstance?: any): Promise<void> {
+  if (_storeSettingsSchemaEnsured) return;
+  const sql = sqlInstance || getSql();
+  try {
+    await sql`
+      CREATE TABLE IF NOT EXISTS store_settings (
+        id TEXT PRIMARY KEY DEFAULT 'default',
+        store_name TEXT NOT NULL DEFAULT 'RIOTOUS',
+        store_logo TEXT DEFAULT '',
+        store_email TEXT NOT NULL DEFAULT 'support@riotous.store',
+        store_phone TEXT NOT NULL DEFAULT '+91 90998 66791',
+        store_address TEXT DEFAULT 'Plot 42, Streetwear District, Surat, Gujarat 395006, India',
+        business_gstin TEXT DEFAULT '24AAAAA0000A1Z5',
+        currency_symbol TEXT NOT NULL DEFAULT '₹',
+        currency_code TEXT NOT NULL DEFAULT 'INR',
+        timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata',
+        date_format TEXT NOT NULL DEFAULT 'DD/MM/YYYY',
+        time_format TEXT NOT NULL DEFAULT '12h',
+        country TEXT NOT NULL DEFAULT 'India',
+        language TEXT NOT NULL DEFAULT 'en',
+        maintenance_mode INTEGER NOT NULL DEFAULT 0,
+        maintenance_message TEXT DEFAULT 'We are currently updating the store. Please check back shortly.',
+        order_notifications INTEGER NOT NULL DEFAULT 1,
+        low_stock_notifications INTEGER NOT NULL DEFAULT 1,
+        return_notifications INTEGER NOT NULL DEFAULT 1,
+        review_notifications INTEGER NOT NULL DEFAULT 1,
+        payment_notifications INTEGER NOT NULL DEFAULT 1,
+        shipping_notifications INTEGER NOT NULL DEFAULT 1,
+        notification_email TEXT DEFAULT 'support@riotous.store',
+        appearance_theme TEXT NOT NULL DEFAULT 'dark',
+        free_shipping_threshold REAL NOT NULL DEFAULT 1499,
+        standard_shipping_charge REAL NOT NULL DEFAULT 99,
+        express_shipping_charge REAL NOT NULL DEFAULT 199,
+        cod_enabled INTEGER NOT NULL DEFAULT 1,
+        cod_extra_charge REAL NOT NULL DEFAULT 0,
+        upi_enabled INTEGER NOT NULL DEFAULT 1,
+        card_enabled INTEGER NOT NULL DEFAULT 1,
+        netbanking_enabled INTEGER NOT NULL DEFAULT 1,
+        wallet_enabled INTEGER NOT NULL DEFAULT 1,
+        legal_business_name TEXT DEFAULT 'RIOTOUS Brandworks',
+        seller_pan TEXT DEFAULT '',
+        seller_state TEXT DEFAULT 'Gujarat',
+        seller_state_code TEXT DEFAULT '24',
+        seller_pincode TEXT DEFAULT '395006',
+        is_gst_registered INTEGER NOT NULL DEFAULT 0,
+        default_hsn_code TEXT DEFAULT '6109',
+        default_gst_rate REAL NOT NULL DEFAULT 5,
+        authorized_signatory_name TEXT DEFAULT 'Authorized Signatory',
+        invoice_prefix TEXT DEFAULT 'RIO',
+        invoice_notes TEXT DEFAULT '1. Goods once sold are eligible for return/exchange within 7 days as per RIOTOUS policy.
+2. Subject to Surat jurisdiction.',
+        deleted_product_ids TEXT DEFAULT '[]',
+        initial_catalog_seeded INTEGER DEFAULT 0,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        updated_by TEXT DEFAULT 'Admin'
+      )
+    `;
+
+    const alterCols = [
+      `ALTER TABLE store_settings ADD COLUMN legal_business_name TEXT DEFAULT 'RIOTOUS Brandworks'`,
+      `ALTER TABLE store_settings ADD COLUMN seller_pan TEXT DEFAULT ''`,
+      `ALTER TABLE store_settings ADD COLUMN seller_state TEXT DEFAULT 'Gujarat'`,
+      `ALTER TABLE store_settings ADD COLUMN seller_state_code TEXT DEFAULT '24'`,
+      `ALTER TABLE store_settings ADD COLUMN seller_pincode TEXT DEFAULT '395006'`,
+      `ALTER TABLE store_settings ADD COLUMN is_gst_registered INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE store_settings ADD COLUMN default_hsn_code TEXT DEFAULT '6109'`,
+      `ALTER TABLE store_settings ADD COLUMN default_gst_rate REAL NOT NULL DEFAULT 5`,
+      `ALTER TABLE store_settings ADD COLUMN authorized_signatory_name TEXT DEFAULT 'Authorized Signatory'`,
+      `ALTER TABLE store_settings ADD COLUMN invoice_prefix TEXT DEFAULT 'RIO'`,
+      `ALTER TABLE store_settings ADD COLUMN invoice_notes TEXT DEFAULT ''`,
+      `ALTER TABLE store_settings ADD COLUMN deleted_product_ids TEXT DEFAULT '[]'`,
+    ];
+
+    for (const stmt of alterCols) {
+      try {
+        await (sql as any).query(stmt);
+      } catch {
+        /* column already exists */
+      }
+    }
+
+    try {
+      await sql`
+        INSERT INTO store_settings (id, store_name, currency_symbol, currency_code)
+        VALUES ('default', 'RIOTOUS', '₹', 'INR')
+        ON CONFLICT (id) DO NOTHING
+      `;
+    } catch {
+      /* seed row already exists */
+    }
+
+    _storeSettingsSchemaEnsured = true;
+  } catch (err) {
+    console.warn("[DB] ensureStoreSettingsSchema notice:", err);
+  }
+}
+
 export async function ensureDbSchema() {
   if (_schemaInitialized) return;
   if (_schemaPromise) return _schemaPromise;
@@ -2111,6 +2531,28 @@ export async function ensureDbSchema() {
   _schemaPromise = (async () => {
     try {
       const sql = getSql();
+      await ensureStoreSettingsSchema(sql);
+
+      try {
+        await sql`
+          CREATE TABLE IF NOT EXISTS amazon_export_templates (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            purpose TEXT NOT NULL DEFAULT 'General',
+            file_name TEXT NOT NULL,
+            file_format TEXT NOT NULL,
+            headers TEXT NOT NULL DEFAULT '[]',
+            mapping TEXT NOT NULL DEFAULT '{}',
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_by TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+          )
+        `;
+      } catch {
+        /* amazon_export_templates already exists */
+      }
+
       // Fast check that products exist
       try {
         const rows = await sql`SELECT 1 FROM products LIMIT 1`;

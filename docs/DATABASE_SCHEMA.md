@@ -189,8 +189,8 @@ The database access layer is centralized in `src/lib/db.ts`:
     - `id` (TEXT, PK), `version_number` (INTEGER), `content_json` (TEXT), `created_at` (TEXT), `created_by` (TEXT).
 31. **`website_media`**: In-database media storage for hero images and banners.
     - `id` (TEXT, PK), `file_name` (TEXT), `mime_type` (TEXT), `size_bytes` (INTEGER), `data_base64` (TEXT), `uploaded_by` (TEXT), `created_at` (TEXT).
-32. **`store_settings`**: Global store configuration.
-    - `id` (TEXT, PK, DEFAULT `'default'`), `store_name` (TEXT), `currency` (TEXT), `tax_rate` (NUMERIC), `initial_catalog_seeded` (INTEGER/BOOLEAN), `deleted_product_ids` (TEXT/JSON), `contact_email` (TEXT), `phone` (TEXT), `address` (TEXT).
+32. **`store_settings`**: Global store, GST/tax, shipping, payment, and invoicing configuration (`migrations/0001_initial_d1_schema.sql`, `migrations/0014_store_settings_complete.sql`).
+    - `id` (TEXT, PK, DEFAULT `'default'`), `store_name`, `store_logo`, `store_email`, `store_phone`, `store_address`, `business_gstin`, `currency_symbol`, `currency_code`, `timezone`, `date_format`, `time_format`, `country`, `language`, `maintenance_mode`, `maintenance_message`, `order_notifications`, `low_stock_notifications`, `return_notifications`, `review_notifications`, `payment_notifications`, `shipping_notifications`, `notification_email`, `appearance_theme`, `free_shipping_threshold`, `standard_shipping_charge`, `express_shipping_charge`, `cod_enabled`, `cod_extra_charge`, `upi_enabled`, `card_enabled`, `netbanking_enabled`, `wallet_enabled`, `legal_business_name`, `seller_pan`, `seller_state`, `seller_state_code`, `seller_pincode`, `is_gst_registered`, `default_hsn_code`, `default_gst_rate`, `authorized_signatory_name`, `invoice_prefix`, `invoice_notes`, `deleted_product_ids`, `initial_catalog_seeded`, `updated_at`, `updated_by`.
 
 ### 3.9 System Logs & Amazon Integration
 33. **`admin_audit_log`**: Detailed administrative change audit log.
