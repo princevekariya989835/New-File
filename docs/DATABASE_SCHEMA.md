@@ -155,8 +155,8 @@ The database access layer is centralized in `src/lib/db.ts`:
     - `id` (TEXT, PK), `shipment_id` (TEXT, FK -> shipments), `status` (TEXT), `location` (TEXT), `description` (TEXT), `occurred_at` (TEXT).
 
 ### 3.5 Discounts, Coupons & Campaigns
-18. **`coupons`**: Discount coupon codes.
-    - `id` (TEXT, PK), `code` (TEXT, UNIQUE), `name` (TEXT), `description` (TEXT), `discount_type` (TEXT: `'percentage'` | `'fixed'`), `discount_value` (NUMERIC), `minimum_order_value` (NUMERIC), `maximum_discount` (NUMERIC), `usage_limit` (INTEGER), `usage_per_customer` (INTEGER), `used_count` (INTEGER), `starts_at`, `expires_at`, `is_active` (INTEGER/BOOLEAN).
+18. **`coupons`**: Discount coupon codes (`migrations/0001_initial_d1_schema.sql`, `migrations/0015_coupons_visibility_first_order.sql`).
+    - `id` (TEXT, PK), `code` (TEXT, UNIQUE), `name` (TEXT), `description` (TEXT), `discount_type` (TEXT: `'percentage'` | `'fixed'`), `discount_value` (NUMERIC), `minimum_order_value` (NUMERIC), `maximum_discount` (NUMERIC), `usage_limit` (INTEGER), `usage_per_customer` (INTEGER), `used_count` (INTEGER), `starts_at`, `expires_at`, `is_active` (INTEGER/BOOLEAN), `first_order_only` (INTEGER, DEFAULT `0`), `show_to_shoppers` (INTEGER, DEFAULT `1`), `applies_to` (`'all'` | `'products'` | `'categories'`), `product_ids`, `category_names`, `excluded_product_ids`, `excluded_category_names`.
 19. **`coupon_usage`**: Audit trail of applied coupons per order.
     - `id` (TEXT, PK), `coupon_id` (TEXT, FK), `order_id` (TEXT, FK), `customer_id` (TEXT), `customer_email` (TEXT), `coupon_code` (TEXT), `discount_amount` (NUMERIC), `order_amount` (NUMERIC), `used_at` (TEXT).
 20. **`campaigns`**: Marketing and promotional email campaigns.

@@ -29,6 +29,7 @@ import { ProductReviews } from "@/components/reviews/product-reviews";
 import { ProductSizeGuideModal } from "@/components/product/product-size-guide-modal";
 import { DenimSizeGuideModal } from "@/components/denim-size-guide-modal";
 import { ProductPairCrossSell } from "@/components/product/product-pair-cross-sell";
+import { ProductAvailableCoupons } from "@/components/product/product-available-coupons";
 import { getProductReviews } from "@/lib/reviews.functions";
 import { useCartStore } from "@/stores/cart-store";
 import { toast } from "sonner";
@@ -948,6 +949,13 @@ function ProductPage() {
               )}
             </button>
           </div>
+
+          <ProductAvailableCoupons
+            productId={p.productId || p.id}
+            productHandle={p.handle}
+            category={p.productType || null}
+            variantPrice={sellingPrice}
+          />
 
           {!isDenim && (
             <ProductPairCrossSell

@@ -11,7 +11,7 @@ import {
   restoreOrderInventory,
   InventoryError,
 } from "@/lib/inventory.service";
-import { validateAndCalculateCoupon } from "@/lib/coupons.functions";
+import { validateAndCalculateCoupon, invalidateCouponCache } from "@/lib/coupons.functions";
 import { getActiveBundleRulesForServer } from "@/lib/bundles.functions";
 import {
   calculateBundleDiscounts,
@@ -470,7 +470,7 @@ function sanitizeItemAttributes(attrs: unknown): Array<{ key: string; value: str
     }));
 }
 
-async function computeAuthoritativeOrderTotals(params: {
+export async function computeAuthoritativeOrderTotals(params: {
   items: Array<{
     productId: string | null;
     productHandle?: string | null;
@@ -483,12 +483,13 @@ async function computeAuthoritativeOrderTotals(params: {
     attributes?: Array<{ key: string; value: string }>;
   }>;
   slugById: Map<string, string>;
+  categoryById?: Map<string, string>;
   couponCode: string | null;
   shippingEmail: string;
   customerUserId: string;
   clientShipping?: number;
 }) {
-  const { items, slugById, couponCode, shippingEmail, customerUserId, clientShipping } = params;
+  const { items, slugById, categoryById, couponCode, shippingEmail, customerUserId, clientShipping } = params;
   const itemsTotal = items.reduce((s, i) => s + i.subtotal, 0);
   const subtotal = Number.isFinite(Number(itemsTotal)) ? Math.max(0, Number(itemsTotal)) : 0;
 
@@ -522,9 +523,14 @@ async function computeAuthoritativeOrderTotals(params: {
       code: couponCode,
       items: items.map((i) => ({
         productId: i.productId,
+        productHandle: i.productHandle || (i.productId ? slugById.get(i.productId) : null) || null,
         quantity: i.quantity,
         price: i.price,
         productName: i.productName,
+        category:
+          (i.productId && categoryById?.get(i.productId)) ||
+          (i.productHandle && categoryById?.get(i.productHandle)) ||
+          null,
       })),
       subtotal: remainingAfterPromos,
       customerEmail: shippingEmail,
@@ -648,17 +654,23 @@ export const placeOrder = createServerFn({ method: "POST" })
     );
     const priceById = new Map<string, number>();
     const slugById = new Map<string, string>();
+    const categoryById = new Map<string, string>();
     const imageById = new Map<string, string>();
     if (productIds.length) {
       const prods = await sql`
-        SELECT id, slug, name, price, images FROM products
+        SELECT id, slug, name, category, price, images FROM products
         WHERE id::text = ANY(${productIds}::text[]) OR slug::text = ANY(${productIds}::text[])
       `;
       for (const p of prods as any[]) {
         const pId = String(p.id);
         const pSlug = p.slug ? String(p.slug) : "";
+        const pCat = p.category ? String(p.category) : "";
         const pName = p.name ? String(p.name).toLowerCase().trim() : "";
         priceById.set(pId, Number(p.price || 0));
+        if (pCat) {
+          categoryById.set(pId, pCat);
+          if (pSlug) categoryById.set(pSlug, pCat);
+        }
         if (pSlug) {
           priceById.set(pSlug, Number(p.price || 0));
           slugById.set(pId, pSlug);
@@ -740,6 +752,7 @@ export const placeOrder = createServerFn({ method: "POST" })
     } = await computeAuthoritativeOrderTotals({
       items,
       slugById,
+      categoryById,
       couponCode: data.couponCode,
       shippingEmail: data.shippingEmail,
       customerUserId,
@@ -771,14 +784,15 @@ export const placeOrder = createServerFn({ method: "POST" })
 
     // Atomically claim coupon slot with race-condition protection
     if (appliedCoupon) {
+      const nowIso = new Date().toISOString();
       const updateRes = await sql`
         UPDATE coupons
         SET used_count = used_count + 1, updated_at = NOW()
         WHERE id = ${appliedCoupon.id}
-          AND is_active = true
+          AND is_active = ${true}
           AND (usage_limit IS NULL OR used_count < usage_limit)
-          AND (starts_at IS NULL OR starts_at <= NOW())
-          AND (expires_at IS NULL OR expires_at >= NOW())
+          AND (starts_at IS NULL OR starts_at <= ${nowIso})
+          AND (expires_at IS NULL OR expires_at >= ${nowIso})
         RETURNING id, used_count
       `;
 
@@ -791,6 +805,7 @@ export const placeOrder = createServerFn({ method: "POST" })
         ).catch(() => {});
         throw new Error("The coupon has reached its maximum usage limit or has expired.");
       }
+      invalidateCouponCache();
     }
 
     await sql`
@@ -1038,17 +1053,23 @@ export const createOnlineOrder = createServerFn({ method: "POST" })
     );
     const priceById = new Map<string, number>();
     const slugById = new Map<string, string>();
+    const categoryById = new Map<string, string>();
     const imageById = new Map<string, string>();
     if (productIds.length) {
       const prods = await sql`
-        SELECT id, slug, name, price, images FROM products
+        SELECT id, slug, name, category, price, images FROM products
         WHERE id::text = ANY(${productIds}::text[]) OR slug::text = ANY(${productIds}::text[])
       `;
       for (const p of prods as any[]) {
         const pId = String(p.id);
         const pSlug = p.slug ? String(p.slug) : "";
+        const pCat = p.category ? String(p.category) : "";
         const pName = p.name ? String(p.name).toLowerCase().trim() : "";
         priceById.set(pId, Number(p.price || 0));
+        if (pCat) {
+          categoryById.set(pId, pCat);
+          if (pSlug) categoryById.set(pSlug, pCat);
+        }
         if (pSlug) {
           priceById.set(pSlug, Number(p.price || 0));
           slugById.set(pId, pSlug);
@@ -1128,6 +1149,7 @@ export const createOnlineOrder = createServerFn({ method: "POST" })
     } = await computeAuthoritativeOrderTotals({
       items,
       slugById,
+      categoryById,
       couponCode: data.couponCode,
       shippingEmail: data.shippingEmail,
       customerUserId,
@@ -1382,6 +1404,7 @@ export const verifyOnlineOrderPayment = createServerFn({ method: "POST" })
             ${order.discount_code || ""}, ${Number(order.discount_amount || 0)}, ${Number(order.total_amount || 0)}, NOW()
           ) ON CONFLICT (id) DO NOTHING;
         `;
+        invalidateCouponCache();
       } catch (couponErr) {
         console.warn("[Orders] Coupon usage tracking warning:", couponErr);
       }

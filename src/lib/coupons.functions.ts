@@ -1,7 +1,27 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireAuth } from "@/lib/auth-middleware";
 import { assertAdmin, logAudit } from "@/lib/admin-utils";
+import { invalidateCatalogCache } from "@/lib/catalog";
 import { getSql, ensureDbSchema, getDatabaseUrl, isD1Active } from "@/lib/db";
+
+export function coerceDbBool(val: unknown, fallback = false): boolean {
+  if (val === undefined || val === null) return fallback;
+  if (typeof val === "boolean") return val;
+  if (typeof val === "number") return val !== 0;
+  if (typeof val === "string") {
+    const low = val.trim().toLowerCase();
+    if (low === "1" || low === "true" || low === "yes") return true;
+    if (low === "0" || low === "false" || low === "no" || low === "") return false;
+  }
+  return Boolean(val);
+}
+
+let _couponsCache: { rows: any[]; timestamp: number } | null = null;
+const COUPONS_CACHE_TTL_MS = 30_000;
+
+export function invalidateCouponCache() {
+  _couponsCache = null;
+}
 
 export type DiscountType = "percentage" | "fixed";
 
@@ -24,6 +44,8 @@ export type CouponRecord = {
   startsAt: string | null;
   expiresAt: string | null;
   isActive: boolean;
+  firstOrderOnly: boolean;
+  showToShoppers: boolean;
   appliesTo: CouponAppliesTo;
   productIds: string[];
   categoryNames: string[];
@@ -50,14 +72,35 @@ export type CouponUsageRecord = {
 
 export type CouponCartItemInput = {
   productId: string | null;
+  productHandle?: string | null;
   quantity: number;
   price: number;
   productName?: string;
   category?: string | null;
 };
 
+export type PublicProductCoupon = {
+  id: string;
+  code: string;
+  discountLabel: string;
+  title: string;
+  description: string | null;
+  conditionText: string;
+  minimumOrderValue: number;
+  maximumDiscount: number | null;
+  firstOrderOnly: boolean;
+  expiresAt: string | null;
+};
+
+export type PublicCheckoutCoupon = PublicProductCoupon & {
+  eligible: boolean;
+  estimatedDiscount: number;
+  unmetReason: string | null;
+  shortfall: number;
+};
+
 export function computeCouponStatus(c: {
-  is_active?: boolean;
+  is_active?: boolean | number | string;
   isActive?: boolean;
   starts_at?: string | null;
   startsAt?: string | null;
@@ -71,7 +114,7 @@ export function computeCouponStatus(c: {
   deletedAt?: string | null;
 }): CouponStatus {
   const isDeleted = Boolean(c.deleted_at ?? c.deletedAt);
-  const active = Boolean(c.is_active ?? c.isActive);
+  const active = coerceDbBool(c.is_active ?? c.isActive, false);
   if (isDeleted || !active) return "Disabled";
 
   const now = Date.now();
@@ -134,7 +177,9 @@ function mapCouponDbRow(row: any): CouponRecord {
     usedCount: Number(row.used_count || 0),
     startsAt: row.starts_at ? new Date(row.starts_at).toISOString() : null,
     expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : null,
-    isActive: Boolean(row.is_active),
+    isActive: coerceDbBool(row.is_active, false),
+    firstOrderOnly: coerceDbBool(row.first_order_only, false),
+    showToShoppers: coerceDbBool(row.show_to_shoppers, true),
     appliesTo: (row.applies_to as CouponAppliesTo) || "all",
     productIds,
     categoryNames,
@@ -177,11 +222,6 @@ export async function ensureCouponsSchema() {
         to_regclass('public.coupon_usage') IS NOT NULL AS has_coupon_usage
     `;
     const row = check?.[0];
-    if (row?.has_coupons && row?.has_coupon_usage) {
-      _couponSchemaEnsured = true;
-      return;
-    }
-
     const statements: string[] = [];
     if (!row?.has_coupons) {
       statements.push(
@@ -200,6 +240,8 @@ export async function ensureCouponsSchema() {
           starts_at TIMESTAMP WITH TIME ZONE,
           expires_at TIMESTAMP WITH TIME ZONE,
           is_active BOOLEAN NOT NULL DEFAULT true,
+          first_order_only INTEGER NOT NULL DEFAULT 0,
+          show_to_shoppers INTEGER NOT NULL DEFAULT 1,
           applies_to TEXT NOT NULL DEFAULT 'all',
           product_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
           category_names JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -212,6 +254,14 @@ export async function ensureCouponsSchema() {
         )`,
         `CREATE INDEX IF NOT EXISTS idx_coupons_code ON coupons (UPPER(code))`,
         `CREATE INDEX IF NOT EXISTS idx_coupons_active ON coupons (is_active, deleted_at)`,
+        `CREATE INDEX IF NOT EXISTS idx_coupons_public_active ON coupons (is_active, show_to_shoppers, deleted_at)`,
+      );
+    } else {
+      // Idempotently ensure new visibility & first-order columns exist on older schemas (Postgres & D1 SQLite)
+      statements.push(
+        `ALTER TABLE coupons ADD COLUMN first_order_only INTEGER NOT NULL DEFAULT 0`,
+        `ALTER TABLE coupons ADD COLUMN show_to_shoppers INTEGER NOT NULL DEFAULT 1`,
+        `CREATE INDEX IF NOT EXISTS idx_coupons_public_active ON coupons (is_active, show_to_shoppers, deleted_at)`,
       );
     }
     if (!row?.has_coupon_usage) {
@@ -249,7 +299,10 @@ export async function ensureCouponsSchema() {
           await (sql as any)([trimmed]);
         }
       } catch (stmtErr: any) {
-        console.warn("[Coupons] Table setup note:", stmtErr?.message || stmtErr);
+        const errMsg = String(stmtErr?.message || stmtErr || "").toLowerCase();
+        if (!errMsg.includes("already exists") && !errMsg.includes("duplicate column")) {
+          console.warn("[Coupons] Table setup note:", stmtErr?.message || stmtErr);
+        }
       }
     }
 
@@ -257,6 +310,386 @@ export async function ensureCouponsSchema() {
   } catch (err) {
     console.error("[Coupons] Failed to ensure coupon tables:", err);
   }
+}
+
+function formatCouponDiscountLabel(c: CouponRecord): string {
+  return c.discountType === "percentage"
+    ? `${c.discountValue}% OFF`
+    : `₹${c.discountValue.toLocaleString("en-IN")} OFF`;
+}
+
+function formatCouponConditionText(c: CouponRecord): string {
+  const parts: string[] = [];
+  if (c.minimumOrderValue > 0) {
+    parts.push(`Min. order ₹${c.minimumOrderValue.toLocaleString("en-IN")}`);
+  }
+  if (c.discountType === "percentage" && c.maximumDiscount && c.maximumDiscount > 0) {
+    parts.push(`Up to ₹${c.maximumDiscount.toLocaleString("en-IN")} off`);
+  }
+  if (c.firstOrderOnly) {
+    parts.push("First orders only");
+  }
+  if (c.appliesTo === "categories" && c.categoryNames.length > 0) {
+    parts.push(`Valid on ${c.categoryNames.slice(0, 2).join(", ")}${c.categoryNames.length > 2 ? "…" : ""}`);
+  } else if (c.appliesTo === "products") {
+    parts.push("Valid on select items");
+  }
+  if (parts.length === 0) {
+    return c.description ? c.description : "No minimum order";
+  }
+  return parts.join(" · ");
+}
+
+async function getAllNonDeletedCouponsCached(sql: any): Promise<CouponRecord[]> {
+  if (_couponsCache && Date.now() - _couponsCache.timestamp < COUPONS_CACHE_TTL_MS) {
+    return _couponsCache.rows.map(mapCouponDbRow);
+  }
+
+  let rows: any[] = [];
+  try {
+    rows = await sql`
+      SELECT * FROM coupons
+      WHERE deleted_at IS NULL
+      ORDER BY created_at DESC
+    `;
+  } catch (err: any) {
+    if (String(err?.message || "").includes("does not exist") || String(err?.message || "").includes("column")) {
+      _couponSchemaEnsured = false;
+      await ensureCouponsSchema();
+      rows = await sql`
+        SELECT * FROM coupons
+        WHERE deleted_at IS NULL
+        ORDER BY created_at DESC
+      `;
+    } else {
+      throw err;
+    }
+  }
+
+  _couponsCache = { rows: Array.isArray(rows) ? rows : [], timestamp: Date.now() };
+  return _couponsCache.rows.map(mapCouponDbRow);
+}
+
+async function resolveProductInfoMaps(
+  sql: any,
+  keys: string[],
+): Promise<{
+  categoryByKey: Map<string, string>;
+  idByKey: Map<string, string>;
+}> {
+  const categoryByKey = new Map<string, string>();
+  const idByKey = new Map<string, string>();
+  const uniqueKeys = Array.from(new Set(keys.map((k) => String(k || "").trim()).filter(Boolean)));
+  if (uniqueKeys.length === 0) return { categoryByKey, idByKey };
+
+  try {
+    const prods = await sql`
+      SELECT id, slug, category FROM products
+      WHERE id::text = ANY(${uniqueKeys}::text[]) OR slug::text = ANY(${uniqueKeys}::text[])
+    `;
+    for (const p of prods as any[]) {
+      const pId = String(p.id || "");
+      const pSlug = p.slug ? String(p.slug) : "";
+      const pCat = p.category ? String(p.category) : "";
+      if (pId) {
+        idByKey.set(pId, pId);
+        idByKey.set(pId.toLowerCase(), pId);
+        if (pCat) {
+          categoryByKey.set(pId, pCat);
+          categoryByKey.set(pId.toLowerCase(), pCat);
+        }
+      }
+      if (pSlug) {
+        idByKey.set(pSlug, pId || pSlug);
+        idByKey.set(pSlug.toLowerCase(), pId || pSlug);
+        if (pCat) {
+          categoryByKey.set(pSlug, pCat);
+          categoryByKey.set(pSlug.toLowerCase(), pCat);
+        }
+      }
+    }
+  } catch {
+    // Non-fatal fallback
+  }
+
+  return { categoryByKey, idByKey };
+}
+
+async function checkCustomerHasPriorOrder(
+  sql: any,
+  cleanEmail: string | null,
+  customerId: string | null,
+): Promise<boolean> {
+  if (!cleanEmail && !customerId) return false;
+  try {
+    let priorRows: any[] = [];
+    if (cleanEmail && customerId) {
+      priorRows = await sql`
+        SELECT COUNT(*) as count FROM orders
+        WHERE (user_id = ${customerId} OR LOWER(shipping_email) = ${cleanEmail})
+          AND status NOT IN ('Cancelled', 'Returned', 'Refunded')
+          AND (payment_status = 'Paid' OR UPPER(payment_method) = 'COD' OR status != 'Pending')
+      `;
+    } else if (cleanEmail) {
+      priorRows = await sql`
+        SELECT COUNT(*) as count FROM orders
+        WHERE LOWER(shipping_email) = ${cleanEmail}
+          AND status NOT IN ('Cancelled', 'Returned', 'Refunded')
+          AND (payment_status = 'Paid' OR UPPER(payment_method) = 'COD' OR status != 'Pending')
+      `;
+    } else if (customerId) {
+      priorRows = await sql`
+        SELECT COUNT(*) as count FROM orders
+        WHERE user_id = ${customerId}
+          AND status NOT IN ('Cancelled', 'Returned', 'Refunded')
+          AND (payment_status = 'Paid' OR UPPER(payment_method) = 'COD' OR status != 'Pending')
+      `;
+    }
+    return Number(priorRows?.[0]?.count || 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function getCustomerUsageCountsByCoupon(
+  sql: any,
+  cleanEmail: string | null,
+  customerId: string | null,
+): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  if (!cleanEmail && !customerId) return counts;
+  try {
+    let rows: any[] = [];
+    if (cleanEmail && customerId) {
+      rows = await sql`
+        SELECT coupon_id, COUNT(*) as count FROM coupon_usage
+        WHERE LOWER(customer_email) = ${cleanEmail} OR customer_id = ${customerId}
+        GROUP BY coupon_id
+      `;
+    } else if (cleanEmail) {
+      rows = await sql`
+        SELECT coupon_id, COUNT(*) as count FROM coupon_usage
+        WHERE LOWER(customer_email) = ${cleanEmail}
+        GROUP BY coupon_id
+      `;
+    } else if (customerId) {
+      rows = await sql`
+        SELECT coupon_id, COUNT(*) as count FROM coupon_usage
+        WHERE customer_id = ${customerId}
+        GROUP BY coupon_id
+      `;
+    }
+    for (const r of rows as any[]) {
+      if (r.coupon_id) {
+        counts.set(String(r.coupon_id), Number(r.count || 0));
+      }
+    }
+  } catch {
+    // fallback if coupon_usage is unavailable
+  }
+  return counts;
+}
+
+function evaluateCouponForCartItems(params: {
+  coupon: CouponRecord;
+  items: CouponCartItemInput[];
+  subtotal: number;
+  categoryByKey: Map<string, string>;
+  idByKey: Map<string, string>;
+  customerUsageCount: number;
+  hasCustomerIdentity: boolean;
+  hasPriorOrder: boolean;
+  nowMs?: number;
+}) {
+  const {
+    coupon,
+    items,
+    subtotal,
+    categoryByKey,
+    idByKey,
+    customerUsageCount,
+    hasCustomerIdentity,
+    hasPriorOrder,
+  } = params;
+  const now = params.nowMs ?? Date.now();
+
+  if (!coupon.isActive || coupon.deletedAt) {
+    return {
+      eligible: false as const,
+      relevantToCart: false,
+      discountAmount: 0,
+      eligibleSubtotal: 0,
+      shortfall: 0,
+      unmetReason: "This coupon is currently disabled.",
+      validationError: "This coupon is currently disabled.",
+    };
+  }
+
+  if (coupon.startsAt && new Date(coupon.startsAt).getTime() > now) {
+    return {
+      eligible: false as const,
+      relevantToCart: false,
+      discountAmount: 0,
+      eligibleSubtotal: 0,
+      shortfall: 0,
+      unmetReason: `Starts ${new Date(coupon.startsAt).toLocaleDateString("en-IN")}.`,
+      validationError: "This coupon is not yet active.",
+    };
+  }
+
+  if (coupon.expiresAt && new Date(coupon.expiresAt).getTime() < now) {
+    return {
+      eligible: false as const,
+      relevantToCart: false,
+      discountAmount: 0,
+      eligibleSubtotal: 0,
+      shortfall: 0,
+      unmetReason: "Expired.",
+      validationError: "This coupon has expired.",
+    };
+  }
+
+  if (coupon.usageLimit !== null && coupon.usageLimit > 0 && coupon.usedCount >= coupon.usageLimit) {
+    return {
+      eligible: false as const,
+      relevantToCart: false,
+      discountAmount: 0,
+      eligibleSubtotal: 0,
+      shortfall: 0,
+      unmetReason: "Usage limit reached.",
+      validationError: "This coupon has reached its maximum usage limit.",
+    };
+  }
+
+  // Filter items for eligibility using canonical product ID & category resolution
+  let eligibleSubtotal = 0;
+  let hasEligibleItems = false;
+
+  for (const item of items) {
+    const rawPid = item.productId ? String(item.productId).trim() : "";
+    const rawHandle = item.productHandle ? String(item.productHandle).trim() : "";
+    const resolvedPid =
+      (rawPid && idByKey.get(rawPid)) ||
+      (rawPid && idByKey.get(rawPid.toLowerCase())) ||
+      (rawHandle && idByKey.get(rawHandle)) ||
+      (rawHandle && idByKey.get(rawHandle.toLowerCase())) ||
+      rawPid;
+    const candidateIds = Array.from(new Set([resolvedPid, rawPid, rawHandle].filter(Boolean)));
+    const pCat =
+      item.category ||
+      (rawPid && categoryByKey.get(rawPid)) ||
+      (rawPid && categoryByKey.get(rawPid.toLowerCase())) ||
+      (rawHandle && categoryByKey.get(rawHandle)) ||
+      (rawHandle && categoryByKey.get(rawHandle.toLowerCase())) ||
+      (resolvedPid && categoryByKey.get(resolvedPid)) ||
+      "";
+
+    if (candidateIds.some((id) => coupon.excludedProductIds.includes(id))) continue;
+    if (pCat && coupon.excludedCategoryNames.some((c) => c.toLowerCase() === pCat.toLowerCase())) continue;
+
+    let isItemEligible = false;
+    if (coupon.appliesTo === "all") {
+      isItemEligible = true;
+    } else if (coupon.appliesTo === "products") {
+      isItemEligible = candidateIds.some((id) => coupon.productIds.includes(id));
+    } else if (coupon.appliesTo === "categories") {
+      isItemEligible = pCat
+        ? coupon.categoryNames.some((c) => c.toLowerCase() === pCat.toLowerCase())
+        : false;
+    }
+
+    if (isItemEligible) {
+      hasEligibleItems = true;
+      eligibleSubtotal += Number(item.price || 0) * Number(item.quantity || 1);
+    }
+  }
+
+  if (!hasEligibleItems || eligibleSubtotal <= 0) {
+    return {
+      eligible: false as const,
+      relevantToCart: false,
+      discountAmount: 0,
+      eligibleSubtotal: 0,
+      shortfall: 0,
+      unmetReason: "Not valid for items in your bag.",
+      validationError: "This coupon is not valid for the products currently in your bag.",
+    };
+  }
+
+  // First-order check (before minimum order threshold so returning buyers see accurate reason)
+  if (coupon.firstOrderOnly && hasCustomerIdentity && hasPriorOrder) {
+    return {
+      eligible: false as const,
+      relevantToCart: true,
+      discountAmount: 0,
+      eligibleSubtotal,
+      shortfall: 0,
+      unmetReason: "First orders only.",
+      validationError: "This coupon is valid on first orders only.",
+    };
+  }
+
+  // Per-customer redemption limit
+  if (coupon.usagePerCustomer > 0 && hasCustomerIdentity && customerUsageCount >= coupon.usagePerCustomer) {
+    return {
+      eligible: false as const,
+      relevantToCart: true,
+      discountAmount: 0,
+      eligibleSubtotal,
+      shortfall: 0,
+      unmetReason: "Usage limit reached.",
+      validationError: `You have already redeemed this coupon the maximum allowed times (${coupon.usagePerCustomer}).`,
+    };
+  }
+
+  // Minimum order value check (compared against remaining cart subtotal after bundle promos)
+  const cartSubtotal = Math.max(0, Number(subtotal || 0));
+  if (coupon.minimumOrderValue > 0 && cartSubtotal < coupon.minimumOrderValue) {
+    const shortfall = Math.max(1, Math.ceil(coupon.minimumOrderValue - cartSubtotal));
+    return {
+      eligible: false as const,
+      relevantToCart: true,
+      discountAmount: 0,
+      eligibleSubtotal,
+      shortfall,
+      unmetReason: `Add ₹${shortfall.toLocaleString("en-IN")} more to use this coupon`,
+      validationError: `Minimum order value of ₹${coupon.minimumOrderValue.toLocaleString("en-IN")} required (add ₹${shortfall.toLocaleString("en-IN")} more).`,
+    };
+  }
+
+  // Calculate final discount
+  let rawDiscount = 0;
+  if (coupon.discountType === "percentage") {
+    rawDiscount = (eligibleSubtotal * coupon.discountValue) / 100;
+    if (coupon.maximumDiscount !== null && coupon.maximumDiscount > 0) {
+      rawDiscount = Math.min(rawDiscount, coupon.maximumDiscount);
+    }
+  } else {
+    rawDiscount = Math.min(eligibleSubtotal, coupon.discountValue);
+  }
+
+  const finalDiscount = Math.max(0, Math.min(cartSubtotal, Math.round(rawDiscount)));
+  if (finalDiscount <= 0) {
+    return {
+      eligible: false as const,
+      relevantToCart: true,
+      discountAmount: 0,
+      eligibleSubtotal,
+      shortfall: 0,
+      unmetReason: "Not applicable for current bag total.",
+      validationError: "Discount calculation resulted in ₹0 for this cart.",
+    };
+  }
+
+  return {
+    eligible: true as const,
+    relevantToCart: true,
+    discountAmount: finalDiscount,
+    eligibleSubtotal,
+    shortfall: 0,
+    unmetReason: null,
+    validationError: null,
+  };
 }
 
 /**
@@ -272,7 +705,7 @@ export async function validateAndCalculateCoupon(params: {
 }) {
   await ensureCouponsSchema();
   const sql = getSql();
-  const cleanCode = String(params.code || "").toUpperCase().trim();
+  const cleanCode = String(params.code || "").toUpperCase().replace(/\s+/g, "").trim();
 
   if (!cleanCode) {
     return { valid: false as const, error: "Please enter a coupon code." };
@@ -309,149 +742,245 @@ export async function validateAndCalculateCoupon(params: {
   }
 
   const coupon = mapCouponDbRow(rows[0]);
+  const cleanEmail = params.customerEmail ? String(params.customerEmail).toLowerCase().trim() : null;
+  const cleanCustomerId = params.customerId ? String(params.customerId).trim() : null;
+  const hasCustomerIdentity = Boolean(cleanEmail || cleanCustomerId);
 
-  // 2. Active toggle
-  if (!coupon.isActive) {
-    return { valid: false as const, error: "This coupon is currently disabled." };
-  }
+  const prodKeys = params.items
+    .flatMap((i) => [i.productId, i.productHandle])
+    .filter((id): id is string => Boolean(id));
 
-  // 3. Start time
-  const now = Date.now();
-  if (coupon.startsAt && new Date(coupon.startsAt).getTime() > now) {
-    return { valid: false as const, error: "This coupon is not yet active." };
-  }
+  const [{ categoryByKey, idByKey }, usageCounts, hasPriorOrder] = await Promise.all([
+    resolveProductInfoMaps(sql, prodKeys),
+    coupon.usagePerCustomer > 0 && hasCustomerIdentity
+      ? getCustomerUsageCountsByCoupon(sql, cleanEmail, cleanCustomerId)
+      : Promise.resolve(new Map<string, number>()),
+    coupon.firstOrderOnly && hasCustomerIdentity
+      ? checkCustomerHasPriorOrder(sql, cleanEmail, cleanCustomerId)
+      : Promise.resolve(false),
+  ]);
 
-  // 4. Expiry time
-  if (coupon.expiresAt && new Date(coupon.expiresAt).getTime() < now) {
-    return { valid: false as const, error: "This coupon has expired." };
-  }
+  const evalRes = evaluateCouponForCartItems({
+    coupon,
+    items: params.items,
+    subtotal: Number(params.subtotal || 0),
+    categoryByKey,
+    idByKey,
+    customerUsageCount: usageCounts.get(coupon.id) || 0,
+    hasCustomerIdentity,
+    hasPriorOrder,
+  });
 
-  // 5. Total usage limit
-  if (coupon.usageLimit !== null && coupon.usageLimit > 0 && coupon.usedCount >= coupon.usageLimit) {
-    return { valid: false as const, error: "This coupon has reached its maximum usage limit." };
-  }
-
-  // 6. Per-customer usage limit
-  if (coupon.usagePerCustomer > 0 && (params.customerEmail || params.customerId)) {
-    let usageCount = 0;
-    const cleanEmail = params.customerEmail ? params.customerEmail.toLowerCase().trim() : null;
-
-    if (cleanEmail && params.customerId) {
-      const usageRows = await sql`
-        SELECT COUNT(*) as count FROM coupon_usage
-        WHERE coupon_id = ${coupon.id}
-          AND (LOWER(customer_email) = ${cleanEmail} OR customer_id = ${params.customerId})
-      `;
-      usageCount = Number(usageRows?.[0]?.count || 0);
-    } else if (cleanEmail) {
-      const usageRows = await sql`
-        SELECT COUNT(*) as count FROM coupon_usage
-        WHERE coupon_id = ${coupon.id} AND LOWER(customer_email) = ${cleanEmail}
-      `;
-      usageCount = Number(usageRows?.[0]?.count || 0);
-    } else if (params.customerId) {
-      const usageRows = await sql`
-        SELECT COUNT(*) as count FROM coupon_usage
-        WHERE coupon_id = ${coupon.id} AND customer_id = ${params.customerId}
-      `;
-      usageCount = Number(usageRows?.[0]?.count || 0);
-    }
-
-    if (usageCount >= coupon.usagePerCustomer) {
-      return {
-        valid: false as const,
-        error: `You have already redeemed this coupon the maximum allowed times (${coupon.usagePerCustomer}).`,
-      };
-    }
-  }
-
-  // 7. Minimum order value
-  const cartSubtotal = Number(params.subtotal || 0);
-  if (coupon.minimumOrderValue > 0 && cartSubtotal < coupon.minimumOrderValue) {
+  if (!evalRes.eligible) {
     return {
       valid: false as const,
-      error: `Minimum order value of ₹${coupon.minimumOrderValue.toLocaleString("en-IN")} required to apply this coupon.`,
+      error: evalRes.validationError || evalRes.unmetReason || "This coupon cannot be applied to your bag.",
     };
-  }
-
-  // 8. Fetch product categories if needed for category-based filtering
-  const prodIds = params.items.map((i) => i.productId).filter((id): id is string => !!id);
-  const categoryByProdId = new Map<string, string>();
-  if (prodIds.length > 0) {
-    try {
-      const prods = await sql`
-        SELECT id, category FROM products WHERE id::text = ANY(${prodIds}::text[])
-      `;
-      for (const p of prods as any[]) {
-        if (p.category) categoryByProdId.set(String(p.id), String(p.category));
-      }
-    } catch {
-      // fallback
-    }
-  }
-
-  // 9. Filter items for eligibility
-  let eligibleSubtotal = 0;
-  let hasEligibleItems = false;
-
-  for (const item of params.items) {
-    const pId = item.productId ? String(item.productId) : "";
-    const pCat = item.category || (pId ? categoryByProdId.get(pId) : null) || "";
-
-    // Check exclusion
-    if (pId && coupon.excludedProductIds.includes(pId)) continue;
-    if (pCat && coupon.excludedCategoryNames.some((c) => c.toLowerCase() === pCat.toLowerCase())) continue;
-
-    // Check inclusion rules
-    let isItemEligible = false;
-    if (coupon.appliesTo === "all") {
-      isItemEligible = true;
-    } else if (coupon.appliesTo === "products") {
-      isItemEligible = pId ? coupon.productIds.includes(pId) : false;
-    } else if (coupon.appliesTo === "categories") {
-      isItemEligible = pCat ? coupon.categoryNames.some((c) => c.toLowerCase() === pCat.toLowerCase()) : false;
-    }
-
-    if (isItemEligible) {
-      hasEligibleItems = true;
-      eligibleSubtotal += Number(item.price || 0) * Number(item.quantity || 1);
-    }
-  }
-
-  if (!hasEligibleItems || eligibleSubtotal <= 0) {
-    return {
-      valid: false as const,
-      error: "This coupon is not valid for the products currently in your bag.",
-    };
-  }
-
-  // 10. Calculate discount
-  let rawDiscount = 0;
-  if (coupon.discountType === "percentage") {
-    rawDiscount = (eligibleSubtotal * coupon.discountValue) / 100;
-    if (coupon.maximumDiscount !== null && coupon.maximumDiscount > 0) {
-      rawDiscount = Math.min(rawDiscount, coupon.maximumDiscount);
-    }
-  } else {
-    rawDiscount = Math.min(eligibleSubtotal, coupon.discountValue);
-  }
-
-  // Prevent discount from exceeding total subtotal or going below 0
-  const finalDiscount = Math.max(0, Math.min(cartSubtotal, Math.round(rawDiscount)));
-
-  if (finalDiscount <= 0) {
-    return { valid: false as const, error: "Discount calculation resulted in ₹0 for this cart." };
   }
 
   return {
     valid: true as const,
     coupon,
-    discountAmount: finalDiscount,
-    eligibleSubtotal,
-    cartSubtotal,
-    finalSubtotal: Math.max(0, cartSubtotal - finalDiscount),
+    discountAmount: evalRes.discountAmount,
+    eligibleSubtotal: evalRes.eligibleSubtotal,
+    cartSubtotal: Math.max(0, Number(params.subtotal || 0)),
+    finalSubtotal: Math.max(0, Math.max(0, Number(params.subtotal || 0)) - evalRes.discountAmount),
   };
 }
+
+// ------------------------------------------------------------------------------------------------
+// CLIENT / CHECKOUT & PDP ENDPOINTS
+// ------------------------------------------------------------------------------------------------
+
+async function getActivePublicCoupons(sql: any, now = Date.now()): Promise<CouponRecord[]> {
+  const allCoupons = await getAllNonDeletedCouponsCached(sql);
+  return allCoupons.filter((c) => {
+    if (!c.showToShoppers || !c.isActive || c.deletedAt) return false;
+    if (c.startsAt && new Date(c.startsAt).getTime() > now) return false;
+    if (c.expiresAt && new Date(c.expiresAt).getTime() < now) return false;
+    if (c.usageLimit !== null && c.usageLimit > 0 && c.usedCount >= c.usageLimit) return false;
+    return true;
+  });
+}
+
+export async function getPublicProductCouponsCore(data: {
+  productId?: string | null;
+  productHandle?: string | null;
+  category?: string | null;
+  variantPrice?: number | null;
+}): Promise<PublicProductCoupon[]> {
+  await ensureCouponsSchema();
+  const sql = getSql();
+  const activePublic = await getActivePublicCoupons(sql);
+  if (activePublic.length === 0) return [];
+
+  const lookupKeys = [data.productId, data.productHandle].filter((v): v is string => Boolean(v));
+  const { categoryByKey, idByKey } = await resolveProductInfoMaps(sql, lookupKeys);
+
+  const resolvedId =
+    (data.productId && (idByKey.get(data.productId) || idByKey.get(data.productId.toLowerCase()))) ||
+    (data.productHandle && (idByKey.get(data.productHandle) || idByKey.get(data.productHandle.toLowerCase()))) ||
+    data.productId ||
+    "";
+  const candidateIds = Array.from(
+    new Set([resolvedId, data.productId, data.productHandle].filter((x): x is string => Boolean(x))),
+  );
+  const resolvedCategory =
+    data.category ||
+    (data.productId && (categoryByKey.get(data.productId) || categoryByKey.get(data.productId.toLowerCase()))) ||
+    (data.productHandle &&
+      (categoryByKey.get(data.productHandle) || categoryByKey.get(data.productHandle.toLowerCase()))) ||
+    "";
+
+  const applicable = activePublic.filter((c) => {
+    if (candidateIds.length > 0 && candidateIds.some((id) => c.excludedProductIds.includes(id))) {
+      return false;
+    }
+    if (
+      resolvedCategory &&
+      c.excludedCategoryNames.some((cat) => cat.toLowerCase() === resolvedCategory.toLowerCase())
+    ) {
+      return false;
+    }
+
+    if (c.appliesTo === "products") {
+      return candidateIds.length > 0 && candidateIds.some((id) => c.productIds.includes(id));
+    }
+    if (c.appliesTo === "categories") {
+      return (
+        Boolean(resolvedCategory) &&
+        c.categoryNames.some((cat) => cat.toLowerCase() === resolvedCategory.toLowerCase())
+      );
+    }
+    return true;
+  });
+
+  return applicable.map((c) => ({
+    id: c.id,
+    code: c.code,
+    discountLabel: formatCouponDiscountLabel(c),
+    title: c.name,
+    description: c.description,
+    conditionText: formatCouponConditionText(c),
+    minimumOrderValue: c.minimumOrderValue,
+    maximumDiscount: c.maximumDiscount,
+    firstOrderOnly: c.firstOrderOnly,
+    expiresAt: c.expiresAt,
+  }));
+}
+
+/**
+ * Returns ONLY public (`showToShoppers = true`) active coupons applicable to a product page.
+ * Private codes (`showToShoppers = false`) are strictly excluded.
+ */
+export const getPublicProductCoupons = createServerFn({ method: "POST" })
+  .inputValidator((d: {
+    productId?: string | null;
+    productHandle?: string | null;
+    category?: string | null;
+    variantPrice?: number | null;
+  }) => ({
+    productId: d?.productId ? String(d.productId).trim() : null,
+    productHandle: d?.productHandle ? String(d.productHandle).trim() : null,
+    category: d?.category ? String(d.category).trim() : null,
+    variantPrice: d?.variantPrice !== undefined && d?.variantPrice !== null ? Number(d.variantPrice) : null,
+  }))
+  .handler(async ({ data }): Promise<PublicProductCoupon[]> => getPublicProductCouponsCore(data));
+
+export async function getPublicCheckoutCouponsCore(data: {
+  subtotal: number;
+  items: CouponCartItemInput[];
+  customerEmail?: string | null;
+  customerId?: string | null;
+}): Promise<PublicCheckoutCoupon[]> {
+  await ensureCouponsSchema();
+  const sql = getSql();
+  const now = Date.now();
+  const activePublic = await getActivePublicCoupons(sql, now);
+
+  if (activePublic.length === 0 || data.items.length === 0) return [];
+
+  const cleanEmail = data.customerEmail ? data.customerEmail.toLowerCase().trim() : null;
+  const cleanCustomerId = data.customerId ? data.customerId.trim() : null;
+  const hasCustomerIdentity = Boolean(cleanEmail || cleanCustomerId);
+  const needsPriorOrderCheck = activePublic.some((c) => c.firstOrderOnly) && hasCustomerIdentity;
+  const prodKeys = data.items
+    .flatMap((i) => [i.productId, i.productHandle])
+    .filter((v): v is string => Boolean(v));
+
+  const [{ categoryByKey, idByKey }, usageCounts, hasPriorOrder] = await Promise.all([
+    resolveProductInfoMaps(sql, prodKeys),
+    hasCustomerIdentity
+      ? getCustomerUsageCountsByCoupon(sql, cleanEmail, cleanCustomerId)
+      : Promise.resolve(new Map<string, number>()),
+    needsPriorOrderCheck
+      ? checkCustomerHasPriorOrder(sql, cleanEmail, cleanCustomerId)
+      : Promise.resolve(false),
+  ]);
+
+  const evaluated: PublicCheckoutCoupon[] = [];
+  for (const c of activePublic) {
+    const res = evaluateCouponForCartItems({
+      coupon: c,
+      items: data.items,
+      subtotal: data.subtotal,
+      categoryByKey,
+      idByKey,
+      customerUsageCount: usageCounts.get(c.id) || 0,
+      hasCustomerIdentity,
+      hasPriorOrder,
+      nowMs: now,
+    });
+
+    if (!res.relevantToCart) continue;
+
+    evaluated.push({
+      id: c.id,
+      code: c.code,
+      discountLabel: formatCouponDiscountLabel(c),
+      title: c.name,
+      description: c.description,
+      conditionText: formatCouponConditionText(c),
+      minimumOrderValue: c.minimumOrderValue,
+      maximumDiscount: c.maximumDiscount,
+      firstOrderOnly: c.firstOrderOnly,
+      expiresAt: c.expiresAt,
+      eligible: res.eligible,
+      estimatedDiscount: res.discountAmount,
+      unmetReason: res.unmetReason,
+      shortfall: res.shortfall,
+    });
+  }
+
+  evaluated.sort((a, b) => {
+    if (a.eligible !== b.eligible) return a.eligible ? -1 : 1;
+    if (a.eligible && b.eligible) return b.estimatedDiscount - a.estimatedDiscount;
+    if (a.shortfall > 0 && b.shortfall > 0) return a.shortfall - b.shortfall;
+    if (a.shortfall > 0 !== b.shortfall > 0) return a.shortfall > 0 ? -1 : 1;
+    return a.code.localeCompare(b.code);
+  });
+
+  return evaluated;
+}
+
+/**
+ * Returns ONLY public (`showToShoppers = true`) active coupons relevant to the checkout cart,
+ * evaluated with the exact server eligibility & discount rules.
+ * Private codes (`showToShoppers = false`) are NEVER exposed in this list.
+ */
+export const getPublicCheckoutCoupons = createServerFn({ method: "POST" })
+  .inputValidator((d: {
+    subtotal: number;
+    items: CouponCartItemInput[];
+    customerEmail?: string | null;
+    customerId?: string | null;
+  }) => ({
+    subtotal: Number(d?.subtotal || 0),
+    items: Array.isArray(d?.items) ? d.items : [],
+    customerEmail: d?.customerEmail ? String(d.customerEmail).trim() : null,
+    customerId: d?.customerId ? String(d.customerId).trim() : null,
+  }))
+  .handler(async ({ data }): Promise<PublicCheckoutCoupon[]> => getPublicCheckoutCouponsCore(data));
 
 // ------------------------------------------------------------------------------------------------
 // CLIENT / CHECKOUT ENDPOINTS
@@ -672,6 +1201,8 @@ export type AdminCouponInput = {
   startsAt?: string | null;
   expiresAt?: string | null;
   isActive?: boolean;
+  firstOrderOnly?: boolean;
+  showToShoppers?: boolean;
   appliesTo?: CouponAppliesTo;
   productIds?: string[];
   categoryNames?: string[];
@@ -723,6 +1254,8 @@ export const adminCreateCoupon = createServerFn({ method: "POST" })
       startsAt: safeDateIso(d.startsAt),
       expiresAt: safeDateIso(d.expiresAt),
       isActive: d.isActive !== false,
+      firstOrderOnly: Boolean(d.firstOrderOnly),
+      showToShoppers: d.showToShoppers !== false,
       appliesTo: (d.appliesTo as CouponAppliesTo) || "all",
       productIds: Array.isArray(d.productIds) ? d.productIds : [],
       categoryNames: Array.isArray(d.categoryNames) ? d.categoryNames : [],
@@ -769,31 +1302,35 @@ export const adminCreateCoupon = createServerFn({ method: "POST" })
         INSERT INTO coupons (
           id, code, name, description, discount_type, discount_value,
           minimum_order_value, maximum_discount, usage_limit, usage_per_customer, used_count,
-          starts_at, expires_at, is_active, applies_to, product_ids, category_names,
+          starts_at, expires_at, is_active, first_order_only, show_to_shoppers,
+          applies_to, product_ids, category_names,
           excluded_product_ids, excluded_category_names, created_by, created_at, updated_at
         ) VALUES (
           ${id}, ${data.code}, ${data.name}, ${data.description}, ${data.discountType}, ${data.discountValue},
           ${data.minimumOrderValue}, ${data.maximumDiscount}, ${data.usageLimit}, ${data.usagePerCustomer}, 0,
-          ${data.startsAt}, ${data.expiresAt}, ${data.isActive}, ${data.appliesTo},
+          ${data.startsAt}, ${data.expiresAt}, ${data.isActive}, ${data.firstOrderOnly ? 1 : 0}, ${data.showToShoppers ? 1 : 0},
+          ${data.appliesTo},
           ${JSON.stringify(data.productIds)}::jsonb, ${JSON.stringify(data.categoryNames)}::jsonb,
           ${JSON.stringify(data.excludedProductIds)}::jsonb, ${JSON.stringify(data.excludedCategoryNames)}::jsonb,
           ${adminEmail}, NOW(), NOW()
         );
       `;
     } catch (insertErr: any) {
-      if (String(insertErr?.message || "").includes("does not exist")) {
+      if (String(insertErr?.message || "").includes("does not exist") || String(insertErr?.message || "").includes("column")) {
         _couponSchemaEnsured = false;
         await ensureCouponsSchema();
         await sql`
           INSERT INTO coupons (
             id, code, name, description, discount_type, discount_value,
             minimum_order_value, maximum_discount, usage_limit, usage_per_customer, used_count,
-            starts_at, expires_at, is_active, applies_to, product_ids, category_names,
+            starts_at, expires_at, is_active, first_order_only, show_to_shoppers,
+            applies_to, product_ids, category_names,
             excluded_product_ids, excluded_category_names, created_by, created_at, updated_at
           ) VALUES (
             ${id}, ${data.code}, ${data.name}, ${data.description}, ${data.discountType}, ${data.discountValue},
             ${data.minimumOrderValue}, ${data.maximumDiscount}, ${data.usageLimit}, ${data.usagePerCustomer}, 0,
-            ${data.startsAt}, ${data.expiresAt}, ${data.isActive}, ${data.appliesTo},
+            ${data.startsAt}, ${data.expiresAt}, ${data.isActive}, ${data.firstOrderOnly ? 1 : 0}, ${data.showToShoppers ? 1 : 0},
+            ${data.appliesTo},
             ${JSON.stringify(data.productIds)}::jsonb, ${JSON.stringify(data.categoryNames)}::jsonb,
             ${JSON.stringify(data.excludedProductIds)}::jsonb, ${JSON.stringify(data.excludedCategoryNames)}::jsonb,
             ${adminEmail}, NOW(), NOW()
@@ -804,9 +1341,13 @@ export const adminCreateCoupon = createServerFn({ method: "POST" })
       }
     }
 
+    invalidateCouponCache();
+    invalidateCatalogCache();
     await logAudit(context as any, "coupon.create", "coupon", id, {
       code: data.code,
       discount: `${data.discountValue}${data.discountType === "percentage" ? "%" : " INR"}`,
+      firstOrderOnly: data.firstOrderOnly,
+      showToShoppers: data.showToShoppers,
     });
 
     return { ok: true, id, code: data.code };
@@ -854,6 +1395,8 @@ export const adminUpdateCoupon = createServerFn({ method: "POST" })
       startsAt: safeDateIso(d.startsAt),
       expiresAt: safeDateIso(d.expiresAt),
       isActive: d.isActive !== false,
+      firstOrderOnly: Boolean(d.firstOrderOnly),
+      showToShoppers: d.showToShoppers !== false,
       appliesTo: (d.appliesTo as CouponAppliesTo) || "all",
       productIds: Array.isArray(d.productIds) ? d.productIds : [],
       categoryNames: Array.isArray(d.categoryNames) ? d.categoryNames : [],
@@ -905,6 +1448,8 @@ export const adminUpdateCoupon = createServerFn({ method: "POST" })
         starts_at = ${data.startsAt},
         expires_at = ${data.expiresAt},
         is_active = ${data.isActive},
+        first_order_only = ${data.firstOrderOnly ? 1 : 0},
+        show_to_shoppers = ${data.showToShoppers ? 1 : 0},
         applies_to = ${data.appliesTo},
         product_ids = ${JSON.stringify(data.productIds)}::jsonb,
         category_names = ${JSON.stringify(data.categoryNames)}::jsonb,
@@ -914,8 +1459,12 @@ export const adminUpdateCoupon = createServerFn({ method: "POST" })
       WHERE id = ${data.id}
     `;
 
+    invalidateCouponCache();
+    invalidateCatalogCache();
     await logAudit(context as any, "coupon.edit", "coupon", data.id, {
       code: data.code,
+      firstOrderOnly: data.firstOrderOnly,
+      showToShoppers: data.showToShoppers,
     });
 
     return { ok: true, id: data.id };
@@ -952,6 +1501,8 @@ export const adminToggleCouponActive = createServerFn({ method: "POST" })
       }
     }
 
+    invalidateCouponCache();
+    invalidateCatalogCache();
     await logAudit(context as any, "coupon.toggle", "coupon", data.id, {
       isActive: data.isActive,
     });
@@ -988,6 +1539,8 @@ export const adminDeleteCoupon = createServerFn({ method: "POST" })
       }
     }
 
+    invalidateCouponCache();
+    invalidateCatalogCache();
     await logAudit(context as any, "coupon.delete", "coupon", data.id, {});
 
     return { ok: true, id: data.id };

@@ -4,6 +4,16 @@ This document tracks completed engineering tasks, the files modified, verificati
 
 ---
 
+## Task 23: Available Coupons Discovery (Product Pages & Checkout), First-Order & Private Coupon Controls
+- **Date**: 2026-12-11
+- **Objective**: Allow shoppers to discover active public coupons on product detail pages (with accessible copy-to-clipboard + conditions) and view/apply eligible or unlockable public coupons at checkout (alongside manual entry for private codes, validate-before-replace switching, and automatic cart/identity re-evaluation), backed by unified server-side rules and Admin `Show to Shoppers` & `First-Order Only` controls.
+- **Files Modified/Created**:
+  - Created: `migrations/0015_coupons_visibility_first_order.sql`, `src/components/product/product-available-coupons.tsx`, `scripts/test-coupons-discovery.ts`.
+  - Modified: `src/lib/db.ts`, `src/lib/coupons.functions.ts`, `src/lib/orders.functions.ts`, `src/routes/product.$handle.tsx`, `src/routes/checkout.tsx`, `src/routes/_authenticated/admin/coupons.lazy.tsx`, `docs/DATABASE_SCHEMA.md`, `docs/DATABASE_MIGRATIONS.md`, `docs/ADMIN_DASHBOARD.md`, `docs/CHANGELOG.md`, `docs/TASK_HISTORY.md`.
+- **Verification**: Verified via `npx tsc --noEmit`, `npx tsx scripts/test-coupons-discovery.ts`, `npx tsx scripts/test-store-settings.ts`, `npx tsx scripts/test-denim-and-bundles.ts`, ESLint on new files (`product-available-coupons.tsx`, `test-coupons-discovery.ts`), `npm run build`, and live SSR HTTP 200 checks on `/product/satoru-gojo-anime-graphic-t-shirt`, `/checkout`, and `/admin/coupons`. Chrome DevTools browser checks were skipped because `DevToolsActivePort` was unavailable on the local Chrome session.
+
+---
+
 ## Task 22: Fix "System & Store Settings" Database Schema, Binding, and Persistence Errors
 - **Date**: 2026-12-08
 - **Objective**: Audit and resolve database/table/binding errors in the Admin Panel **System & Store Settings** (`/admin/settings`) and connected diagnostics (`/admin/health`), ensuring full end-to-end persistence on Cloudflare D1, Neon PostgreSQL, and local mock environments.

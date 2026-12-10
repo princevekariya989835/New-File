@@ -22,6 +22,7 @@ Migrations MUST always be executed in strict numerical sequence:
 | **`0007_reviews_admin_columns.sql`** | Review moderation and audit columns | Ensures `admin_note` and `is_sample` columns and status/sample indices exist on the `reviews` table. |
 | **`0013_product_limited_edition.sql`** | Limited Edition archive drops column | Adds `is_limited_edition` column and index on `products`. |
 | **`0014_store_settings_complete.sql`** | Complete System & Store Settings schema + seed | Ensures `store_settings` table exists with all 12 GST/Tax, Invoicing, Signatory, and catalog tombstone columns and idempotently seeds the `'default'` configuration row. |
+| **`0015_coupons_visibility_first_order.sql`** | Public coupon visibility & first-order rules | Adds `first_order_only` and `show_to_shoppers` columns plus `idx_coupons_public_active` index on `coupons` for product/checkout coupon discovery and private promo codes. |
 
 ---
 

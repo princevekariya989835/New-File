@@ -16,6 +16,7 @@ import {
   Copy,
   Check,
   Eye,
+  EyeOff,
   Edit2,
   Trash2,
   RotateCcw,
@@ -79,6 +80,8 @@ const PRESET_CATEGORIES = [
   "Heavyweight Tees",
   "Graphic Tees",
   "Hoodies & Sweatshirts",
+  "Denim",
+  "Bottomwear",
   "Custom Design",
 ];
 
@@ -121,6 +124,21 @@ function AdminCouponsPage() {
     staleTime: 5 * 60 * 1000,
   });
 
+  const availableCategories = useMemo(() => {
+    const merged = new Set<string>(PRESET_CATEGORIES);
+    for (const p of products as any[]) {
+      if (p?.category && typeof p.category === "string" && p.category.trim()) {
+        merged.add(p.category.trim());
+      }
+    }
+    for (const c of coupons) {
+      for (const cat of c.categoryNames || []) {
+        if (cat && cat.trim()) merged.add(cat.trim());
+      }
+    }
+    return Array.from(merged);
+  }, [products, coupons]);
+
   // UI state
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -150,6 +168,8 @@ function AdminCouponsPage() {
   const [hasExpiry, setHasExpiry] = useState(true);
   const [expiresAt, setExpiresAt] = useState("");
   const [isActive, setIsActive] = useState(true);
+  const [firstOrderOnly, setFirstOrderOnly] = useState(false);
+  const [showToShoppers, setShowToShoppers] = useState(true);
   const [appliesTo, setAppliesTo] = useState<CouponAppliesTo>("all");
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
   const [selectedCategoryNames, setSelectedCategoryNames] = useState<string[]>([]);
@@ -174,6 +194,8 @@ function AdminCouponsPage() {
       toast.success(vars.id ? "Coupon updated successfully" : "Coupon created successfully");
       qc.invalidateQueries({ queryKey: ["admin", "coupons"] });
       qc.invalidateQueries({ queryKey: ["admin", "coupon-stats"] });
+      qc.invalidateQueries({ queryKey: ["public", "product-coupons"] });
+      qc.invalidateQueries({ queryKey: ["public", "checkout-coupons"] });
       setFormOpen(false);
       resetForm();
     },
@@ -188,6 +210,8 @@ function AdminCouponsPage() {
       toast.success(res.isActive ? "Coupon activated" : "Coupon disabled");
       qc.invalidateQueries({ queryKey: ["admin", "coupons"] });
       qc.invalidateQueries({ queryKey: ["admin", "coupon-stats"] });
+      qc.invalidateQueries({ queryKey: ["public", "product-coupons"] });
+      qc.invalidateQueries({ queryKey: ["public", "checkout-coupons"] });
     },
     onError: (e: Error) => {
       toast.error(e.message || "Failed to update status");
@@ -200,6 +224,8 @@ function AdminCouponsPage() {
       toast.success("Coupon archived successfully");
       qc.invalidateQueries({ queryKey: ["admin", "coupons"] });
       qc.invalidateQueries({ queryKey: ["admin", "coupon-stats"] });
+      qc.invalidateQueries({ queryKey: ["public", "product-coupons"] });
+      qc.invalidateQueries({ queryKey: ["public", "checkout-coupons"] });
       setDeletingId(null);
     },
     onError: (e: Error) => {
@@ -224,6 +250,8 @@ function AdminCouponsPage() {
     setHasExpiry(true);
     setExpiresAt("");
     setIsActive(true);
+    setFirstOrderOnly(false);
+    setShowToShoppers(true);
     setAppliesTo("all");
     setSelectedProductIds([]);
     setSelectedCategoryNames([]);
@@ -256,6 +284,8 @@ function AdminCouponsPage() {
     setHasExpiry(c.expiresAt !== null);
     setExpiresAt(c.expiresAt ? c.expiresAt.slice(0, 16) : "");
     setIsActive(c.isActive);
+    setFirstOrderOnly(Boolean(c.firstOrderOnly));
+    setShowToShoppers(c.showToShoppers !== false);
     setAppliesTo(c.appliesTo);
     setSelectedProductIds(c.productIds || []);
     setSelectedCategoryNames(c.categoryNames || []);
@@ -296,6 +326,8 @@ function AdminCouponsPage() {
       startsAt: startsAt ? new Date(startsAt).toISOString() : null,
       expiresAt: hasExpiry && expiresAt ? new Date(expiresAt).toISOString() : null,
       isActive,
+      firstOrderOnly,
+      showToShoppers,
       appliesTo,
       productIds: appliesTo === "products" ? selectedProductIds : [],
       categoryNames: appliesTo === "categories" ? selectedCategoryNames : [],
@@ -532,7 +564,7 @@ function AdminCouponsPage() {
                       <td className="py-4 px-4">
                         <div className="flex items-start gap-2.5">
                           <div className="space-y-1">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-mono font-bold text-sm tracking-wider text-foreground bg-secondary/80 px-2 py-0.5 rounded-lg border border-border">
                                 {c.code}
                               </span>
@@ -547,6 +579,22 @@ function AdminCouponsPage() {
                                   <Copy className="h-3.5 w-3.5" />
                                 )}
                               </button>
+                              {!c.showToShoppers ? (
+                                <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-500">
+                                  <EyeOff className="h-2.5 w-2.5" />
+                                  Private
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded-md border border-border bg-secondary/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                  <Eye className="h-2.5 w-2.5" />
+                                  Public
+                                </span>
+                              )}
+                              {c.firstOrderOnly && (
+                                <span className="inline-flex items-center rounded-md border border-brand-red/30 bg-brand-red/10 px-1.5 py-0.5 text-[10px] font-semibold text-brand-red">
+                                  1st Order
+                                </span>
+                              )}
                             </div>
                             <p className="font-medium text-xs text-foreground/90">{c.name}</p>
                             {c.description && (
@@ -1010,7 +1058,7 @@ function AdminCouponsPage() {
                   <div className="p-3.5 rounded-xl border border-border bg-secondary/30 space-y-2">
                     <Label className="text-xs font-semibold">Select Eligible Categories:</Label>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
-                      {PRESET_CATEGORIES.map((cat) => {
+                      {availableCategories.map((cat) => {
                         const checked = selectedCategoryNames.includes(cat);
                         return (
                           <label
@@ -1113,17 +1161,55 @@ function AdminCouponsPage() {
               </div>
             </div>
 
-            {/* Section 6: Active Status Toggle */}
-            <div className="flex items-center justify-between p-3.5 rounded-xl border border-border bg-secondary/30">
-              <div className="space-y-0.5">
-                <Label htmlFor="active-toggle" className="font-semibold text-sm cursor-pointer">
-                  Activate Coupon
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  If disabled, customers cannot use this code at checkout.
-                </p>
+            {/* Section 6: Eligibility & Shopper Visibility */}
+            <div className="space-y-3">
+              <h4 className="text-xs uppercase font-bold tracking-wider text-muted-foreground border-b border-border pb-1.5">
+                Visibility &amp; Customer Rules
+              </h4>
+
+              <div className="flex items-center justify-between p-3.5 rounded-xl border border-border bg-secondary/30">
+                <div className="space-y-0.5 pr-4">
+                  <Label htmlFor="show-to-shoppers-toggle" className="font-semibold text-sm cursor-pointer">
+                    Show to Shoppers
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    List this coupon in &ldquo;Available Coupons&rdquo; on product pages and checkout. Turn off for private codes entered manually.
+                  </p>
+                </div>
+                <Switch
+                  id="show-to-shoppers-toggle"
+                  checked={showToShoppers}
+                  onCheckedChange={setShowToShoppers}
+                />
               </div>
-              <Switch id="active-toggle" checked={isActive} onCheckedChange={setIsActive} />
+
+              <div className="flex items-center justify-between p-3.5 rounded-xl border border-border bg-secondary/30">
+                <div className="space-y-0.5 pr-4">
+                  <Label htmlFor="first-order-toggle" className="font-semibold text-sm cursor-pointer">
+                    First-Order Only
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    Restrict eligibility to customers placing their very first non-cancelled order.
+                  </p>
+                </div>
+                <Switch
+                  id="first-order-toggle"
+                  checked={firstOrderOnly}
+                  onCheckedChange={setFirstOrderOnly}
+                />
+              </div>
+
+              <div className="flex items-center justify-between p-3.5 rounded-xl border border-border bg-secondary/30">
+                <div className="space-y-0.5 pr-4">
+                  <Label htmlFor="active-toggle" className="font-semibold text-sm cursor-pointer">
+                    Activate Coupon
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    If disabled, customers cannot use this code at checkout.
+                  </p>
+                </div>
+                <Switch id="active-toggle" checked={isActive} onCheckedChange={setIsActive} />
+              </div>
             </div>
 
             <DialogFooter className="gap-2 pt-2">
@@ -1278,6 +1364,18 @@ function AdminCouponsPage() {
                     • Expires:{" "}
                     <strong className="text-foreground">
                       {detailsData.coupon.expiresAt ? dateTime(detailsData.coupon.expiresAt) : "No expiry"}
+                    </strong>
+                  </div>
+                  <div>
+                    • Shopper Visibility:{" "}
+                    <strong className="text-foreground">
+                      {detailsData.coupon.showToShoppers !== false ? "Public (Shown to shoppers)" : "Private (Manual entry only)"}
+                    </strong>
+                  </div>
+                  <div>
+                    • Customer Eligibility:{" "}
+                    <strong className="text-foreground">
+                      {detailsData.coupon.firstOrderOnly ? "First orders only" : "All customers"}
                     </strong>
                   </div>
                 </div>

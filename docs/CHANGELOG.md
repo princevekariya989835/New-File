@@ -4,7 +4,23 @@ All notable architecture, database, and system modifications are recorded in thi
 
 ---
 
-## [Current Release] — 2026-12-08
+## [Current Release] — 2026-12-11
+
+### Available Coupons Discovery (PDP & Checkout) + Private Codes & First-Order Eligibility
+- **Database Migration & Backend Coupon Engine (`migrations/0015_coupons_visibility_first_order.sql`, `src/lib/db.ts`, `src/lib/coupons.functions.ts`, `src/lib/orders.functions.ts`)**:
+  - Added `first_order_only` (`INTEGER DEFAULT 0`) and `show_to_shoppers` (`INTEGER DEFAULT 1`) columns and `idx_coupons_public_active` index on `coupons`, with runtime idempotent schema assurance across Neon PostgreSQL, Cloudflare D1, and local `mockSql` (including prior-order checks, `coupon_usage` tracking, and `DELETE`/`UPDATE coupons`).
+  - Added `invalidateCouponCache()`, `getPublicProductCoupons` / `getPublicProductCouponsCore`, and `getPublicCheckoutCoupons` / `getPublicCheckoutCouponsCore` sharing the server-authoritative `evaluateCouponForCartItems` eligibility and discount calculator across PDP, Checkout, and Order Creation (`computeAuthoritativeOrderTotals`, `placeOrder`, `createOnlineOrder`, `verifyOnlineOrderPayment`).
+  - Enforced strict isolation so private codes (`show_to_shoppers = false`), expired, disabled, scheduled, or limit-exhausted coupons never appear in public storefront responses while private codes still validate manually at Checkout.
+- **Product Page (`src/components/product/product-available-coupons.tsx`, `src/routes/product.$handle.tsx`)**:
+  - Added clean white/black/thin-gray **Available Coupons** card directly below the Add to Cart / Buy Now CTA displaying active public coupons applicable to the product/category/order, key conditions, helper text `"Enter your code at checkout."`, accessible `"Copy code"` -> `"Copied"` feedback with off-button `role="status"` (`aria-live="polite"`) announcements, and auto-hide when 0 applicable coupons exist.
+- **Checkout (`src/routes/checkout.tsx`)**:
+  - Added **Available Coupons** list near the order summary showing eligible public offers with 1-click **Apply** buttons and inline unlock/ineligibility messages (`"Add ₹X more to use this coupon"`, `"First orders only."`), kept the manual `"Enter coupon code"` box for public & private codes, enabled validate-before-replace single-coupon switching, added clean **Remove** action, and added automatic eligibility re-evaluation whenever cart items, quantities, bundle discounts, or customer identity/email change.
+- **Admin Coupons Panel (`src/routes/_authenticated/admin/coupons.lazy.tsx`)**:
+  - Added **Show to Shoppers** (`showToShoppers`), **First-Order Only** (`firstOrderOnly`), dynamic product categories merge (including Denim/Bottomwear), table visibility badges (`Public`/`Private`, `1st Order`), details modal constraints, and storefront query cache invalidation.
+
+---
+
+## [Previous Release] — 2026-12-08
 
 ### System & Store Settings Database Schema, Cloudflare D1 Binding & End-to-End Persistence Fix
 - **Database Migration & Worker Env Types**:
