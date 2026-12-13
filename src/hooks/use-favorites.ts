@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "./use-auth";
 import { toast } from "sonner";
+import { trackWishlistAdded } from "@/lib/visitor-tracker";
 import {
   addFavorite,
   getMyFavorites,
@@ -157,6 +158,7 @@ export function useFavorites() {
             headers: { Authorization: `Bearer ${token}` },
           });
           if (newFav && newFav.id) {
+            trackWishlistAdded({ productId: product.handle, productTitle: product.title });
             const nextList = [newFav, ...currentList];
             _cachedFavorites = nextList;
             notifyFavListeners(nextList);

@@ -63,6 +63,11 @@ This reference documents the external HTTP endpoints and core backend server fun
 - **Auth**: Secret verification via `ZIPPYY_WEBHOOK_SECRET`.
 - **Handled Events**: Ingests status transitions (`PICKED_UP`, `IN_TRANSIT`, `OUT_FOR_DELIVERY`, `DELIVERED`, `RTO`). Logs event into `shipment_tracking_events` and syncs order status.
 
+### 3.3 Visitor Analytics First-Party Bridge (`src/routes/api/analytics.*`, `src/lib/visitor-analytics.functions.ts`)
+- **`POST /api/analytics/track`**: Non-blocking consent-gated ingestion proxy (`ANALYTICS_ENABLED=true`, `riotous_cookie_consent=all`, excludes bots & admin staff, derives pseudonymous `customerRef` on server, forwards signed HMAC-SHA256 batch to Account 2 `riotous-analytics` via `waitUntil`).
+- **`POST /api/analytics/privacy`**: Deletes caller's own consented visitor/session analytics records and clears `riotous_vid`/`riotous_sid`.
+- **Admin Dashboard RPCs (`visitor-analytics.functions.ts`)**: `adminGetVisitorOverview`, `adminGetLiveVisitors`, `adminGetVisitorHistory`, `adminGetCustomerJourney`, `adminGetProductAnalytics`, `adminGetTrafficSources`, `adminGetAbandonedCarts`, `adminGetConversionFunnel`, `adminGetAnalyticsStorage`, `adminUpdateAnalyticsSettings`, `adminRunAnalyticsMaintenance`, `adminDeleteVisitorAnalytics` (`requireAuth` + `assertAdmin(context, "analytics", ...)`).
+
 ---
 
 ## 4. Core TanStack Start Server Functions Catalog

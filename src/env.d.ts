@@ -42,6 +42,9 @@ export interface Env {
   DATABASE_URL?: string;
   AUTH_SECRET?: string;
   SITE_URL?: string;
+  ANALYTICS_API_URL?: string;
+  ANALYTICS_SECRET?: string;
+  ANALYTICS_ENABLED?: string;
   EMAIL_FROM?: string;
   EMAIL_MODE?: string;
   BREVO_API_KEY?: string;

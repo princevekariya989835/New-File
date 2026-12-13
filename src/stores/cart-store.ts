@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { saveMyCart } from "@/lib/cart.functions";
+import { trackAddedToCart, trackRemovedFromCart } from "@/lib/visitor-tracker";
 
 export interface CartItem {
   /** Stable key: `${productId}|${size}|${color}` (custom designs append the design id). */
@@ -98,6 +99,27 @@ export const useCartStore = create<CartStore>()(
               )
             : [...currentItems, item];
           set({ items });
+          const nextValue = items.reduce(
+            (s, i) => s + (parseFloat(i?.price?.amount || "0") || 0) * (Number(i?.quantity) || 1),
+            0,
+          );
+          const nextCount = items.reduce((s, i) => s + (Number(i?.quantity) || 1), 0);
+          trackAddedToCart({
+            productId: item.productId,
+            productTitle: item.productTitle,
+            size: item.selectedOptions?.find((o) => o.name.toLowerCase() === "size")?.value ?? null,
+            color: item.selectedOptions?.find((o) => o.name.toLowerCase() === "color")?.value ?? null,
+            cartValue: nextValue,
+            cartItemsCount: nextCount,
+            cartItems: items.slice(0, 15).map((i) => ({
+              productId: i.productId || i.productHandle,
+              title: i.productTitle,
+              size: i.selectedOptions?.find((o) => o.name.toLowerCase() === "size")?.value ?? null,
+              color: i.selectedOptions?.find((o) => o.name.toLowerCase() === "color")?.value ?? null,
+              qty: Number(i.quantity || 1),
+              price: parseFloat(i.price?.amount || "0") || 0,
+            })),
+          });
           await persistRemote(items);
         } finally {
           set({ isLoading: false });
@@ -116,8 +138,28 @@ export const useCartStore = create<CartStore>()(
 
       removeItem: async (variantId) => {
         const currentItems = Array.isArray(get().items) ? get().items : [];
+        const removed = currentItems.find((i) => i?.variantId === variantId);
         const items = currentItems.filter((i) => i?.variantId !== variantId);
         set({ items });
+        const nextValue = items.reduce(
+          (s, i) => s + (parseFloat(i?.price?.amount || "0") || 0) * (Number(i?.quantity) || 1),
+          0,
+        );
+        const nextCount = items.reduce((s, i) => s + (Number(i?.quantity) || 1), 0);
+        trackRemovedFromCart({
+          productId: removed?.productId ?? removed?.productHandle ?? null,
+          productTitle: removed?.productTitle || "Item",
+          cartValue: nextValue,
+          cartItemsCount: nextCount,
+          cartItems: items.slice(0, 15).map((i) => ({
+            productId: i.productId || i.productHandle,
+            title: i.productTitle,
+            size: i.selectedOptions?.find((o) => o.name.toLowerCase() === "size")?.value ?? null,
+            color: i.selectedOptions?.find((o) => o.name.toLowerCase() === "color")?.value ?? null,
+            qty: Number(i.quantity || 1),
+            price: parseFloat(i.price?.amount || "0") || 0,
+          })),
+        });
         await persistRemote(items);
       },
 

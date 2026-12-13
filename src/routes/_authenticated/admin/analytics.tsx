@@ -3,10 +3,10 @@ import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/_authenticated/admin/analytics")({
   head: () => ({
     meta: [
-      { title: "Store Analytics & Revenue Intelligence | RIOTOUS Admin" },
+      { title: "Visitor Analytics | RIOTOUS Admin Console" },
       {
         name: "description",
-        content: "Comprehensive store analytics, revenue, inventory, and customer intelligence.",
+        content: "Consent-aware first-party visitor analytics, customer journeys, funnels, and storage insights.",
       },
     ],
   }),

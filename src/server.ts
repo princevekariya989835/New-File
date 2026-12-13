@@ -2,7 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
-import { setCloudflareEnv } from "./lib/db";
+import { setCloudflareEnv, setCloudflareExecutionCtx } from "./lib/db";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -162,6 +162,7 @@ export default {
             (globalThis as any)?.__cf_env__ ||
             env;
       setCloudflareEnv(resolvedEnv);
+      setCloudflareExecutionCtx(ctx);
 
       // SEO & Canonical URL Normalization (HTTP 301 Permanent Redirects)
       if (request.method === "GET") {

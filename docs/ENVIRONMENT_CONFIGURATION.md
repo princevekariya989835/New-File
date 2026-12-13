@@ -35,6 +35,9 @@ This document catalogs every environment variable and Cloudflare binding used in
 | **`ZIPPYY_WEBHOOK_URL`** | `src/lib/zippyy/*` | Plain text (`.env`) | Public webhook endpoint URL (`https://riotous.store/api/zippyy/webhook`). |
 | **`ZIPPYY_WEBHOOK_SECRET`**| `src/routes/api/zippyy.webhook.ts` | Secret (Local / Prod) | Cryptographic secret verifying inbound Zippyy tracking status webhooks. |
 | **`ZIPPYY_SANDBOX_MODE`**| `src/lib/zippyy/*` | Plain text (`wrangler.json` / `.env`) | Boolean string: `'false'` for live dispatch, `'true'` for sandbox mocking. |
+| **`ANALYTICS_ENABLED`** | `src/lib/visitor-analytics.server.ts` | Plain text (`wrangler.json` / `.env`) | Emergency kill-switch defaulting to `'false'`; set to `'true'` only when consented tracking is enabled. |
+| **`ANALYTICS_API_URL`** | `src/lib/visitor-analytics.server.ts` | Plain text / Env | Account 2 Cloudflare Worker HTTPS base URL (e.g. `https://riotous-analytics.princevekariya989835.workers.dev`). |
+| **`ANALYTICS_SECRET`** | `src/lib/visitor-analytics.server.ts`, `analytics-worker/src/auth.ts` | Secret (Account 1 & Account 2) | Shared HMAC-SHA256 secret authenticating worker-to-worker telemetry and admin analytics queries. Never exposed to browser JS. |
 | **`NITRO_PRESET`** | `vite.config.ts` | Build flag (Optional) | Server preset (defaults to `'cloudflare_module'` or `'cloudflare-pages'`). |
 | **`NODE_ENV`** | Vite & Nitro | System | Environment mode (`'development'` or `'production'`). |
 

@@ -927,12 +927,62 @@ export const placeOrder = createServerFn({ method: "POST" })
       `;
     }
 
+    // Correlate consented analytics session strictly in isolate memory for verified webhook completion fallback
+    try {
+      const { runAnalyticsInBackground, rememberConsentedOrderSession } = await import(
+        "@/lib/visitor-analytics.server"
+      );
+      const srvMod = await import("@tanstack/react-start/server").catch(() => null);
+      const srvReq = typeof srvMod?.getRequest === "function" ? srvMod.getRequest() : null;
+      runAnalyticsInBackground(
+        rememberConsentedOrderSession({
+          orderId,
+          request: srvReq,
+          userId: customerUserId,
+        }),
+      );
+    } catch {
+      /* ignore analytics error */
+    }
+
     // Clear cart in Neon DB
     await sql`
       INSERT INTO carts (user_id, items, updated_at)
       VALUES (${authCtx.userId}, '[]'::jsonb, NOW())
       ON CONFLICT (user_id) DO UPDATE SET items = '[]'::jsonb, updated_at = NOW();
     `;
+
+    // Non-blocking verified COD purchase analytics attribution
+    try {
+      const { runAnalyticsInBackground, emitVerifiedServerPurchaseEvent } = await import(
+        "@/lib/visitor-analytics.server"
+      );
+      const srvMod = await import("@tanstack/react-start/server").catch(() => null);
+      const srvReq = typeof srvMod?.getRequest === "function" ? srvMod.getRequest() : null;
+      runAnalyticsInBackground(
+        emitVerifiedServerPurchaseEvent({
+          orderId,
+          userId: customerUserId,
+          isStaffUser: Boolean((authCtx as any)?.isAdmin),
+          totalAmount: total,
+          currency: data.currency || "INR",
+          paymentMethod: "Cash on Delivery (COD)",
+          couponCode: appliedCoupon ? appliedCoupon.code : null,
+          couponDiscount: safeDiscountAmount,
+          items: items.map((i) => ({
+            productId: i.productId,
+            productName: i.productName,
+            selectedSize: i.selectedSize,
+            selectedColor: i.selectedColor,
+            quantity: i.quantity,
+            price: i.price,
+          })),
+          request: srvReq,
+        }),
+      );
+    } catch {
+      /* analytics failures must never interrupt order completion */
+    }
 
     const templateData = {
       orderNumber,
@@ -1343,6 +1393,24 @@ export const createOnlineOrder = createServerFn({ method: "POST" })
       `;
     }
 
+    // Correlate consented analytics session strictly in isolate memory for verified webhook completion fallback
+    try {
+      const { runAnalyticsInBackground, rememberConsentedOrderSession } = await import(
+        "@/lib/visitor-analytics.server"
+      );
+      const srvMod = await import("@tanstack/react-start/server").catch(() => null);
+      const srvReq = typeof srvMod?.getRequest === "function" ? srvMod.getRequest() : null;
+      runAnalyticsInBackground(
+        rememberConsentedOrderSession({
+          orderId,
+          request: srvReq,
+          userId: customerUserId,
+        }),
+      );
+    } catch {
+      /* ignore analytics error */
+    }
+
     return {
       ok: true,
       orderId,
@@ -1505,6 +1573,38 @@ export const verifyOnlineOrderPayment = createServerFn({ method: "POST" })
           updated_at = NOW()
       WHERE id::text = ${data.orderId}
     `;
+
+    // Non-blocking verified online purchase analytics attribution
+    try {
+      const { runAnalyticsInBackground, emitVerifiedServerPurchaseEvent } = await import(
+        "@/lib/visitor-analytics.server"
+      );
+      const srvMod = await import("@tanstack/react-start/server").catch(() => null);
+      const srvReq = typeof srvMod?.getRequest === "function" ? srvMod.getRequest() : null;
+      runAnalyticsInBackground(
+        emitVerifiedServerPurchaseEvent({
+          orderId: String(order.id),
+          userId: order.user_id ? String(order.user_id) : null,
+          isStaffUser: Boolean((authCtx as any)?.isAdmin),
+          totalAmount: Number(order.total_amount || 0),
+          currency: "INR",
+          paymentMethod: "Online Payment (Razorpay)",
+          couponCode: order.discount_code ? String(order.discount_code) : null,
+          couponDiscount: Number(order.discount_amount || 0),
+          items: (orderItems as any[]).map((i) => ({
+            productId: i.product_id,
+            productName: i.product_name,
+            selectedSize: i.selected_size,
+            selectedColor: i.selected_color,
+            quantity: Number(i.quantity || 1),
+            price: Number(i.price || 0),
+          })),
+          request: srvReq,
+        }),
+      );
+    } catch {
+      /* analytics failures must never interrupt payment verification */
+    }
 
     // Record in payments table
     const paymentRecordId = `pay_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;

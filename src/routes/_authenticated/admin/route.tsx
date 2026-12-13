@@ -135,7 +135,7 @@ const NAV: NavItem[] = [
   { to: "/admin/marketing", label: "Marketing", icon: Megaphone },
   { to: "/admin/shipping", label: "Shipping", icon: Truck },
   { to: "/admin/payments", label: "Payments", icon: CreditCard },
-  { to: "/admin/analytics", label: "Analytics", icon: BarChart3 },
+  { to: "/admin/sales-analytics", label: "Sales Reports", icon: BarChart3 },
   { to: "/admin/settings", label: "Settings", icon: Settings },
   { to: "/admin/staff", label: "Staff", icon: UserCog },
   { to: "/admin/health", label: "System Health", icon: Activity },
@@ -226,6 +226,26 @@ function AdminLayout() {
           )}
         </Link>
       ))}
+
+      <div className="mt-4 pt-3 border-t border-zinc-800/70">
+        <p className="px-3.5 pb-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500">
+          VISITOR ANALYTICS
+        </p>
+        <Link
+          to="/admin/analytics"
+          onClick={() => setSidebarOpen(false)}
+          className="flex items-center justify-between rounded-xl px-3.5 py-2 text-xs font-medium text-zinc-400 transition-all hover:bg-white/[0.06] hover:text-white group"
+          activeProps={{
+            className:
+              "!bg-gradient-to-r !from-red-600 !to-rose-600 !text-white !font-semibold shadow-md shadow-red-950/40 hover:!bg-red-600 hover:!text-white",
+          }}
+        >
+          <div className="flex items-center gap-3">
+            <Activity className="h-4 w-4 shrink-0 transition-colors" />
+            <span>Visitor Analytics</span>
+          </div>
+        </Link>
+      </div>
     </nav>
   );
 

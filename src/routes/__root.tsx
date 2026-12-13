@@ -18,6 +18,15 @@ import { FloatingWhatsApp } from "@/components/floating-whatsapp";
 import { CookieConsentBanner } from "@/components/cookie-consent-banner";
 import { useCartSync } from "@/hooks/use-cart-sync";
 import { useCatalogSync } from "@/lib/catalog-sync";
+import { useAuth } from "@/hooks/use-auth";
+import { isStaffRole } from "@/lib/auth.types";
+import { getVisitorAnalyticsStatusServerFn } from "@/lib/visitor-analytics.functions";
+import {
+  initVisitorTracker,
+  trackCategoryView,
+  trackPageView,
+  updateVisitorTrackerState,
+} from "@/lib/visitor-tracker";
 import { publishedWebsiteConfigQuery } from "@/hooks/use-website-config";
 
 function NotFoundComponent() {
@@ -196,9 +205,51 @@ function AppShell() {
   useCartSync();
   const { queryClient } = Route.useRouteContext();
   useCatalogSync(queryClient);
+  const { user } = useAuth();
   const location = useLocation();
+  const isStaffUser = isStaffRole(user?.role);
+
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [location.pathname]);
+
+  useEffect(() => {
+    let active = true;
+    const bootstrap = () => {
+      getVisitorAnalyticsStatusServerFn()
+        .then((res) => {
+          if (!active) return;
+          initVisitorTracker({ enabled: Boolean(res?.enabled), isStaff: isStaffUser });
+          updateVisitorTrackerState({ enabled: Boolean(res?.enabled), isStaff: isStaffUser });
+          if (res?.enabled && !isStaffUser) {
+            trackPageView(location.pathname);
+          }
+        })
+        .catch(() => {
+          /* ignore analytics status check error */
+        });
+    };
+    const t = setTimeout(bootstrap, 400);
+    return () => {
+      active = false;
+      clearTimeout(t);
+    };
+  }, []);
+
+  useEffect(() => {
+    updateVisitorTrackerState({ isStaff: isStaffUser });
+  }, [isStaffUser]);
+
+  useEffect(() => {
+    trackPageView(location.pathname);
+    const p = location.pathname;
+    if (p.startsWith("/collections/")) {
+      trackCategoryView({ categoryName: p.replace("/collections/", "").replace(/\//g, " / "), pagePath: p });
+    } else if (p === "/shop") {
+      trackCategoryView({ categoryName: "All Shop", pagePath: p });
+    } else if (p === "/men" || p === "/women" || p === "/denim" || p === "/embroidery") {
+      trackCategoryView({ categoryName: p.slice(1), pagePath: p });
+    }
   }, [location.pathname]);
   const isAuthPage = location.pathname === "/auth" || location.pathname.startsWith("/auth/");
   const isAdminPage = location.pathname.startsWith("/admin");

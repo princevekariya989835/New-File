@@ -93,7 +93,8 @@ Protected by `src/routes/_authenticated/admin/route.tsx`. Requires staff role (`
 | `/admin/marketing` | `src/routes/_authenticated/admin/marketing.tsx` | `marketing.lazy.tsx` | Marketing campaigns, banner schedules |
 | `/admin/shipping` | `src/routes/_authenticated/admin/shipping.tsx` | `shipping.lazy.tsx` | Zippyy courier credentials, warehouse pickup configurations |
 | `/admin/payments` | `src/routes/_authenticated/admin/payments.tsx` | `payments.lazy.tsx` | Razorpay payment reconciliation, transaction history |
-| `/admin/analytics` | `src/routes/_authenticated/admin/analytics.tsx` | `analytics.lazy.tsx` | Sales revenue charts, category performance, conversion rate |
+| `/admin/analytics` | `src/routes/_authenticated/admin/analytics.tsx` | `analytics.lazy.tsx` | Consented first-party visitor analytics (9 tabs: Overview, Live Visitors, History, Customer Journey, Product Analytics, Sources, Abandoned Carts, Funnel, Storage & Settings) |
+| `/admin/sales-analytics` | `src/routes/_authenticated/admin/sales-analytics.tsx` | `sales-analytics.lazy.tsx` | Store order revenue charts, category sales, and financial reports |
 | `/admin/settings` | `src/routes/_authenticated/admin/settings.tsx` | `settings.lazy.tsx` | Store config, GST tax rules, invoice sequences, policies |
 | `/admin/staff` | `src/routes/_authenticated/admin/staff.tsx` | `staff.lazy.tsx` | Staff accounts, password resets, role assignment |
 | `/admin/health` | `src/routes/_authenticated/admin/health.tsx` | N/A (Direct) | Database ping, memory usage, cache health, API connectivity |
@@ -109,6 +110,8 @@ Protected by `src/routes/_authenticated/admin/route.tsx`. Requires staff role (`
 | `/api/media/upload` | `src/routes/api/media.upload.ts` | `POST` | Yes (Admin) | Ingests base64/binary image uploads into `website_media` table |
 | `/api/public/product-image` | `src/routes/api/public/product-image.tsx` | `GET` | No | Ultra-fast binary streaming endpoint for product color variant photos |
 | `/api/invoices/:orderId` | `src/routes/api/invoices.$orderId.ts` | `GET` | Yes (Customer/Staff)| Generates GST tax invoice HTML/PDF |
+| `/api/analytics/track` | `src/routes/api/analytics.track.ts` | `POST` | Consent + Server | First-party consented telemetry proxy signing HMAC requests to Account 2 `riotous-analytics` (excludes bots, admins & unconsented visitors) |
+| `/api/analytics/privacy` | `src/routes/api/analytics.privacy.ts` | `POST` | Cookie / Session | Self-service visitor analytics erasure & tracking cookie removal |
 | `/api/razorpay/webhook` | `src/routes/api/razorpay.webhook.ts` | `POST` | Signature | Ingests Razorpay webhook events (`payment.captured`, `payment.failed`) |
 | `/api/zippyy/webhook` | `src/routes/api/zippyy.webhook.ts` | `POST` | Signature | Ingests Zippyy logistics courier status updates |
 | `/tracking/webhook` | `src/routes/tracking.webhook.ts` | `POST` | Signature | Fallback webhook endpoint for shipment tracking events |

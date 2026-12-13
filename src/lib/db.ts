@@ -5,6 +5,24 @@ import { INITIAL_PRODUCT_REVIEWS, seedInitialReviewsIfNeeded } from "./reviews-s
 let _schemaInitialized = false;
 let _schemaPromise: Promise<void> | null = null;
 let _cfEnv: any = null;
+let _cfCtx: { waitUntil?: (p: Promise<unknown>) => void } | null = null;
+
+export function setCloudflareExecutionCtx(ctx: unknown) {
+  if (ctx && typeof ctx === "object" && typeof (ctx as any).waitUntil === "function") {
+    _cfCtx = ctx as { waitUntil: (p: Promise<unknown>) => void };
+    if (typeof globalThis !== "undefined") {
+      (globalThis as any).__cf_ctx__ = _cfCtx;
+    }
+  }
+}
+
+export function getCloudflareExecutionCtx(): { waitUntil?: (p: Promise<unknown>) => void } | null {
+  if (_cfCtx) return _cfCtx;
+  if (typeof globalThis !== "undefined" && (globalThis as any).__cf_ctx__) {
+    return (globalThis as any).__cf_ctx__;
+  }
+  return null;
+}
 
 // Allow server.ts or Cloudflare runtime to inject env bindings
 export function setCloudflareEnv(env: any) {

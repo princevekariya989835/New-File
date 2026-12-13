@@ -275,8 +275,19 @@ export function SiteFooter({ customConfig }: { customConfig?: WebsiteConfig }) {
         </div>
 
         <div className="mt-16 flex flex-col items-start justify-between gap-6 border-t border-border pt-8 md:flex-row md:items-center">
-          <div className="text-xs text-muted-foreground" suppressHydrationWarning>
-            {footer?.copyrightText || `© 2026 RIOTOUS. Made in India.`}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground" suppressHydrationWarning>
+            <span>{footer?.copyrightText || `© 2026 RIOTOUS. Made in India.`}</span>
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== "undefined") {
+                  window.dispatchEvent(new Event("open_cookie_preferences"));
+                }
+              }}
+              className="underline underline-offset-4 hover:text-foreground transition-colors cursor-pointer"
+            >
+              Cookie &amp; Analytics Preferences
+            </button>
           </div>
           {socialList.length > 0 ? (
             <div className="flex items-center gap-3">

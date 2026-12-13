@@ -35,6 +35,11 @@ import { getPublicProductCouponBundle } from "@/lib/coupons.functions";
 import { useCartStore } from "@/stores/cart-store";
 import { toast } from "sonner";
 import { BrandName } from "@/components/brand-name";
+import {
+  trackColorSelected,
+  trackProductView,
+  trackSizeSelected,
+} from "@/lib/visitor-tracker";
 
 const productQuery = (handle: string) => ({
   queryKey: ["product", handle],
@@ -455,6 +460,14 @@ function ProductPage() {
   const totalReviews = reviewsData?.summary?.total ?? 0;
   const averageRating = reviewsData?.summary?.average ?? 0;
 
+  useEffect(() => {
+    trackProductView({
+      productId: p.productId || p.id,
+      productTitle: displayTitle,
+      categoryName: p.productType || null,
+    });
+  }, [p.productId, p.id, displayTitle, p.productType]);
+
   const scrollToReviews = () => {
     const el = document.getElementById("customer-reviews-section");
     if (el) {
@@ -759,11 +772,19 @@ function ProductPage() {
                           disabled={!inStock}
                           title={inStock ? `Select size ${val}` : `${val} (Out of Stock)`}
                           onClick={() => {
+                            const nextVal = selected[sizeOpt.name] === val ? "" : val;
                             setSelected((s) => ({
                               ...s,
-                              [sizeOpt.name]: s[sizeOpt.name] === val ? "" : val,
+                              [sizeOpt.name]: nextVal,
                             }));
                             setSizeError(false);
+                            if (nextVal) {
+                              trackSizeSelected({
+                                productId: p.productId || p.id,
+                                productTitle: displayTitle,
+                                size: nextVal,
+                              });
+                            }
                           }}
                           className={`relative flex h-10 sm:h-11 min-w-[3.25rem] px-4 items-center justify-center rounded-lg border text-xs sm:text-sm font-bold tracking-wider transition-all cursor-pointer ${
                             active
@@ -823,6 +844,11 @@ function ProductPage() {
                               ...s,
                               [colorOpt.name]: val,
                             }));
+                            trackColorSelected({
+                              productId: p.productId || p.id,
+                              productTitle: displayTitle,
+                              color: val,
+                            });
                           }}
                           className={`group relative flex h-10 sm:h-11 items-center gap-2.5 rounded-full px-4 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                             active

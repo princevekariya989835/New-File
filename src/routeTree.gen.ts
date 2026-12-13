@@ -69,11 +69,14 @@ import { Route as AuthenticatedAdminPaymentsRouteImport } from './routes/_authen
 import { Route as AuthenticatedAdminProductsRouteImport } from './routes/_authenticated/admin/products'
 import { Route as AuthenticatedAdminReturnsRouteImport } from './routes/_authenticated/admin/returns'
 import { Route as AuthenticatedAdminReviewsRouteImport } from './routes/_authenticated/admin/reviews'
+import { Route as AuthenticatedAdminSalesAnalyticsRouteImport } from './routes/_authenticated/admin/sales-analytics'
 import { Route as AuthenticatedAdminSettingsRouteImport } from './routes/_authenticated/admin/settings'
 import { Route as AuthenticatedAdminShippingRouteImport } from './routes/_authenticated/admin/shipping'
 import { Route as AuthenticatedAdminStaffRouteImport } from './routes/_authenticated/admin/staff'
 import { Route as AuthenticatedAdminStorefrontRouteImport } from './routes/_authenticated/admin/storefront'
 import { Route as AuthenticatedAdminWebsiteRouteImport } from './routes/_authenticated/admin/website'
+import { Route as ApiAnalyticsPrivacyRouteImport } from './routes/api/analytics.privacy'
+import { Route as ApiAnalyticsTrackRouteImport } from './routes/api/analytics.track'
 import { Route as ApiBrevoDiagnosticRouteImport } from './routes/api/brevo.diagnostic'
 import { Route as ApiInvoicesOrderIdRouteImport } from './routes/api/invoices.$orderId'
 import { Route as ApiMediaIdRouteImport } from './routes/api/media.$id'
@@ -454,6 +457,16 @@ const AuthenticatedAdminReviewsRoute =
   } as any).lazy(() =>
     import('./routes/_authenticated/admin/reviews.lazy').then((d) => d.Route),
   )
+const AuthenticatedAdminSalesAnalyticsRoute =
+  AuthenticatedAdminSalesAnalyticsRouteImport.update({
+    id: '/sales-analytics',
+    path: '/sales-analytics',
+    getParentRoute: () => AuthenticatedAdminRouteRoute,
+  } as any).lazy(() =>
+    import('./routes/_authenticated/admin/sales-analytics.lazy').then(
+      (d) => d.Route,
+    ),
+  )
 const AuthenticatedAdminSettingsRoute =
   AuthenticatedAdminSettingsRouteImport.update({
     id: '/settings',
@@ -493,6 +506,16 @@ const AuthenticatedAdminWebsiteRoute =
     path: '/website',
     getParentRoute: () => AuthenticatedAdminRouteRoute,
   } as any)
+const ApiAnalyticsPrivacyRoute = ApiAnalyticsPrivacyRouteImport.update({
+  id: '/api/analytics/privacy',
+  path: '/api/analytics/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAnalyticsTrackRoute = ApiAnalyticsTrackRouteImport.update({
+  id: '/api/analytics/track',
+  path: '/api/analytics/track',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiBrevoDiagnosticRoute = ApiBrevoDiagnosticRouteImport.update({
   id: '/api/brevo/diagnostic',
   path: '/api/brevo/diagnostic',
@@ -643,11 +666,14 @@ export interface FileRoutesByFullPath {
   '/admin/products': typeof AuthenticatedAdminProductsRoute
   '/admin/returns': typeof AuthenticatedAdminReturnsRoute
   '/admin/reviews': typeof AuthenticatedAdminReviewsRoute
+  '/admin/sales-analytics': typeof AuthenticatedAdminSalesAnalyticsRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/admin/shipping': typeof AuthenticatedAdminShippingRoute
   '/admin/staff': typeof AuthenticatedAdminStaffRoute
   '/admin/storefront': typeof AuthenticatedAdminStorefrontRoute
   '/admin/website': typeof AuthenticatedAdminWebsiteRoute
+  '/api/analytics/privacy': typeof ApiAnalyticsPrivacyRoute
+  '/api/analytics/track': typeof ApiAnalyticsTrackRoute
   '/api/brevo/diagnostic': typeof ApiBrevoDiagnosticRoute
   '/api/invoices/$orderId': typeof ApiInvoicesOrderIdRoute
   '/api/media/$id': typeof ApiMediaIdRoute
@@ -725,11 +751,14 @@ export interface FileRoutesByTo {
   '/admin/products': typeof AuthenticatedAdminProductsRoute
   '/admin/returns': typeof AuthenticatedAdminReturnsRoute
   '/admin/reviews': typeof AuthenticatedAdminReviewsRoute
+  '/admin/sales-analytics': typeof AuthenticatedAdminSalesAnalyticsRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/admin/shipping': typeof AuthenticatedAdminShippingRoute
   '/admin/staff': typeof AuthenticatedAdminStaffRoute
   '/admin/storefront': typeof AuthenticatedAdminStorefrontRoute
   '/admin/website': typeof AuthenticatedAdminWebsiteRoute
+  '/api/analytics/privacy': typeof ApiAnalyticsPrivacyRoute
+  '/api/analytics/track': typeof ApiAnalyticsTrackRoute
   '/api/brevo/diagnostic': typeof ApiBrevoDiagnosticRoute
   '/api/invoices/$orderId': typeof ApiInvoicesOrderIdRoute
   '/api/media/$id': typeof ApiMediaIdRoute
@@ -810,11 +839,14 @@ export interface FileRoutesById {
   '/_authenticated/admin/products': typeof AuthenticatedAdminProductsRoute
   '/_authenticated/admin/returns': typeof AuthenticatedAdminReturnsRoute
   '/_authenticated/admin/reviews': typeof AuthenticatedAdminReviewsRoute
+  '/_authenticated/admin/sales-analytics': typeof AuthenticatedAdminSalesAnalyticsRoute
   '/_authenticated/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/_authenticated/admin/shipping': typeof AuthenticatedAdminShippingRoute
   '/_authenticated/admin/staff': typeof AuthenticatedAdminStaffRoute
   '/_authenticated/admin/storefront': typeof AuthenticatedAdminStorefrontRoute
   '/_authenticated/admin/website': typeof AuthenticatedAdminWebsiteRoute
+  '/api/analytics/privacy': typeof ApiAnalyticsPrivacyRoute
+  '/api/analytics/track': typeof ApiAnalyticsTrackRoute
   '/api/brevo/diagnostic': typeof ApiBrevoDiagnosticRoute
   '/api/invoices/$orderId': typeof ApiInvoicesOrderIdRoute
   '/api/media/$id': typeof ApiMediaIdRoute
@@ -895,11 +927,14 @@ export interface FileRouteTypes {
     | '/admin/products'
     | '/admin/returns'
     | '/admin/reviews'
+    | '/admin/sales-analytics'
     | '/admin/settings'
     | '/admin/shipping'
     | '/admin/staff'
     | '/admin/storefront'
     | '/admin/website'
+    | '/api/analytics/privacy'
+    | '/api/analytics/track'
     | '/api/brevo/diagnostic'
     | '/api/invoices/$orderId'
     | '/api/media/$id'
@@ -977,11 +1012,14 @@ export interface FileRouteTypes {
     | '/admin/products'
     | '/admin/returns'
     | '/admin/reviews'
+    | '/admin/sales-analytics'
     | '/admin/settings'
     | '/admin/shipping'
     | '/admin/staff'
     | '/admin/storefront'
     | '/admin/website'
+    | '/api/analytics/privacy'
+    | '/api/analytics/track'
     | '/api/brevo/diagnostic'
     | '/api/invoices/$orderId'
     | '/api/media/$id'
@@ -1061,11 +1099,14 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/products'
     | '/_authenticated/admin/returns'
     | '/_authenticated/admin/reviews'
+    | '/_authenticated/admin/sales-analytics'
     | '/_authenticated/admin/settings'
     | '/_authenticated/admin/shipping'
     | '/_authenticated/admin/staff'
     | '/_authenticated/admin/storefront'
     | '/_authenticated/admin/website'
+    | '/api/analytics/privacy'
+    | '/api/analytics/track'
     | '/api/brevo/diagnostic'
     | '/api/invoices/$orderId'
     | '/api/media/$id'
@@ -1119,6 +1160,8 @@ export interface RootRouteChildren {
   CollectionsWomenRoute: typeof CollectionsWomenRouteWithChildren
   ProductHandleRoute: typeof ProductHandleRoute
   TrackingWebhookRoute: typeof TrackingWebhookRoute
+  ApiAnalyticsPrivacyRoute: typeof ApiAnalyticsPrivacyRoute
+  ApiAnalyticsTrackRoute: typeof ApiAnalyticsTrackRoute
   ApiBrevoDiagnosticRoute: typeof ApiBrevoDiagnosticRoute
   ApiInvoicesOrderIdRoute: typeof ApiInvoicesOrderIdRoute
   ApiMediaIdRoute: typeof ApiMediaIdRoute
@@ -1558,6 +1601,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminReviewsRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
+    '/_authenticated/admin/sales-analytics': {
+      id: '/_authenticated/admin/sales-analytics'
+      path: '/sales-analytics'
+      fullPath: '/admin/sales-analytics'
+      preLoaderRoute: typeof AuthenticatedAdminSalesAnalyticsRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
     '/_authenticated/admin/settings': {
       id: '/_authenticated/admin/settings'
       path: '/settings'
@@ -1592,6 +1642,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/website'
       preLoaderRoute: typeof AuthenticatedAdminWebsiteRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
+    '/api/analytics/privacy': {
+      id: '/api/analytics/privacy'
+      path: '/api/analytics/privacy'
+      fullPath: '/api/analytics/privacy'
+      preLoaderRoute: typeof ApiAnalyticsPrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/analytics/track': {
+      id: '/api/analytics/track'
+      path: '/api/analytics/track'
+      fullPath: '/api/analytics/track'
+      preLoaderRoute: typeof ApiAnalyticsTrackRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/brevo/diagnostic': {
       id: '/api/brevo/diagnostic'
@@ -1734,6 +1798,7 @@ interface AuthenticatedAdminRouteRouteChildren {
   AuthenticatedAdminProductsRoute: typeof AuthenticatedAdminProductsRoute
   AuthenticatedAdminReturnsRoute: typeof AuthenticatedAdminReturnsRoute
   AuthenticatedAdminReviewsRoute: typeof AuthenticatedAdminReviewsRoute
+  AuthenticatedAdminSalesAnalyticsRoute: typeof AuthenticatedAdminSalesAnalyticsRoute
   AuthenticatedAdminSettingsRoute: typeof AuthenticatedAdminSettingsRoute
   AuthenticatedAdminShippingRoute: typeof AuthenticatedAdminShippingRoute
   AuthenticatedAdminStaffRoute: typeof AuthenticatedAdminStaffRoute
@@ -1763,6 +1828,8 @@ const AuthenticatedAdminRouteRouteChildren: AuthenticatedAdminRouteRouteChildren
     AuthenticatedAdminProductsRoute: AuthenticatedAdminProductsRoute,
     AuthenticatedAdminReturnsRoute: AuthenticatedAdminReturnsRoute,
     AuthenticatedAdminReviewsRoute: AuthenticatedAdminReviewsRoute,
+    AuthenticatedAdminSalesAnalyticsRoute:
+      AuthenticatedAdminSalesAnalyticsRoute,
     AuthenticatedAdminSettingsRoute: AuthenticatedAdminSettingsRoute,
     AuthenticatedAdminShippingRoute: AuthenticatedAdminShippingRoute,
     AuthenticatedAdminStaffRoute: AuthenticatedAdminStaffRoute,
@@ -1875,6 +1942,8 @@ const rootRouteChildren: RootRouteChildren = {
   CollectionsWomenRoute: CollectionsWomenRouteWithChildren,
   ProductHandleRoute: ProductHandleRoute,
   TrackingWebhookRoute: TrackingWebhookRoute,
+  ApiAnalyticsPrivacyRoute: ApiAnalyticsPrivacyRoute,
+  ApiAnalyticsTrackRoute: ApiAnalyticsTrackRoute,
   ApiBrevoDiagnosticRoute: ApiBrevoDiagnosticRoute,
   ApiInvoicesOrderIdRoute: ApiInvoicesOrderIdRoute,
   ApiMediaIdRoute: ApiMediaIdRoute,

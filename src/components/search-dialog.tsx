@@ -5,6 +5,7 @@ import { Search, X, ArrowRight, Sparkles, ShoppingBag } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { fetchProducts, type CatalogProduct } from "@/lib/catalog";
 import { money } from "@/components/admin/format";
+import { trackProductSearched } from "@/lib/visitor-tracker";
 
 interface SearchDialogProps {
   open: boolean;
@@ -55,12 +56,16 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
   }, [products, trimmedQuery]);
 
   const handleSelectProduct = (handle: string) => {
+    if (trimmedQuery) {
+      trackProductSearched({ categoryFilter: "search_dialog", resultsCount: filteredProducts.length });
+    }
     onOpenChange(false);
     navigate({ to: "/product/$handle", params: { handle } });
   };
 
   const handleSearchAll = (termToSearch = query) => {
     if (!termToSearch.trim()) return;
+    trackProductSearched({ categoryFilter: "shop_search", resultsCount: filteredProducts.length });
     onOpenChange(false);
     navigate({
       to: "/shop",

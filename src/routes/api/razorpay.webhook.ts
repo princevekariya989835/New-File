@@ -137,6 +137,35 @@ export const Route = createFileRoute("/api/razorpay/webhook")({
                     WHERE id::text = ${order.id}
                   `;
 
+                  // Verified webhook purchase attribution (deduplicated by order.id across Account 2 D1)
+                  try {
+                    const { runAnalyticsInBackground, emitVerifiedServerPurchaseEvent } = await import(
+                      "@/lib/visitor-analytics.server"
+                    );
+                    runAnalyticsInBackground(
+                      emitVerifiedServerPurchaseEvent({
+                        orderId: String(order.id),
+                        userId: order.user_id ? String(order.user_id) : null,
+                        totalAmount: Number(order.total_amount || 0),
+                        currency: "INR",
+                        paymentMethod: "Online Payment (Razorpay)",
+                        couponCode: order.discount_code ? String(order.discount_code) : null,
+                        couponDiscount: Number(order.discount_amount || 0),
+                        items: (orderItems as any[]).map((i) => ({
+                          productId: i.product_id,
+                          productName: i.product_name,
+                          selectedSize: i.selected_size,
+                          selectedColor: i.selected_color,
+                          quantity: Number(i.quantity || 1),
+                          price: Number(i.price || 0),
+                        })),
+                        request,
+                      }),
+                    );
+                  } catch {
+                    /* analytics must never block webhook ACK */
+                  }
+
                   // Record in payments table
                   if (rzpPaymentId) {
                     const paymentRecordId = `pay_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;

@@ -4,6 +4,27 @@ This document tracks completed engineering tasks, the files modified, verificati
 
 ---
 
+## Task 25: Two-Account First-Party Visitor Analytics System (`feature/visitor-analytics`)
+- **Date**: 2026-12-13
+- **Objective**: Build a privacy-first, consent-gated, two-account Cloudflare Worker Visitor Analytics system (`analytics-worker/` -> `riotous-visitor-db` on Account 2; HMAC-SHA256 signed server bridge, client tracker, verified server purchase attribution, privacy controls, and 9-tab Admin Visitor Analytics dashboard on Account 1) on branch `feature/visitor-analytics` without modifying the main D1 database, breaking checkout/auth, or deploying to production unapproved.
+- **Files Created**:
+  - `analytics-worker/` (`package.json`, `tsconfig.json`, `wrangler.jsonc`, `README.md`, `.gitignore`, `migrations/0001_analytics_schema.sql`, `src/index.ts`, `src/database.ts`, `src/auth.ts`, `src/events.ts`, `src/reports.ts`, `src/cleanup.ts`, `test/worker.test.ts`)
+  - `src/lib/visitor-analytics.server.ts`, `src/lib/visitor-analytics.functions.ts`, `src/lib/visitor-tracker.ts`
+  - `src/routes/api/analytics.track.ts`, `src/routes/api/analytics.privacy.ts`
+  - `src/routes/_authenticated/admin/sales-analytics.tsx`, `src/routes/_authenticated/admin/sales-analytics.lazy.tsx`
+  - `src/components/admin/analytics/` (`analytics-helpers.tsx`, `customer-journey-drawer.tsx`, `overview-and-charts.tsx`, `analytics-tables-and-storage.tsx`)
+  - `scripts/test-visitor-analytics.ts`
+- **Files Modified**:
+  - `eslint.config.js`, `.env.example`, `src/env.d.ts`, `src/lib/db.ts`, `src/server.ts`, `src/routeTree.gen.ts`
+  - `src/lib/orders.functions.ts`, `src/routes/api/razorpay.webhook.ts`
+  - `src/components/cookie-consent-banner.tsx`, `src/components/site-footer.tsx`, `src/routes/privacy.tsx`
+  - `src/routes/__root.tsx`, `src/routes/product.$handle.tsx`, `src/stores/cart-store.ts`, `src/hooks/use-favorites.ts`, `src/components/search-dialog.tsx`, `src/components/coupons/coupon-ticket-card.tsx`, `src/components/coupons/offers-drawer-modal.tsx`, `src/routes/checkout.tsx`
+  - `src/routes/_authenticated/admin/route.tsx`, `src/routes/_authenticated/admin/analytics.tsx`, `src/routes/_authenticated/admin/analytics.lazy.tsx`
+  - `docs/` (`ROUTES_AND_PAGES.md`, `ADMIN_DASHBOARD.md`, `API_REFERENCE.md`, `ENVIRONMENT_CONFIGURATION.md`, `CHANGELOG.md`, `TASK_HISTORY.md`)
+- **Verification**: Verified AFTER final edits with `npx tsc --noEmit` (both projects), `npm --prefix analytics-worker test` (`node:sqlite` + real `0001_analytics_schema.sql`), `npx tsx scripts/test-visitor-analytics.ts`, regression test suites (`test-coupons-discovery.ts`, `test-store-settings.ts`, `test-denim-and-bundles.ts`), targeted ESLint, secret-leak bundle scan (`.output/public/assets/*.js`), and full `npm run build`.
+
+---
+
 ## Task 24: Coupon System Redesign, Tier Discounts, Integer-Paise Engine & D1 Duplicate Safeguards
 - **Date**: 2026-12-13
 - **Objective**: Redesign the PDP coupon experience into a mint-green ticket card directly below price + `"Inclusive of all taxes"`, eliminate waterfall loading, implement optional Admin-controlled tier discounts with a milestone progress bar, build the View All Offers modal/sheet, integrate auto-tier & paise-exact calculations across Cart/Checkout/Razorpay/Orders/Admin, and permanently resolve Cloudflare D1 `SQLITE_CONSTRAINT_UNIQUE` crashes on `coupons.code`.

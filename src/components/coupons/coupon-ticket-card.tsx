@@ -8,6 +8,7 @@ import {
   type TierProgressEvaluation,
 } from "@/lib/coupon-engine";
 import { TierProgressBar } from "@/components/coupons/tier-progress-bar";
+import { trackCouponCopied } from "@/lib/visitor-tracker";
 
 export interface TicketOfferDisplay {
   code: string;
@@ -136,6 +137,9 @@ export function CouponTicketCard({
     if (ok) {
       setCopyFailed(false);
       setCopied(true);
+      if (!isPreview) {
+        trackCouponCopied({ couponCode: offer.code });
+      }
     } else {
       setCopied(false);
       setCopyFailed(true);

@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "riotous-analytics",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Cloudflare Account 2 ID (replace before deploying or pass CLOUDFLARE_ACCOUNT_ID env var)
+  "account_id": "REPLACE_WITH_ACCOUNT_2_CLOUDFLARE_ACCOUNT_ID",
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "ANALYTICS_DB",
+      "database_name": "riotous-visitor-db",
+      "database_id": "REPLACE_WITH_ACCOUNT_2_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    // Runs daily at 18:30 UTC (00:00 IST Asia/Kolkata) to aggregate summaries & clean expired rows
+    "crons": ["30 18 * * *"]
+  },
+  "vars": {
+    "DEFAULT_TIMEZONE": "Asia/Kolkata",
+    "RETENTION_DAYS": "7",
+    "ABANDONED_RETENTION_DAYS": "30",
+    "ONLINE_WINDOW_MINUTES": "5",
+    "ABANDON_THRESHOLD_MINUTES": "30"
+  }
+}

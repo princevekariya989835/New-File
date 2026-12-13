@@ -6,6 +6,17 @@ All notable architecture, database, and system modifications are recorded in thi
 
 ## [Current Release] — 2026-12-13
 
+### Two-Account Privacy-First Visitor Analytics System (`analytics-worker/` + Account 1 Bridge)
+- **Isolated Account 2 Worker Project (`analytics-worker/`)**:
+  - Created an independent Cloudflare Worker (`riotous-analytics`) with its own `wrangler.jsonc`, `package.json`, `tsconfig.json`, cron trigger (`30 18 * * *` = 00:00 IST), and SQL migration (`analytics-worker/migrations/0001_analytics_schema.sql`) defining `visitor_sessions`, `visitor_events`, `daily_analytics`, `product_analytics`, `traffic_sources`, `abandoned_cart_analytics`, `conversion_analytics`, replay nonces, rate limits, and `analytics_system_state`.
+  - Implemented HMAC-SHA256 canonical signature verification with 300s timestamp skew check, replay nonce protection, D1 rate limiting, 128 KB payload caps, PII scrubbing, untrusted browser purchase rejection, and daily aggregation-before-cleanup jobs (7d raw sessions/events, 30d abandoned carts, long-term daily summaries).
+- **Account 1 Main Website Integration (`src/lib/visitor-analytics.server.ts`, `src/routes/api/analytics.*.ts`, `src/lib/visitor-tracker.ts`)**:
+  - Preserved main D1 database schema untouched; added emergency `ANALYTICS_ENABLED` switch defaulting to `false`, Cloudflare `ctx.waitUntil` non-blocking background dispatch (`src/server.ts`, `src/lib/db.ts`), verified server-side purchase hooks in `src/lib/orders.functions.ts` and `src/routes/api/razorpay.webhook.ts`, consent-gated client tracking (`Accept Analytics` / `Reject` / `Manage Preferences` / `Withdraw Consent & Erase`), updated `/privacy` page, and footer privacy controls.
+- **9-Tab Visitor Analytics Dashboard (`/admin/analytics`) & Preserved Sales Reports (`/admin/sales-analytics`)**:
+  - Added dedicated `VISITOR ANALYTICS` sidebar section in `src/routes/_authenticated/admin/route.tsx`, moved prior sales charts cleanly to `/admin/sales-analytics`, and built `/admin/analytics` with `Overview` (9 charts + IST date filters), `Live Visitors`, `Visitor History`, `Customer Journey` slide-over drawer, `Product Analytics`, `Traffic Sources`, `Abandoned Carts`, `Conversion Funnel`, and `Storage & Settings`.
+
+---
+
 ### Coupon Ticket UI Redesign, Tier Discount System, Paise Calculation Engine & D1 Uniqueness Safeguards
 - **Database Migration & D1 Conflict Safeguards (`migrations/0016_coupon_tiers_customization_and_safety.sql`, `src/lib/db.ts`, `src/lib/coupons.functions.ts`)**:
   - Added granular visibility flags (`show_on_product_page`, `show_at_checkout`, `show_in_cart`, `highlight_best_offer`, `display_priority`), eligibility columns (`department_scope`, `minimum_quantity`, `allow_stacking`, `terms_and_conditions`), ticket card styling columns (`ui_bg_color`, `ui_border_color`, `ui_text_color`, `ui_highlight_label`, `ui_shine_enabled`), `client_request_id` idempotency with unique index, normalized `UPPER(TRIM(code))` lookup index, and `coupon_tier_campaigns` table (disabled by default; zero automatic alteration or duplication of existing coupons such as `RIO20`).

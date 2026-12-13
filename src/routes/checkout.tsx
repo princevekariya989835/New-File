@@ -34,6 +34,11 @@ import {
 import { formatInrAmount, fromPaise, normalizeCouponCode, toPaise } from "@/lib/coupon-engine";
 import { TierProgressBar } from "@/components/coupons/tier-progress-bar";
 import { OffersDrawerModal } from "@/components/coupons/offers-drawer-modal";
+import {
+  trackCheckoutStarted,
+  trackCouponApplied,
+  trackPaymentInitiated,
+} from "@/lib/visitor-tracker";
 import { getShippingEstimate } from "@/lib/shipping.functions";
 import { useAuth } from "@/hooks/use-auth";
 import { usePublishedWebsiteConfig } from "@/hooks/use-website-config";
@@ -296,6 +301,22 @@ function CheckoutPage() {
     refetchOnWindowFocus: false,
   });
 
+  useEffect(() => {
+    if (!mounted || displayItems.length === 0) return;
+    trackCheckoutStarted({
+      cartValue: subtotalAmount,
+      cartItemsCount: displayItems.reduce((s, i) => s + i.quantity, 0),
+      cartItems: displayItems.slice(0, 15).map((i) => ({
+        productId: i.productId || i.productHandle,
+        title: i.productTitle,
+        size: i.selectedOptions.find((o) => o.name.toLowerCase() === "size")?.value ?? null,
+        color: i.selectedOptions.find((o) => o.name.toLowerCase() === "color")?.value ?? null,
+        qty: i.quantity,
+        price: parseFloat(i.price.amount) || 0,
+      })),
+    });
+  }, [mounted, displayItems.length, subtotalAmount]);
+
   const availableCheckoutCoupons = offersData?.coupons ?? [];
   const tierProgress = offersData?.tierProgress ?? null;
   const recommendedTierCode = offersData?.recommendedTierCode ?? null;
@@ -456,6 +477,11 @@ function CheckoutPage() {
       if (source === "manual") {
         setOptedOutTierCode(null);
       }
+      trackCouponApplied({
+        couponCode: res.coupon.code,
+        discountAmount: res.coupon.discountAmount,
+        cartValue: subtotalAmount,
+      });
       if (!codeOverride) setCouponInput("");
       setCouponError(null);
       toast.success(
@@ -609,6 +635,11 @@ function CheckoutPage() {
 
     setPlacing(true);
     setPlacingText(paymentMethod === "ONLINE" ? "Initializing Razorpay..." : "Placing Order...");
+    trackPaymentInitiated({
+      paymentMethod: paymentMethod === "COD" ? "COD" : "ONLINE",
+      cartValue: finalAmount,
+      cartItemsCount: displayItems.reduce((s, i) => s + i.quantity, 0),
+    });
 
     if (paymentMethod === "COD") {
       // Cash on Delivery flow

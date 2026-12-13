@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Sparkles, Tag, Ticket, X } from "lucide-react";
 import { formatInrAmount } from "@/lib/coupon-engine";
+import { trackCouponCopied } from "@/lib/visitor-tracker";
 import type { PublicCheckoutCoupon, PublicProductCoupon } from "@/lib/coupons.functions";
 
 export type OfferSheetItem = PublicProductCoupon & {
@@ -154,6 +155,7 @@ export function OffersDrawerModal({
       setFailedId(null);
       setCopiedId(offer.id);
       announce(`Copied ${offer.code}. Apply your code at checkout.`);
+      trackCouponCopied({ couponCode: offer.code });
       onCopySuccess?.(offer.code);
     } else {
       setCopiedId(null);

@@ -1,0 +1,20 @@
+{
+  "name": "riotous-analytics",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "typecheck": "tsc --noEmit",
+    "deploy": "wrangler deploy",
+    "migrate:local": "wrangler d1 migrations apply riotous-visitor-db --local",
+    "migrate:remote": "wrangler d1 migrations apply riotous-visitor-db --remote",
+    "test": "npx tsx test/worker.test.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250901.0",
+    "tsx": "^4.20.6",
+    "typescript": "^5.7.2",
+    "wrangler": "^4.40.0"
+  }
+}
