@@ -231,7 +231,7 @@ function AppShell() {
           updateVisitorTrackerState({ enabled: Boolean(res?.enabled), isStaff: staffNow });
           if (res?.enabled && !staffNow) {
             const currentPath =
-              typeof window !== "undefined" ? window.location.pathname : location.pathname;
+              typeof window !== "undefined" ? window.location.pathname : "/";
             trackRouteActivity(currentPath);
           }
         })
