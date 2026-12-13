@@ -36,12 +36,14 @@ Cloudflare Global Edge Network
 ```json
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "new-file0",
+  "name": "new-file",
+  "account_id": "f243cdf7bf870b1000051f76985db609",
   "main": ".output/server/index.mjs",
   "compatibility_date": "2025-09-01",
   "compatibility_flags": [
     "nodejs_compat"
   ],
+  "keep_vars": true,
   "assets": {
     "binding": "ASSETS",
     "directory": ".output/public"

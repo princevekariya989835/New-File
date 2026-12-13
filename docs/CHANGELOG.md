@@ -6,6 +6,11 @@ All notable architecture, database, and system modifications are recorded in thi
 
 ## [Current Release] — 2026-12-13
 
+### Production Cloudflare Worker Target & Dashboard Binding Preservation (`wrangler.json`, `scripts/copy-dist.mjs`)
+- **Fixed Deployment Worker Target (`new-file0` → `new-file`)**:
+  - Updated root `wrangler.json` (`"name": "new-file"`, `"account_id": "f243cdf7bf870b1000051f76985db609"`, `"keep_vars": true`) and refactored `scripts/copy-dist.mjs` to sync identity, `account_id`, `keep_vars`, `d1_databases`, `vars`, and `observability` directly from root `wrangler.json` instead of hardcoding `"new-file0"`.
+  - Preserved D1 binding (`DB` → `riotous-db`), existing dashboard plain-text bindings (`ANALYTICS_API_URL`, `ANALYTICS_ENABLED`, `ANALYTICS_SECRET`, `BREVO_API_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` via `keep_vars: true`), secrets (`AUTH_SECRET`), custom domains, and routes without touching `analytics-worker/` or Account 2.
+
 ### Two-Account Privacy-First Visitor Analytics System (`analytics-worker/` + Account 1 Bridge)
 - **Isolated Account 2 Worker Project (`analytics-worker/`)**:
   - Created an independent Cloudflare Worker (`riotous-analytics`) with its own `wrangler.jsonc`, `package.json`, `tsconfig.json`, cron trigger (`30 18 * * *` = 00:00 IST), and SQL migration (`analytics-worker/migrations/0001_analytics_schema.sql`) defining `visitor_sessions`, `visitor_events`, `daily_analytics`, `product_analytics`, `traffic_sources`, `abandoned_cart_analytics`, `conversion_analytics`, replay nonces, rate limits, and `analytics_system_state`.

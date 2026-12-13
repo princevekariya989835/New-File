@@ -4,6 +4,15 @@ This document tracks completed engineering tasks, the files modified, verificati
 
 ---
 
+## Task 26: Fix Production Cloudflare Worker Deployment Target (`new-file0` → `new-file`)
+- **Date**: 2026-12-13
+- **Objective**: Permanently point Nitro / Wrangler production deployments (`npx nitro deploy --prebuilt`) to the live Cloudflare Worker `new-file` under Account ID `f243cdf7bf870b1000051f76985db609`, preserving D1 (`DB` → `riotous-db`), custom domains/routes, secrets (`AUTH_SECRET`), and dashboard-configured variables (`ANALYTICS_API_URL`, `ANALYTICS_ENABLED`, `ANALYTICS_SECRET`, etc.) without modifying `analytics-worker/` or deploying yet.
+- **Root Cause**: Root `wrangler.json` specified `"name": "new-file0"` (without `"account_id"` or `"keep_vars": true`), and `scripts/copy-dist.mjs` ran after `vite build` and hardcoded `config.name = "new-file0"` when patching `.output/server/wrangler.json` and `dist/server/wrangler.json`.
+- **Files Modified**: `wrangler.json`, `scripts/copy-dist.mjs`, `docs/CLOUDFLARE_DEPLOYMENT.md`, `docs/CHANGELOG.md`, `docs/TASK_HISTORY.md`.
+- **Verification**: Verified via `npm run build`, inspection of generated `.output/server/wrangler.json` / `dist/server/wrangler.json` / `.wrangler/deploy/config.json`, `npx wrangler deploy --dry-run`, `npx tsc --noEmit`, and confirming the Visitor Analytics Dashboard (`/admin/analytics`) and `/api/analytics/*` routes are compiled in `.output/`.
+
+---
+
 ## Task 25: Two-Account First-Party Visitor Analytics System (`feature/visitor-analytics`)
 - **Date**: 2026-12-13
 - **Objective**: Build a privacy-first, consent-gated, two-account Cloudflare Worker Visitor Analytics system (`analytics-worker/` -> `riotous-visitor-db` on Account 2; HMAC-SHA256 signed server bridge, client tracker, verified server purchase attribution, privacy controls, and 9-tab Admin Visitor Analytics dashboard on Account 1) on branch `feature/visitor-analytics` without modifying the main D1 database, breaking checkout/auth, or deploying to production unapproved.
