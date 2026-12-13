@@ -1,6 +1,7 @@
 import {
   bumpEstimatedOps,
   formatGuestLabel,
+  getDiagnosticsState,
   getSystemState,
   istDateShift,
   istDayRangeToUtcIso,
@@ -892,6 +893,8 @@ export async function getStorageReport(env: AnalyticsEnv) {
     warnings.push("High raw visitor_events volume (> 250,000 rows). Verify cron cleanup is scheduled.");
   }
 
+  const diag = await getDiagnosticsState(env.ANALYTICS_DB);
+
   return {
     measured: {
       databaseBytes: measuredDatabaseBytes,
@@ -904,6 +907,20 @@ export async function getStorageReport(env: AnalyticsEnv) {
         sessions: Number(state.last_cleanup_deleted_sessions || 0),
         abandonedCarts: Number(state.last_cleanup_deleted_carts || 0),
       },
+    },
+    diagnostics: {
+      lastEventReceivedAt: diag.last_event_received_at,
+      lastEventType: diag.last_event_type,
+      lastDbInsertAt: diag.last_db_insert_at,
+      lastDbWriteOk: Boolean(diag.last_db_write_ok),
+      lastErrorAt: diag.last_error_at,
+      lastErrorCode: diag.last_error_code,
+      lastErrorMessage: diag.last_error_message,
+      rejectedEventsCount: Number(diag.rejected_events_count || 0),
+      rejectedReasons: safeJsonParse<Record<string, number>>(diag.rejected_reasons_json, {}),
+      lastTestEventId: diag.last_test_event_id,
+      lastTestEventAt: diag.last_test_event_at,
+      lastTestVerifiedAt: diag.last_test_verified_at,
     },
     estimated: {
       logicalPayloadBytes: estimatedBytes,

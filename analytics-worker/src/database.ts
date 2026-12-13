@@ -203,6 +203,159 @@ export async function bumpEstimatedOps(
   }
 }
 
+export interface DiagnosticsRow {
+  id: string;
+  last_event_received_at: string | null;
+  last_event_type: string | null;
+  last_db_insert_at: string | null;
+  last_db_write_ok: number;
+  last_error_at: string | null;
+  last_error_code: string | null;
+  last_error_message: string | null;
+  rejected_events_count: number;
+  rejected_reasons_json: string;
+  last_test_event_id: string | null;
+  last_test_event_at: string | null;
+  last_test_verified_at: string | null;
+  updated_at: string;
+}
+
+const _diagInitializedDbs = new WeakSet<object>();
+
+export async function ensureDiagnosticsTable(db: D1Database): Promise<void> {
+  if (_diagInitializedDbs.has(db as unknown as object)) return;
+  try {
+    await db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS analytics_diagnostics (
+          id TEXT PRIMARY KEY DEFAULT 'default',
+          last_event_received_at TEXT,
+          last_event_type TEXT,
+          last_db_insert_at TEXT,
+          last_db_write_ok INTEGER NOT NULL DEFAULT 1,
+          last_error_at TEXT,
+          last_error_code TEXT,
+          last_error_message TEXT,
+          rejected_events_count INTEGER NOT NULL DEFAULT 0,
+          rejected_reasons_json TEXT NOT NULL DEFAULT '{}',
+          last_test_event_id TEXT,
+          last_test_event_at TEXT,
+          last_test_verified_at TEXT,
+          updated_at TEXT NOT NULL
+        )`,
+      )
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO analytics_diagnostics (id, last_db_write_ok, updated_at)
+         VALUES ('default', 1, ?) ON CONFLICT (id) DO NOTHING`,
+      )
+      .bind(new Date().toISOString())
+      .run();
+    _diagInitializedDbs.add(db as unknown as object);
+  } catch {
+    /* non-fatal DDL safeguard */
+  }
+}
+
+export async function getDiagnosticsState(db: D1Database): Promise<DiagnosticsRow> {
+  await ensureDiagnosticsTable(db);
+  const row = await db
+    .prepare("SELECT * FROM analytics_diagnostics WHERE id = ? LIMIT 1")
+    .bind("default")
+    .first<DiagnosticsRow>();
+  if (row) return row;
+  const now = new Date().toISOString();
+  return {
+    id: "default",
+    last_event_received_at: null,
+    last_event_type: null,
+    last_db_insert_at: null,
+    last_db_write_ok: 1,
+    last_error_at: null,
+    last_error_code: null,
+    last_error_message: null,
+    rejected_events_count: 0,
+    rejected_reasons_json: "{}",
+    last_test_event_id: null,
+    last_test_event_at: null,
+    last_test_verified_at: null,
+    updated_at: now,
+  };
+}
+
+export async function recordDiagnosticsBatchOutcome(
+  db: D1Database,
+  params: {
+    receivedAt: string;
+    lastEventType?: string | null;
+    inserted?: boolean;
+    rejectedDelta?: number;
+    rejectedReasons?: Record<string, number>;
+    errorCode?: string | null;
+    errorMessage?: string | null;
+    testEventId?: string | null;
+    testVerifiedAt?: string | null;
+  },
+): Promise<void> {
+  try {
+    const cur = await getDiagnosticsState(db);
+    const mergedReasons = safeJsonParse<Record<string, number>>(cur.rejected_reasons_json, {});
+    if (params.rejectedReasons) {
+      for (const [k, v] of Object.entries(params.rejectedReasons)) {
+        const key = String(k || "rejected").slice(0, 64);
+        mergedReasons[key] = (mergedReasons[key] || 0) + Math.max(0, Number(v || 0));
+      }
+    }
+    const nowIso = new Date().toISOString();
+    const hasError = Boolean(params.errorCode || params.errorMessage);
+    await db
+      .prepare(
+        `UPDATE analytics_diagnostics
+         SET last_event_received_at = COALESCE(?, last_event_received_at),
+             last_event_type = COALESCE(?, last_event_type),
+             last_db_insert_at = CASE WHEN ? = 1 THEN ? ELSE last_db_insert_at END,
+             last_db_write_ok = CASE WHEN ? = 1 THEN 1 WHEN ? = 1 THEN 0 ELSE last_db_write_ok END,
+             last_error_at = CASE WHEN ? = 1 THEN ? ELSE last_error_at END,
+             last_error_code = CASE WHEN ? = 1 THEN ? WHEN ? = 1 THEN NULL ELSE last_error_code END,
+             last_error_message = CASE WHEN ? = 1 THEN ? WHEN ? = 1 THEN NULL ELSE last_error_message END,
+             rejected_events_count = rejected_events_count + ?,
+             rejected_reasons_json = ?,
+             last_test_event_id = COALESCE(?, last_test_event_id),
+             last_test_event_at = CASE WHEN ? IS NOT NULL THEN ? ELSE last_test_event_at END,
+             last_test_verified_at = COALESCE(?, last_test_verified_at),
+             updated_at = ?
+         WHERE id = 'default'`,
+      )
+      .bind(
+        params.receivedAt || null,
+        params.lastEventType ? String(params.lastEventType).slice(0, 48) : null,
+        params.inserted ? 1 : 0,
+        nowIso,
+        params.inserted ? 1 : 0,
+        hasError ? 1 : 0,
+        hasError ? 1 : 0,
+        nowIso,
+        hasError ? 1 : 0,
+        params.errorCode ? String(params.errorCode).slice(0, 64) : null,
+        params.inserted ? 1 : 0,
+        hasError ? 1 : 0,
+        params.errorMessage ? String(params.errorMessage).slice(0, 200) : null,
+        params.inserted ? 1 : 0,
+        Math.max(0, Math.round(Number(params.rejectedDelta || 0))),
+        JSON.stringify(mergedReasons),
+        params.testEventId ? String(params.testEventId).slice(0, 64) : null,
+        params.testEventId ? String(params.testEventId) : null,
+        nowIso,
+        params.testVerifiedAt || null,
+        nowIso,
+      )
+      .run();
+  } catch {
+    /* diagnostics updates must never block ingestion or reporting */
+  }
+}
+
 export function jsonResponse(data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
   return new Response(JSON.stringify(data), {
     status,

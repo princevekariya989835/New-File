@@ -6,8 +6,26 @@ const SESSION_COOKIE = "riotous_sid";
 const VISITOR_TTL_SEC = 365 * 24 * 60 * 60;
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
 const HEARTBEAT_INTERVAL_MS = 60 * 1000;
-const BATCH_FLUSH_MS = 2400;
+const BATCH_FLUSH_MS = 1200;
 const MAX_BATCH_SIZE = 10;
+
+export interface VisitorTrackerDiagnostics {
+  initialized: boolean;
+  statusResolved: boolean;
+  featureEnabled: boolean;
+  staffExcluded: boolean;
+  consentGranted: boolean;
+  consentCookieValue: string | null;
+  visitorIdPresent: boolean;
+  sessionIdPresent: boolean;
+  queueLength: number;
+  lastFlushStatus: "idle" | "sent" | "error";
+  lastFlushAt: string | null;
+  lastFlushStatusCode: number | null;
+  lastFlushError: string | null;
+  totalEventsQueued: number;
+  totalEventsSent: number;
+}
 
 interface QueuedEvent {
   eventId: string;
@@ -42,12 +60,70 @@ interface QueuedEvent {
 let _featureEnabled = false;
 let _isStaffExcluded = false;
 let _initialized = false;
+let _statusResolved = false;
 let _flushTimer: ReturnType<typeof setTimeout> | null = null;
 let _heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 let _lastInteractionMs = Date.now();
 let _queue: QueuedEvent[] = [];
+let _lastFlushStatus: "idle" | "sent" | "error" = "idle";
+let _lastFlushAt: string | null = null;
+let _lastFlushStatusCode: number | null = null;
+let _lastFlushError: string | null = null;
+let _totalEventsQueued = 0;
+let _totalEventsSent = 0;
+let _activeProductCtx: {
+  path: string;
+  productId: string;
+  productTitle: string;
+  categoryName?: string | null;
+} | null = null;
+let _bootstrapTriggerFn: (() => void) | null = null;
 const _startedSessions = new Set<string>();
 const _recentFingerprints = new Map<string, number>();
+
+export function setAnalyticsBootstrapTrigger(fn: (() => void) | null): void {
+  _bootstrapTriggerFn = fn;
+}
+
+export function getVisitorTrackerDiagnostics(): VisitorTrackerDiagnostics {
+  if (typeof window === "undefined") {
+    return {
+      initialized: false,
+      statusResolved: false,
+      featureEnabled: false,
+      staffExcluded: false,
+      consentGranted: false,
+      consentCookieValue: null,
+      visitorIdPresent: false,
+      sessionIdPresent: false,
+      queueLength: 0,
+      lastFlushStatus: "idle",
+      lastFlushAt: null,
+      lastFlushStatusCode: null,
+      lastFlushError: null,
+      totalEventsQueued: 0,
+      totalEventsSent: 0,
+    };
+  }
+  const consentVal = getCookie(CONSENT_COOKIE_KEY);
+  return {
+    initialized: _initialized,
+    statusResolved: _statusResolved,
+    featureEnabled: _featureEnabled,
+    staffExcluded: _isStaffExcluded,
+    consentGranted: consentVal === "all",
+    consentCookieValue: consentVal,
+    visitorIdPresent: Boolean(getCookie(VISITOR_COOKIE)),
+    sessionIdPresent: Boolean(getCookie(SESSION_COOKIE)),
+    queueLength: _queue.length,
+    lastFlushStatus: _lastFlushStatus,
+    lastFlushAt: _lastFlushAt,
+    lastFlushStatusCode: _lastFlushStatusCode,
+    lastFlushError: _lastFlushError,
+    totalEventsQueued: _totalEventsQueued,
+    totalEventsSent: _totalEventsSent,
+  };
+}
 
 function generateRandomId(prefix: string): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -205,10 +281,17 @@ export function flushQueue(useBeacon = false): void {
   if (useBeacon && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
     try {
       const blob = new Blob([body], { type: "application/json" });
-      navigator.sendBeacon("/api/analytics/track", blob);
-      return;
+      const sent = navigator.sendBeacon("/api/analytics/track", blob);
+      if (sent) {
+        _lastFlushStatus = "sent";
+        _lastFlushStatusCode = 202;
+        _lastFlushAt = new Date().toISOString();
+        _lastFlushError = null;
+        _totalEventsSent += batch.length;
+        return;
+      }
     } catch {
-      /* fallback cleanly */
+      /* fallback cleanly to fetch with keepalive */
     }
   }
 
@@ -218,9 +301,25 @@ export function flushQueue(useBeacon = false): void {
     body,
     credentials: "same-origin",
     keepalive: useBeacon,
-  }).catch(() => {
-    /* fail silently — analytics never interrupts storefront */
-  });
+  })
+    .then((res) => {
+      _lastFlushAt = new Date().toISOString();
+      _lastFlushStatusCode = res.status;
+      if (res.ok) {
+        _lastFlushStatus = "sent";
+        _lastFlushError = null;
+        _totalEventsSent += batch.length;
+      } else {
+        _lastFlushStatus = "error";
+        _lastFlushError = `HTTP ${res.status}`;
+      }
+    })
+    .catch((err: any) => {
+      _lastFlushAt = new Date().toISOString();
+      _lastFlushStatus = "error";
+      _lastFlushError = String(err?.message || "Network request failed").slice(0, 120);
+      /* fail silently — analytics never interrupts storefront */
+    });
 }
 
 function isDuplicateRecent(fingerprint: string, windowMs = 1500): boolean {
@@ -258,8 +357,11 @@ function enqueueEvent(
   const nowIso = new Date().toISOString();
 
   // Emit session_started automatically once per new session
+  let startedNewSession = false;
   if ((ids.isNewSession || !_startedSessions.has(ids.sessionId)) && eventType !== "session_ended") {
+    startedNewSession = true;
     _startedSessions.add(ids.sessionId);
+    _totalEventsQueued += 1;
     _queue.push({
       eventId: generateRandomId("e"),
       sessionId: ids.sessionId,
@@ -274,6 +376,7 @@ function enqueueEvent(
     });
   }
 
+  _totalEventsQueued += 1;
   _queue.push({
     eventId: generateRandomId("e"),
     sessionId: ids.sessionId,
@@ -288,7 +391,11 @@ function enqueueEvent(
     ...payload,
   });
 
-  scheduleFlush(eventType === "checkout_started" || eventType === "payment_initiated");
+  scheduleFlush(
+    startedNewSession ||
+      eventType === "checkout_started" ||
+      eventType === "payment_initiated",
+  );
 }
 
 function resetTrackerOnWithdrawal(): void {
@@ -306,6 +413,7 @@ function resetTrackerOnWithdrawal(): void {
 export function initVisitorTracker(options: { enabled: boolean; isStaff?: boolean }): void {
   _featureEnabled = Boolean(options.enabled);
   _isStaffExcluded = Boolean(options.isStaff);
+  _statusResolved = true;
 
   if (typeof window === "undefined" || _initialized) return;
   _initialized = true;
@@ -320,8 +428,12 @@ export function initVisitorTracker(options: { enabled: boolean; isStaff?: boolea
 
   window.addEventListener("cookie_consent_withdrawn", resetTrackerOnWithdrawal);
   window.addEventListener("cookie_consent_accepted", () => {
+    if (!_statusResolved && _bootstrapTriggerFn) {
+      _bootstrapTriggerFn();
+    }
     if (canTrackNow()) {
-      trackPageView(window.location.pathname);
+      trackRouteActivity(window.location.pathname);
+      scheduleFlush(true);
     }
   });
 
@@ -345,10 +457,66 @@ export function initVisitorTracker(options: { enabled: boolean; isStaff?: boolea
 }
 
 export function updateVisitorTrackerState(options: { enabled?: boolean; isStaff?: boolean }): void {
-  if (typeof options.enabled === "boolean") _featureEnabled = options.enabled;
+  if (typeof options.enabled === "boolean") {
+    _featureEnabled = options.enabled;
+    _statusResolved = true;
+  }
   if (typeof options.isStaff === "boolean") _isStaffExcluded = options.isStaff;
   if (_isStaffExcluded || !_featureEnabled) {
     _queue = [];
+  }
+}
+
+export function setActiveProductForTracker(
+  params: {
+    path?: string;
+    productId: string;
+    productTitle: string;
+    categoryName?: string | null;
+  } | null,
+): void {
+  if (!params) {
+    _activeProductCtx = null;
+    return;
+  }
+  const path = params.path || (typeof window !== "undefined" ? window.location.pathname : "/");
+  _activeProductCtx = {
+    path,
+    productId: params.productId,
+    productTitle: params.productTitle,
+    categoryName: params.categoryName || null,
+  };
+  if (canTrackNow(path)) {
+    trackProductView({
+      productId: params.productId,
+      productTitle: params.productTitle,
+      categoryName: params.categoryName || null,
+    });
+  }
+}
+
+export function trackRouteActivity(rawPath?: string): void {
+  const path = rawPath ?? (typeof window !== "undefined" ? window.location.pathname : "/");
+  if (!canTrackNow(path)) return;
+
+  trackPageView(path);
+  if (path.startsWith("/collections/")) {
+    trackCategoryView({
+      categoryName: path.replace("/collections/", "").replace(/\//g, " / "),
+      pagePath: path,
+    });
+  } else if (path === "/shop") {
+    trackCategoryView({ categoryName: "All Shop", pagePath: path });
+  } else if (path === "/men" || path === "/women" || path === "/denim" || path === "/embroidery") {
+    trackCategoryView({ categoryName: path.slice(1), pagePath: path });
+  }
+
+  if (_activeProductCtx && _activeProductCtx.path === path) {
+    trackProductView({
+      productId: _activeProductCtx.productId,
+      productTitle: _activeProductCtx.productTitle,
+      categoryName: _activeProductCtx.categoryName,
+    });
   }
 }
 

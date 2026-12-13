@@ -7,11 +7,13 @@ import {
   derivePseudonymousCustomerRef,
   emitVerifiedServerPurchaseEvent,
   getAnalyticsBridgeConfig,
+  getMainWorkerAnalyticsDiagnostics,
   isAnalyticsEnabled,
   isIdentifiableBot,
   setAnalyticsTransportForTest,
   signedAnalyticsRequest,
 } from "../src/lib/visitor-analytics.server";
+import serverEntry from "../src/server";
 import { signToken } from "../src/lib/auth.server";
 import { assertAdmin, hasStaffPermission } from "../src/lib/admin-utils";
 import { buildCanonicalSignatureMessage, hmacSha256Hex } from "../analytics-worker/src/auth";
@@ -282,6 +284,107 @@ async function main() {
     "Non-admin customer MUST be blocked from admin analytics endpoints",
   );
   console.log("✓ Unauthorized customer blocked from analytics dashboard endpoints");
+
+  // 7. Regression tests for waitUntil, mobile bot false-positives, sendBeacon & Admin Synthetic Test Event
+  assert.equal(
+    isIdentifiableBot("Mozilla/5.0 (Linux; Android 13; CUBOT P80) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Mobile Safari/537.36"),
+    false,
+    "Mobile devices containing 'bot' substring in model name must NOT be excluded",
+  );
+  assert.equal(
+    isIdentifiableBot("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1"),
+    false,
+  );
+
+  // Re-wire mock transport & simulate Cloudflare/Nitro request-scoped waitUntil
+  setAnalyticsTransportForTest(async (input, init) => {
+    forwardedCalls += 1;
+    const req = new Request(String(input), init);
+    return worker.fetch(req, workerEnv, { waitUntil() {}, passThroughOnException() {} } as any);
+  });
+
+  const trackedWaitUntilPromises: Promise<unknown>[] = [];
+  const nitroStyleReq = new Request("https://riotous.store/api/analytics/track", {
+    method: "POST",
+    headers: {
+      "Content-Type": "text/plain;charset=UTF-8", // sendBeacon / fallback text/plain compatibility
+      cookie: "riotous_cookie_consent=all; riotous_vid=vis_mobile_01; riotous_sid=sess_mobile_01",
+      "user-agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Mobile Safari/537.36",
+    },
+    body: JSON.stringify({
+      events: [
+        {
+          eventId: "evt_mobile_beacon_1",
+          sessionId: "sess_mobile_01",
+          visitorId: "vis_mobile_01",
+          eventType: "page_viewed",
+          pagePath: "/product/vintage-tee",
+        },
+      ],
+    }),
+  }) as any;
+  nitroStyleReq.runtime = {
+    cloudflare: {
+      context: {
+        waitUntil(p: Promise<unknown>) {
+          trackedWaitUntilPromises.push(p);
+        },
+      },
+    },
+  };
+
+  const mobileIngestRes = await processClientAnalyticsIngest(nitroStyleReq);
+  assert.equal(mobileIngestRes.status, 202);
+  assert.equal(trackedWaitUntilPromises.length, 1, "Request waitUntil MUST be invoked for Cloudflare background flush");
+  await Promise.all(trackedWaitUntilPromises);
+
+  const insertedMobileRow = sqlite
+    .prepare("SELECT event_id, page_path FROM visitor_events WHERE event_id = ?")
+    .get("evt_mobile_beacon_1") as any;
+  assert.equal(insertedMobileRow?.event_id, "evt_mobile_beacon_1");
+  assert.equal(insertedMobileRow?.page_path, "/product/vintage-tee");
+  const insertedSessionRow = sqlite
+    .prepare("SELECT session_id, device_type FROM visitor_sessions WHERE session_id = ?")
+    .get("sess_mobile_01") as any;
+  assert.equal(insertedSessionRow?.session_id, "sess_mobile_01");
+  assert.equal(insertedSessionRow?.device_type, "mobile");
+
+  // Unauthenticated caller cannot invoke diagnostic mode
+  const unauthDiag = await processClientAnalyticsIngest(
+    new Request("https://riotous.store/api/analytics/track", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-analytics-diagnostic": "1" },
+      body: JSON.stringify({ diagnostic: true, events: [{ eventId: "diag_bad", eventType: "diagnostic_test" }] }),
+    }),
+  );
+  assert.equal(unauthDiag.status, 401);
+
+  // Admin caller CAN run synthetic test event without inflating real session count
+  const beforeSynthCount = (sqlite.prepare("SELECT COUNT(*) AS c FROM visitor_sessions").get() as any).c;
+  const adminDiagRes = await processClientAnalyticsIngest(
+    new Request("https://riotous.store/api/analytics/track", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-analytics-diagnostic": "1",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ diagnostic: true, events: [{ eventId: "diag_admin_chk_1", eventType: "diagnostic_test" }] }),
+    }),
+  );
+  assert.equal(adminDiagRes.status, 200);
+  const adminDiagJson: any = await adminDiagRes.json();
+  assert.equal(adminDiagJson.ok, true);
+  assert.equal(adminDiagJson.analyticsResult?.verifiedDbWrite, true);
+  const afterSynthCount = (sqlite.prepare("SELECT COUNT(*) AS c FROM visitor_sessions").get() as any).c;
+  assert.equal(afterSynthCount, beforeSynthCount, "Admin diagnostic event must not inflate genuine visitor sessions");
+
+  const mainDiag = getMainWorkerAnalyticsDiagnostics(nitroStyleReq);
+  assert.equal(mainDiag.executionCtxAvailable, true);
+  assert.ok(mainDiag.waitUntilAttachedCount >= 1);
+  assert.ok(mainDiag.lastSuccessfulForwardAt);
+  assert.equal(typeof serverEntry.fetch, "function");
+  console.log("✓ Nitro ctx.waitUntil propagation, mobile UA check, sendBeacon & Admin synthetic test passed");
 
   setAnalyticsTransportForTest(null);
   console.log("✓ Privacy erasure & Analytics Worker outage isolation passed");

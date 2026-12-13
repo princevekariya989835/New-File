@@ -13,8 +13,85 @@ export interface AnalyticsBridgeConfig {
   secret: string;
 }
 
-const DEFAULT_INGEST_TIMEOUT_MS = 1800;
-const DEFAULT_REPORT_TIMEOUT_MS = 4500;
+const DEFAULT_INGEST_TIMEOUT_MS = 8000;
+const DEFAULT_REPORT_TIMEOUT_MS = 5000;
+
+export interface MainWorkerAnalyticsDiagnostics {
+  executionCtxAvailable: boolean;
+  waitUntilAttachedCount: number;
+  unawaitedFallbackCount: number;
+  lastEventReceivedAt: string | null;
+  lastEventType: string | null;
+  lastForwardedAt: string | null;
+  lastSuccessfulForwardAt: string | null;
+  lastForwardStatus: number | null;
+  lastForwardErrorCode: string | null;
+  lastForwardError: string | null;
+  rejectedEventsCount: number;
+  rejectedReasons: Record<string, number>;
+}
+
+const _mainDiagnostics: MainWorkerAnalyticsDiagnostics = {
+  executionCtxAvailable: false,
+  waitUntilAttachedCount: 0,
+  unawaitedFallbackCount: 0,
+  lastEventReceivedAt: null,
+  lastEventType: null,
+  lastForwardedAt: null,
+  lastSuccessfulForwardAt: null,
+  lastForwardStatus: null,
+  lastForwardErrorCode: null,
+  lastForwardError: null,
+  rejectedEventsCount: 0,
+  rejectedReasons: {},
+};
+
+export function hasExecutionContextAvailable(request?: Request | null): boolean {
+  const reqCfCtx = (request as any)?.runtime?.cloudflare?.context;
+  if (reqCfCtx && typeof reqCfCtx.waitUntil === "function") return true;
+  if (typeof (request as any)?.waitUntil === "function") return true;
+  const globalCtx = getCloudflareExecutionCtx();
+  return Boolean(globalCtx && typeof globalCtx.waitUntil === "function");
+}
+
+export function recordMainAnalyticsReceived(eventType: string): void {
+  _mainDiagnostics.lastEventReceivedAt = new Date().toISOString();
+  _mainDiagnostics.lastEventType = String(eventType || "unknown").slice(0, 48);
+}
+
+export function recordMainAnalyticsRejection(reason: string, count = 1): void {
+  const safeReason = String(reason || "rejected").slice(0, 64);
+  const inc = Math.max(1, Math.round(Number(count || 1)));
+  _mainDiagnostics.rejectedEventsCount += inc;
+  _mainDiagnostics.rejectedReasons[safeReason] =
+    (_mainDiagnostics.rejectedReasons[safeReason] || 0) + inc;
+}
+
+export function recordMainAnalyticsForwardOutcome(
+  res: { ok: true; data: any } | { ok: false; status: number; code: string; message: string },
+): void {
+  const now = new Date().toISOString();
+  _mainDiagnostics.lastForwardedAt = now;
+  if (res.ok) {
+    _mainDiagnostics.lastSuccessfulForwardAt = now;
+    _mainDiagnostics.lastForwardStatus = 202;
+    _mainDiagnostics.lastForwardErrorCode = null;
+    _mainDiagnostics.lastForwardError = null;
+  } else {
+    _mainDiagnostics.lastForwardStatus = res.status;
+    _mainDiagnostics.lastForwardErrorCode = String(res.code || "FORWARD_FAILED").slice(0, 64);
+    _mainDiagnostics.lastForwardError = String(res.message || "Analytics forward failed").slice(0, 200);
+  }
+}
+
+export function getMainWorkerAnalyticsDiagnostics(request?: Request | null): MainWorkerAnalyticsDiagnostics {
+  return {
+    ..._mainDiagnostics,
+    executionCtxAvailable:
+      _mainDiagnostics.executionCtxAvailable || hasExecutionContextAvailable(request),
+    rejectedReasons: { ..._mainDiagnostics.rejectedReasons },
+  };
+}
 
 // In-isolate optional correlation map linking pending consented online orders -> consented session metadata
 // Zero main DB schema modifications; only holds transient pseudonymous session correlation IDs.
@@ -133,7 +210,7 @@ export function parseCookieValue(cookieHeader: string | null | undefined, name: 
 
 export function isIdentifiableBot(userAgent: string): boolean {
   if (!userAgent) return false;
-  return /bot|crawler|spider|slurp|mediapartners|adsbot|bingpreview|lighthouse|pagespeed|gtmetrix|pingdom|headlesschrome|puppeteer|playwright|curl|wget|python-requests|go-http-client|uptime/i.test(
+  return /(?:^|[^a-z])(?:bot|crawler|spider|slurp|mediapartners|adsbot|bingpreview|lighthouse|pagespeed|gtmetrix|pingdom|headlesschrome|puppeteer|playwright|curl|wget|python-requests|go-http-client|uptime)(?:[^a-z]|$)/i.test(
     userAgent,
   );
 }
@@ -280,19 +357,40 @@ export async function signedAnalyticsRequest<T = any>(params: {
   };
 }
 
-export function runAnalyticsInBackground(task: Promise<unknown>): void {
-  const safeTask = Promise.resolve(task).catch(() => {
-    /* Non-blocking isolation: analytics failures must never surface to shoppers or break checkout */
+export function runAnalyticsInBackground(task: Promise<unknown>, request?: Request | null): void {
+  const safeTask = Promise.resolve(task).catch((err: any) => {
+    _mainDiagnostics.lastForwardErrorCode = "BACKGROUND_TASK_ERROR";
+    _mainDiagnostics.lastForwardError = String(err?.message || "Background analytics dispatch error").slice(0, 200);
   });
+
   try {
+    const reqCfCtx = (request as any)?.runtime?.cloudflare?.context;
+    if (reqCfCtx && typeof reqCfCtx.waitUntil === "function") {
+      _mainDiagnostics.executionCtxAvailable = true;
+      _mainDiagnostics.waitUntilAttachedCount += 1;
+      reqCfCtx.waitUntil(safeTask);
+      return;
+    }
+
+    if (typeof (request as any)?.waitUntil === "function") {
+      _mainDiagnostics.executionCtxAvailable = true;
+      _mainDiagnostics.waitUntilAttachedCount += 1;
+      (request as any).waitUntil(safeTask);
+      return;
+    }
+
     const ctx = getCloudflareExecutionCtx();
     if (ctx && typeof ctx.waitUntil === "function") {
+      _mainDiagnostics.executionCtxAvailable = true;
+      _mainDiagnostics.waitUntilAttachedCount += 1;
       ctx.waitUntil(safeTask);
       return;
     }
   } catch {
-    /* fallback to unawaited promise in Node/dev */
+    /* fallback to detached promise in Node/dev */
   }
+
+  _mainDiagnostics.unawaitedFallbackCount += 1;
 }
 
 export async function rememberConsentedOrderSession(params: {
@@ -467,13 +565,14 @@ export async function emitVerifiedServerPurchaseEvent(params: {
       }
     }
 
-    await signedAnalyticsRequest({
+    const purRes = await signedAnalyticsRequest({
       method: "POST",
       pathWithQuery: "/v1/events/batch",
       body: { events },
       timeoutMs: DEFAULT_INGEST_TIMEOUT_MS,
-      allowRetryOnce: false,
+      allowRetryOnce: true,
     });
+    recordMainAnalyticsForwardOutcome(purRes);
   } catch {
     /* strictly isolated */
   }

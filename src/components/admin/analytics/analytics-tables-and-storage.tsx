@@ -12,9 +12,12 @@ import {
   RefreshCw,
   Save,
   Search,
+  Send,
+  ShieldCheck,
   ShoppingCart,
   Trash2,
 } from "lucide-react";
+import { getVisitorTrackerDiagnostics } from "@/lib/visitor-tracker";
 import {
   adminDeleteVisitorAnalytics,
   adminGetAbandonedCarts,
@@ -933,6 +936,19 @@ export function StorageAndSettingsPanel() {
   const [abandonedRetentionDays, setAbandonedRetentionDays] = useState(30);
   const [abandonThresholdMinutes, setAbandonThresholdMinutes] = useState(30);
   const [onlineWindowMinutes, setOnlineWindowMinutes] = useState(5);
+  const [clientDiag, setClientDiag] = useState(() => getVisitorTrackerDiagnostics());
+  const [testResult, setTestResult] = useState<{
+    ok: boolean;
+    message: string;
+    executionCtxAvailable?: boolean;
+    verifiedDbWrite?: boolean;
+    diagnosticTestId?: string;
+    testedAt?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setClientDiag(getVisitorTrackerDiagnostics());
+  }, [q.dataUpdatedAt]);
 
   useEffect(() => {
     const s = (q.data as any)?.settings;
@@ -943,6 +959,75 @@ export function StorageAndSettingsPanel() {
     setAbandonThresholdMinutes(Number(s.abandonThresholdMinutes || 30));
     setOnlineWindowMinutes(Number(s.onlineWindowMinutes || 5));
   }, [q.data]);
+
+  const sendTestMut = useMutation({
+    mutationFn: async () => {
+      const rand =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID().replace(/-/g, "").slice(0, 14)
+          : Date.now().toString(36);
+      const token =
+        typeof localStorage !== "undefined" ? localStorage.getItem("riotous_session") : null;
+      const res = await fetch("/api/analytics/track", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "x-analytics-diagnostic": "1",
+          ...(token
+            ? {
+                Authorization: `Bearer ${token}`,
+                "x-riotous-session": token,
+              }
+            : {}),
+        },
+        body: JSON.stringify({
+          diagnostic: true,
+          events: [
+            {
+              eventId: `diag_evt_${rand}`,
+              sessionId: `diag_sess_${rand}`,
+              visitorId: `diag_vis_${rand}`,
+              eventType: "diagnostic_test",
+              pagePath: "/admin/analytics",
+            },
+          ],
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as any;
+      if (!res.ok || !json?.ok) {
+        throw new Error(json?.message || `Diagnostic endpoint returned HTTP ${res.status}`);
+      }
+      return json;
+    },
+    onSuccess: (res: any) => {
+      const verifiedWrite = Boolean(res?.analyticsResult?.verifiedDbWrite);
+      setTestResult({
+        ok: true,
+        message: res?.message || "Synthetic test event verified cleanly.",
+        executionCtxAvailable: Boolean(res?.executionCtxAvailable),
+        verifiedDbWrite: verifiedWrite,
+        diagnosticTestId: res?.analyticsResult?.diagnosticTestId,
+        testedAt: new Date().toISOString(),
+      });
+      toast.success(
+        verifiedWrite
+          ? "Test event ingested & D1 write verified (0 genuine visits added)."
+          : "Test event forwarded through Main Worker & Analytics Worker.",
+      );
+      setClientDiag(getVisitorTrackerDiagnostics());
+      qc.invalidateQueries({ queryKey: ["admin", "visitor-storage"] });
+    },
+    onError: (err: Error) => {
+      setTestResult({
+        ok: false,
+        message: err.message || "Diagnostic test event failed",
+        testedAt: new Date().toISOString(),
+      });
+      toast.error(err.message || "Synthetic test event failed");
+      qc.invalidateQueries({ queryKey: ["admin", "visitor-storage"] });
+    },
+  });
 
   const saveMut = useMutation({
     mutationFn: () =>
@@ -977,6 +1062,21 @@ export function StorageAndSettingsPanel() {
 
   if (q.isLoading) return <Skeleton className="h-96 w-full rounded-2xl bg-white" />;
   const data = (q.data as any) || {};
+  const mainDiag = data.mainDiagnostics || {};
+  const workerDiag = data.diagnostics || {};
+  const combinedRejectedReasons: Record<string, number> = {};
+  for (const [k, v] of Object.entries(mainDiag.rejectedReasons || {})) {
+    combinedRejectedReasons[`main:${k}`] = Number(v || 0);
+  }
+  for (const [k, v] of Object.entries(workerDiag.rejectedReasons || {})) {
+    combinedRejectedReasons[`worker:${k}`] = Number(v || 0);
+  }
+  const totalRejectedCount =
+    Number(mainDiag.rejectedEventsCount || 0) + Number(workerDiag.rejectedEventsCount || 0);
+  const lastSanitizedError =
+    workerDiag.lastErrorMessage || mainDiag.lastForwardError || data.errorMessage || null;
+  const lastReceivedDisplay =
+    workerDiag.lastEventReceivedAt || mainDiag.lastEventReceivedAt || null;
 
   return (
     <div className="space-y-6">
@@ -993,7 +1093,7 @@ export function StorageAndSettingsPanel() {
             {data.envEnabled ? "Enabled (true)" : "Disabled by Default (false)"}
           </p>
           <p className="mt-1 text-[11px] text-zinc-500">
-            Configured on Account 1 Cloudflare Worker env vars cleanly without secrets in client JS.
+            Worker Ingestion Switch: {data.settings?.trackingEnabled === false ? "Paused" : "Active"} · Secrets never sent to client JS.
           </p>
         </div>
 
@@ -1006,13 +1106,15 @@ export function StorageAndSettingsPanel() {
               <AlertTriangle className="h-4 w-4 text-red-600" />
             )}
             {data.workerHealth?.ok
-              ? `Connected · D1 ${data.workerHealth.database}`
+              ? `Connected · D1 ${data.workerHealth.database}${data.workerHealth.latencyMs !== undefined ? ` (${data.workerHealth.latencyMs}ms)` : ""}`
               : `Unreachable (${data.workerHealth?.database || "offline"})`}
           </p>
           <p className="mt-1 text-[11px] text-zinc-500">
-            {data.hasUrl && data.hasSecret
-              ? "HMAC bridge configured."
-              : "Set ANALYTICS_API_URL & ANALYTICS_SECRET on both Workers."}
+            {data.hmacStatus === "verified"
+              ? "HMAC authentication verified."
+              : data.hasUrl && data.hasSecret
+                ? `HMAC check: ${data.hmacErrorCode || "failed"}`
+                : "Set ANALYTICS_API_URL & ANALYTICS_SECRET on both Workers."}
           </p>
         </div>
 
@@ -1028,6 +1130,208 @@ export function StorageAndSettingsPanel() {
             {Number(data.measured?.totalRecords || 0).toLocaleString("en-IN")} total rows
           </p>
         </div>
+      </div>
+
+      {/* Production Tracking Diagnostics & Live Pipeline Test */}
+      <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-zinc-900" />
+              <h3 className="text-sm font-bold text-zinc-950">Admin Tracking Pipeline Diagnostics</h3>
+            </div>
+            <p className="text-xs text-zinc-500 mt-0.5">
+              End-to-end verification across storefront tracker, Main Worker (`/api/analytics/track`), `ctx.waitUntil`, HMAC signing, Analytics Worker, and D1 writes.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setClientDiag(getVisitorTrackerDiagnostics());
+                q.refetch();
+              }}
+              className="h-8 rounded-xl text-xs gap-1.5 border-zinc-300"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${q.isFetching ? "animate-spin" : ""}`} />
+              Refresh
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={sendTestMut.isPending}
+              onClick={() => sendTestMut.mutate()}
+              className="h-8 rounded-xl bg-zinc-950 text-white hover:bg-zinc-800 text-xs gap-1.5"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {sendTestMut.isPending ? "Sending Test Event…" : "Send Test Event"}
+            </Button>
+          </div>
+        </div>
+
+        {testResult && (
+          <div
+            className={`rounded-xl border p-3 text-xs flex flex-wrap items-center justify-between gap-2 ${
+              testResult.ok
+                ? "border-emerald-200 bg-emerald-50 text-emerald-950"
+                : "border-red-200 bg-red-50 text-red-950"
+            }`}
+          >
+            <div className="space-y-0.5">
+              <p className="font-bold flex items-center gap-1.5">
+                {testResult.ok ? (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                ) : (
+                  <AlertTriangle className="h-4 w-4 text-red-600" />
+                )}
+                {testResult.ok
+                  ? `Test Event Verified${testResult.verifiedDbWrite ? " · D1 Write Confirmed (0 customer visits added)" : ""}`
+                  : "Test Event Failed"}
+              </p>
+              <p className="text-[11px] opacity-90">{testResult.message}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+              {testResult.executionCtxAvailable !== undefined && (
+                <span className="rounded-lg bg-white/80 px-2 py-0.5 border border-current/15">
+                  waitUntil: {testResult.executionCtxAvailable ? "active" : "fallback"}
+                </span>
+              )}
+              {testResult.diagnosticTestId && (
+                <span className="rounded-lg bg-white/80 px-2 py-0.5 border border-current/15">
+                  {testResult.diagnosticTestId}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div className="rounded-xl bg-zinc-50 border border-zinc-200/70 p-3">
+            <p className="text-[11px] font-semibold uppercase text-zinc-500">Frontend Tracker</p>
+            <p className="mt-1 font-bold text-zinc-950">
+              {clientDiag.initialized ? "Initialized" : "Idle"}{" "}
+              {clientDiag.staffExcluded ? "(Admin Excluded)" : clientDiag.featureEnabled ? "(Active)" : "(Off)"}
+            </p>
+            <p className="mt-0.5 text-[11px] text-zinc-500">
+              Queue: {clientDiag.queueLength} · Flush: {clientDiag.lastFlushStatus}
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-zinc-50 border border-zinc-200/70 p-3">
+            <p className="text-[11px] font-semibold uppercase text-zinc-500">Current Browser Consent</p>
+            <p className="mt-1 font-bold text-zinc-950">
+              {clientDiag.consentCookieValue === "all"
+                ? "Accepted (all)"
+                : clientDiag.consentCookieValue === "essential"
+                  ? "Rejected (essential only)"
+                  : "Unset (awaiting choice)"}
+            </p>
+            <p className="mt-0.5 text-[11px] text-zinc-500">
+              IDs: {clientDiag.visitorIdPresent ? "visitor" : "no-vid"} / {clientDiag.sessionIdPresent ? "session" : "no-sid"}
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-zinc-50 border border-zinc-200/70 p-3">
+            <p className="text-[11px] font-semibold uppercase text-zinc-500">Main Worker &amp; `waitUntil`</p>
+            <p className="mt-1 font-bold text-zinc-950 flex items-center gap-1.5">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  mainDiag.executionCtxAvailable ? "bg-emerald-500" : "bg-amber-500"
+                }`}
+              />
+              {mainDiag.executionCtxAvailable ? "ExecutionCtx Ready" : "ExecutionCtx Pending"}
+            </p>
+            <p className="mt-0.5 text-[11px] text-zinc-500">
+              waitUntil jobs: {Number(mainDiag.waitUntilAttachedCount || 0)} · fallback: {Number(mainDiag.unawaitedFallbackCount || 0)}
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-zinc-50 border border-zinc-200/70 p-3">
+            <p className="text-[11px] font-semibold uppercase text-zinc-500">HMAC &amp; DB Write Status</p>
+            <p className="mt-1 font-bold text-zinc-950 flex items-center gap-1.5">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  data.hmacStatus === "verified" && workerDiag.lastDbWriteOk !== false
+                    ? "bg-emerald-500"
+                    : "bg-red-500"
+                }`}
+              />
+              HMAC {data.hmacStatus === "verified" ? "Verified" : data.hmacStatus || "Unknown"} · DB{" "}
+              {workerDiag.lastDbWriteOk === false ? "Write Error" : "Healthy"}
+            </p>
+            <p className="mt-0.5 text-[11px] text-zinc-500">
+              {workerDiag.lastTestVerifiedAt
+                ? `Last test: ${formatIstTime(workerDiag.lastTestVerifiedAt)}`
+                : "No synthetic test recorded yet"}
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-zinc-50 border border-zinc-200/70 p-3">
+            <p className="text-[11px] font-semibold uppercase text-zinc-500">Last Event Received</p>
+            <p className="mt-1 font-bold text-zinc-950">
+              {lastReceivedDisplay ? formatIstTime(lastReceivedDisplay) : "Never"}
+            </p>
+            <p className="mt-0.5 text-[11px] text-zinc-500">
+              Type: {workerDiag.lastEventType || mainDiag.lastEventType || "—"}
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-zinc-50 border border-zinc-200/70 p-3">
+            <p className="text-[11px] font-semibold uppercase text-zinc-500">Last Successful DB Insert</p>
+            <p className="mt-1 font-bold text-zinc-950">
+              {workerDiag.lastDbInsertAt ? formatIstTime(workerDiag.lastDbInsertAt) : "Never"}
+            </p>
+            <p className="mt-0.5 text-[11px] text-zinc-500">
+              Account 2 `visitor_sessions` / `visitor_events`
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-zinc-50 border border-zinc-200/70 p-3">
+            <p className="text-[11px] font-semibold uppercase text-zinc-500">Last Sanitized Error</p>
+            <p
+              className={`mt-1 font-bold truncate ${
+                lastSanitizedError ? "text-red-600" : "text-emerald-700"
+              }`}
+              title={lastSanitizedError || "No errors"}
+            >
+              {lastSanitizedError || "None (Healthy)"}
+            </p>
+            <p className="mt-0.5 text-[11px] text-zinc-500">
+              {workerDiag.lastErrorCode || mainDiag.lastForwardErrorCode || "Zero failures logged"}
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-zinc-50 border border-zinc-200/70 p-3">
+            <p className="text-[11px] font-semibold uppercase text-zinc-500">Rejected Events</p>
+            <p className="mt-1 font-bold text-zinc-950">
+              {totalRejectedCount.toLocaleString("en-IN")} rejected
+            </p>
+            <p className="mt-0.5 text-[11px] text-zinc-500">
+              Consent/bot/admin/auth exclusions
+            </p>
+          </div>
+        </div>
+
+        {Object.keys(combinedRejectedReasons).length > 0 && (
+          <div className="rounded-xl bg-zinc-50 border border-zinc-200/70 p-3">
+            <p className="text-[11px] font-semibold uppercase text-zinc-500 mb-2">
+              Rejected Event Reasons Breakdown
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(combinedRejectedReasons).map(([reason, count]) => (
+                <span
+                  key={reason}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-800"
+                >
+                  <span className="font-mono text-zinc-600">{reason}</span>
+                  <span className="font-bold text-zinc-950">{count}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {!data.available && (

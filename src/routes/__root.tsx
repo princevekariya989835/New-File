@@ -7,7 +7,7 @@ import {
   Scripts,
   useLocation,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 
 import appCss from "../styles.css?url";
@@ -23,8 +23,8 @@ import { isStaffRole } from "@/lib/auth.types";
 import { getVisitorAnalyticsStatusServerFn } from "@/lib/visitor-analytics.functions";
 import {
   initVisitorTracker,
-  trackCategoryView,
-  trackPageView,
+  setAnalyticsBootstrapTrigger,
+  trackRouteActivity,
   updateVisitorTrackerState,
 } from "@/lib/visitor-tracker";
 import { publishedWebsiteConfigQuery } from "@/hooks/use-website-config";
@@ -208,6 +208,8 @@ function AppShell() {
   const { user } = useAuth();
   const location = useLocation();
   const isStaffUser = isStaffRole(user?.role);
+  const isStaffRef = useRef(isStaffUser);
+  isStaffRef.current = isStaffUser;
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
@@ -215,24 +217,41 @@ function AppShell() {
 
   useEffect(() => {
     let active = true;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let resolved = false;
+
     const bootstrap = () => {
+      if (!active || resolved) return;
       getVisitorAnalyticsStatusServerFn()
         .then((res) => {
           if (!active) return;
-          initVisitorTracker({ enabled: Boolean(res?.enabled), isStaff: isStaffUser });
-          updateVisitorTrackerState({ enabled: Boolean(res?.enabled), isStaff: isStaffUser });
-          if (res?.enabled && !isStaffUser) {
-            trackPageView(location.pathname);
+          resolved = true;
+          const staffNow = isStaffRef.current;
+          initVisitorTracker({ enabled: Boolean(res?.enabled), isStaff: staffNow });
+          updateVisitorTrackerState({ enabled: Boolean(res?.enabled), isStaff: staffNow });
+          if (res?.enabled && !staffNow) {
+            const currentPath =
+              typeof window !== "undefined" ? window.location.pathname : location.pathname;
+            trackRouteActivity(currentPath);
           }
         })
         .catch(() => {
-          /* ignore analytics status check error */
+          if (active && !resolved && !retryTimer) {
+            retryTimer = setTimeout(() => {
+              retryTimer = null;
+              bootstrap();
+            }, 1500);
+          }
         });
     };
-    const t = setTimeout(bootstrap, 400);
+
+    setAnalyticsBootstrapTrigger(bootstrap);
+    const t = setTimeout(bootstrap, 30);
     return () => {
       active = false;
+      setAnalyticsBootstrapTrigger(null);
       clearTimeout(t);
+      if (retryTimer) clearTimeout(retryTimer);
     };
   }, []);
 
@@ -241,15 +260,7 @@ function AppShell() {
   }, [isStaffUser]);
 
   useEffect(() => {
-    trackPageView(location.pathname);
-    const p = location.pathname;
-    if (p.startsWith("/collections/")) {
-      trackCategoryView({ categoryName: p.replace("/collections/", "").replace(/\//g, " / "), pagePath: p });
-    } else if (p === "/shop") {
-      trackCategoryView({ categoryName: "All Shop", pagePath: p });
-    } else if (p === "/men" || p === "/women" || p === "/denim" || p === "/embroidery") {
-      trackCategoryView({ categoryName: p.slice(1), pagePath: p });
-    }
+    trackRouteActivity(location.pathname);
   }, [location.pathname]);
   const isAuthPage = location.pathname === "/auth" || location.pathname.startsWith("/auth/");
   const isAdminPage = location.pathname.startsWith("/admin");

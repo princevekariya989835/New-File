@@ -161,8 +161,17 @@ export default {
             (globalThis as any)?.__env__ ||
             (globalThis as any)?.__cf_env__ ||
             env;
+      const cfRequestCtx = (request as any)?.runtime?.cloudflare?.context;
+      const resolvedCtx =
+        ctx && typeof (ctx as any)?.waitUntil === "function"
+          ? { waitUntil: (p: Promise<unknown>) => (ctx as any).waitUntil(p) }
+          : cfRequestCtx && typeof cfRequestCtx.waitUntil === "function"
+            ? { waitUntil: (p: Promise<unknown>) => cfRequestCtx.waitUntil(p) }
+            : typeof (request as any)?.waitUntil === "function"
+              ? { waitUntil: (p: Promise<unknown>) => (request as any).waitUntil(p) }
+              : (request as any)?.ctx || (request as any)?.context || ctx;
       setCloudflareEnv(resolvedEnv);
-      setCloudflareExecutionCtx(ctx);
+      setCloudflareExecutionCtx(resolvedCtx);
 
       // SEO & Canonical URL Normalization (HTTP 301 Permanent Redirects)
       if (request.method === "GET") {
@@ -214,7 +223,7 @@ export default {
       }
 
       const handler = await getServerEntry();
-      const response = await handler.fetch(request, env, ctx);
+      const response = await handler.fetch(request, resolvedEnv, resolvedCtx);
       const normalized = await normalizeCatastrophicSsrResponse(response);
       return applySecurityHeaders(normalized, request);
     } catch (error) {

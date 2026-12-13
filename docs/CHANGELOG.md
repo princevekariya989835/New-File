@@ -6,6 +6,17 @@ All notable architecture, database, and system modifications are recorded in thi
 
 ## [Current Release] — 2026-12-13
 
+### Visitor Analytics End-to-End Ingestion Fix & Admin Diagnostics (`src/server.ts`, `visitor-analytics.*`, `analytics-worker/`)
+- **Resolved Cloudflare Workers Background Cancellation (`ctx.waitUntil` Fix)**:
+  - Updated `src/server.ts` to extract `resolvedCtx` from `request.runtime.cloudflare.context`, `request.waitUntil`, and fallback context properties (matching Nitro's single-argument `services["ssr"].fetch(req)` call) and pass both `resolvedEnv` and `resolvedCtx` cleanly.
+  - Updated `runAnalyticsInBackground(task, request)` in `src/lib/visitor-analytics.server.ts` and `src/routes/api/analytics.track.ts` to bind per-request `waitUntil`, track sanitized in-isolate forwarding diagnostics (`executionCtxAvailable`, `waitUntilAttachedCount`, `lastEventReceivedAt`, `lastForwardError`, `rejectedReasons`), increase background ingest timeout to `8000ms` with safe retry, and fix word boundaries in `isIdentifiableBot`.
+- **Frontend Tracker & Consent Reliability (`src/lib/visitor-tracker.ts`, `src/routes/__root.tsx`, `src/routes/product.$handle.tsx`)**:
+  - Added immediate `bootstrap` (30ms + failure retry), live `window.location.pathname` & `isStaffRef` tracking, passive `setActiveProductForTracker` registration so direct `/product/*` visits capture `product_viewed` after consent/bootstrap resolves, immediate flush on `cookie_consent_accepted` / new `session_started`, `navigator.sendBeacon` `false`-return fallback to `fetch(..., { keepalive: true })`, and `getVisitorTrackerDiagnostics()`.
+- **Account 2 Worker Hardening & Persistent Diagnostics (`analytics-worker/migrations/0002_analytics_diagnostics.sql`, `database.ts`, `index.ts`, `events.ts`, `reports.ts`)**:
+  - Added additive `analytics_diagnostics` table (and idempotent runtime initializer), intra-batch session lookup cache, `event_count = 1` initialization on new non-heartbeat sessions, sanitized per-event failure & rejection capture, and admin-verified `diagnostic_test` write-and-readback verification (cleaning up synthetic rows immediately so genuine metrics stay untouched).
+- **Admin Diagnostics Panel (`/admin/analytics` → Storage & Settings)**:
+  - Added **Admin Tracking Pipeline Diagnostics** displaying live frontend tracker state, consent status, `ANALYTICS_ENABLED`, `ctx.waitUntil` readiness, Account 2 `/health` latency, HMAC status, DB write status, last received/inserted timestamps, sanitized errors, rejected event breakdowns, and a **"Send Test Event"** button executing an end-to-end synthetic check.
+
 ### Production Cloudflare Worker Target & Dashboard Binding Preservation (`wrangler.json`, `scripts/copy-dist.mjs`)
 - **Fixed Deployment Worker Target (`new-file0` → `new-file`)**:
   - Updated root `wrangler.json` (`"name": "new-file"`, `"account_id": "f243cdf7bf870b1000051f76985db609"`, `"keep_vars": true`) and refactored `scripts/copy-dist.mjs` to sync identity, `account_id`, `keep_vars`, `d1_databases`, `vars`, and `observability` directly from root `wrangler.json` instead of hardcoding `"new-file0"`.

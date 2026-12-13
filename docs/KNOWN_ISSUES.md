@@ -105,6 +105,20 @@
 
 ---
 
+### ISSUE-010: Cloudflare Workers Zero-Row Visitor Analytics Ingestion Despite Healthy Admin Diagnostics
+- **Status**: **RESOLVED**
+- **Symptoms**: Main Worker (`new-file`) returned `HTTP 202 {"ok":true,"accepted":...}` to browsers and Admin `/admin/analytics -> Storage & Settings` reported `Worker Health = Connected`, `D1 Database = Connected`, and `HMAC bridge = Configured`, yet `visitor_sessions` and `visitor_events` stayed at `0 rows`.
+- **Root Causes**:
+  1. Nitro's compiled entrypoint (`.output/server/index.mjs`) invokes `services["ssr"].fetch(req)` with a single argument (`request` only, passing `env = undefined` and `ctx = undefined`) while attaching the Cloudflare runtime context to `request.runtime.cloudflare.context` and `request.waitUntil`.
+  2. `src/server.ts` resolved `resolvedEnv` from those request fallbacks but passed raw `undefined` `ctx` to `setCloudflareExecutionCtx(ctx)`. Consequently `getCloudflareExecutionCtx()` returned `null` in `runAnalyticsInBackground()`, `POST /api/analytics/track` returned `HTTP 202` without registering `waitUntil`, and Cloudflare Workers immediately terminated outbound background `fetch()` calls to Account 2 (`riotous-analytics`).
+  3. Contributing hardening gaps: short `1800ms` background ingest timeout, duplicate intra-batch `SELECT visitor_sessions` queries, unverified `navigator.sendBeacon` false return handling, stale initial product/bootstrap closure timing on direct `/product/*` arrivals, un-boundaried `bot` UA matching, and lack of persistent ingestion diagnostics or synthetic DB write verification in Account 2.
+- **Affected Files**: `src/server.ts`, `src/lib/visitor-analytics.server.ts`, `src/routes/api/analytics.track.ts`, `src/lib/visitor-tracker.ts`, `src/routes/__root.tsx`, `src/routes/product.$handle.tsx`, `src/lib/visitor-analytics.functions.ts`, `src/components/admin/analytics/analytics-tables-and-storage.tsx`, `analytics-worker/migrations/0002_analytics_diagnostics.sql`, `analytics-worker/src/database.ts`, `analytics-worker/src/index.ts`, `analytics-worker/src/events.ts`, `analytics-worker/src/reports.ts`.
+- **Fix Implemented**: Added request-scoped `ctx.waitUntil` resolution in `src/server.ts` and `runAnalyticsInBackground(..., request)` in `src/lib/visitor-analytics.server.ts`, raised ingest timeout to `8000ms` with safe retry, hardened frontend hydration/consent/beacon/product-context tracking, added persistent `analytics_diagnostics` telemetry + `diagnostic_test` DB write verification (`SELECT` readback + synthetic row cleanup) and Admin Tracking Pipeline Diagnostics + `"Send Test Event"` UI inside `/admin/analytics` → Storage & Settings.
+- **Verification**: Verified via `analytics-worker` test suite (`node:sqlite`), Account 1 <-> Account 2 bridge test suite, `npx tsc --noEmit`, `npm run build`, and live headless Edge CDP testing against dual local `workerd` workers + local D1 databases.
+- **Remaining Risks**: Apply `analytics-worker/migrations/0002_analytics_diagnostics.sql` to remote Account 2 D1 (`riotous-visitor-db`) before/when deploying (`database.ts` also auto-creates `analytics_diagnostics` on first hit).
+
+---
+
 ## 2. Active Technical Considerations & Mitigations
 
 ### ISSUE-007: Dual-Engine SQL Dialect Variance (D1 SQLite vs Neon PostgreSQL)

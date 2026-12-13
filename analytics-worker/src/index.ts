@@ -1,6 +1,10 @@
 import { verifySignedAnalyticsRequest } from "./auth";
 import { runDailyAggregationAndCleanup } from "./cleanup";
-import { jsonResponse, type AnalyticsEnv } from "./database";
+import {
+  jsonResponse,
+  recordDiagnosticsBatchOutcome,
+  type AnalyticsEnv,
+} from "./database";
 import { handleBatchEvents, handleEraseVisitorData } from "./events";
 import {
   getAbandonedCartsReport,
@@ -61,6 +65,13 @@ export default {
     });
 
     if (!auth.ok) {
+      await recordDiagnosticsBatchOutcome(env.ANALYTICS_DB, {
+        receivedAt: new Date().toISOString(),
+        rejectedDelta: bucket === "ingest" ? 1 : 0,
+        rejectedReasons: bucket === "ingest" ? { [auth.code]: 1 } : undefined,
+        errorCode: auth.code,
+        errorMessage: auth.message,
+      });
       return jsonResponse(
         { ok: false, code: auth.code, message: auth.message },
         auth.status,
@@ -149,6 +160,11 @@ export default {
       return jsonResponse({ ok: false, code: "NOT_FOUND", message: "Route not found." }, 404);
     } catch (err: any) {
       console.error("[riotous-analytics] Request error:", err?.message || err);
+      await recordDiagnosticsBatchOutcome(env.ANALYTICS_DB, {
+        receivedAt: new Date().toISOString(),
+        errorCode: "INTERNAL_ERROR",
+        errorMessage: String(err?.message || "Internal analytics error.").slice(0, 180),
+      });
       return jsonResponse(
         { ok: false, code: "INTERNAL_ERROR", message: "Internal analytics error." },
         500,

@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/auth-middleware";
 import { assertAdmin } from "@/lib/admin-utils";
 import {
   getAnalyticsBridgeConfig,
+  getMainWorkerAnalyticsDiagnostics,
   isAnalyticsEnabled,
   resolveCustomerDisplayNamesForAdmin,
   signedAnalyticsRequest,
@@ -377,20 +378,25 @@ export const adminGetAnalyticsStorage = createServerFn({ method: "GET" })
     await assertAdmin(context as any, "analytics", "view");
     const cfg = getAnalyticsBridgeConfig();
 
-    let workerHealth: { ok: boolean; database: string; timestamp?: string } = {
+    let workerHealth: { ok: boolean; database: string; timestamp?: string; latencyMs?: number } = {
       ok: false,
       database: "unchecked",
     };
     if (cfg.apiUrl) {
+      const started = Date.now();
       try {
         const hRes = await fetch(`${cfg.apiUrl}/health`, {
-          signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(2500) : undefined,
+          signal: typeof AbortSignal?.timeout === "function" ? AbortSignal.timeout(3000) : undefined,
         });
+        const latencyMs = Date.now() - started;
         if (hRes.ok) {
-          workerHealth = await hRes.json();
+          const body = (await hRes.json()) as { ok: boolean; database: string; timestamp?: string };
+          workerHealth = { ...body, latencyMs };
+        } else {
+          workerHealth = { ok: false, database: `http_${hRes.status}`, latencyMs };
         }
       } catch {
-        workerHealth = { ok: false, database: "unreachable" };
+        workerHealth = { ok: false, database: "unreachable", latencyMs: Date.now() - started };
       }
     }
 
@@ -400,12 +406,22 @@ export const adminGetAnalyticsStorage = createServerFn({ method: "GET" })
       allowRetryOnce: true,
     });
 
+    const hmacStatus: "verified" | "unconfigured" | "failed" =
+      !cfg.apiUrl || cfg.secret.length < 16
+        ? "unconfigured"
+        : res.ok
+          ? "verified"
+          : "failed";
+
     return {
       available: res.ok,
       envEnabled: cfg.enabled,
       hasUrl: Boolean(cfg.apiUrl),
       hasSecret: cfg.secret.length >= 16,
+      hmacStatus,
+      hmacErrorCode: res.ok ? null : res.code,
       workerHealth,
+      mainDiagnostics: getMainWorkerAnalyticsDiagnostics(),
       errorMessage: res.ok ? null : res.message,
       ...(res.ok ? res.data : {}),
     };

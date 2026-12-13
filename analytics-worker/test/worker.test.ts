@@ -397,6 +397,40 @@ async function main() {
   assert.ok(storage.measured.databaseBytes !== null && storage.measured.databaseBytes > 0);
   assert.ok(storage.measured.lastAggregationAt);
   assert.ok(storage.measured.lastCleanupAt);
+  assert.ok(storage.diagnostics, "Storage report must expose diagnostics");
+  assert.ok(storage.diagnostics.rejectedEventsCount >= 1, "Rejected diagnostic counters tracked");
+
+  // 6b. Synthetic diagnostic test event verifies D1 write cleanly WITHOUT adding real visitor/session rows
+  const preDiagCounts = await env.ANALYTICS_DB.prepare(
+    "SELECT (SELECT COUNT(*) FROM visitor_sessions) AS sess, (SELECT COUNT(*) FROM visitor_events) AS evts",
+  ).first<{ sess: number; evts: number }>();
+
+  const diagRes = await signedFetch(env, "POST", "/v1/events/batch", {
+    events: [
+      {
+        eventId: "diag_test_evt_99",
+        sessionId: "diag_test_sess_99",
+        visitorId: "diag_test_vis_99",
+        eventType: "diagnostic_test",
+        isSyntheticTest: true,
+        verifiedServer: true,
+        pagePath: "/admin/analytics",
+      },
+    ],
+  });
+  assert.equal(diagRes.status, 202);
+  const diagJson: any = await diagRes.json();
+  assert.equal(diagJson.verifiedDbWrite, true);
+
+  const postDiagCounts = await env.ANALYTICS_DB.prepare(
+    "SELECT (SELECT COUNT(*) FROM visitor_sessions) AS sess, (SELECT COUNT(*) FROM visitor_events) AS evts",
+  ).first<{ sess: number; evts: number }>();
+  assert.equal(postDiagCounts?.sess, preDiagCounts?.sess, "Synthetic diagnostic must not add customer sessions");
+  assert.equal(postDiagCounts?.evts, preDiagCounts?.evts, "Synthetic diagnostic must not add customer events");
+
+  const storageAfterDiag: any = await (await signedFetch(env, "GET", "/v1/reports/storage")).json();
+  assert.ok(storageAfterDiag.diagnostics.lastTestVerifiedAt);
+  assert.equal(storageAfterDiag.diagnostics.lastDbWriteOk, true);
 
   // 7. Privacy visitor erasure removes visitor sessions & carts cleanly
   const eraseRes = await signedFetch(env, "POST", "/v1/privacy/erase", {

@@ -36,8 +36,8 @@ import { useCartStore } from "@/stores/cart-store";
 import { toast } from "sonner";
 import { BrandName } from "@/components/brand-name";
 import {
+  setActiveProductForTracker,
   trackColorSelected,
-  trackProductView,
   trackSizeSelected,
 } from "@/lib/visitor-tracker";
 
@@ -461,12 +461,16 @@ function ProductPage() {
   const averageRating = reviewsData?.summary?.average ?? 0;
 
   useEffect(() => {
-    trackProductView({
+    setActiveProductForTracker({
+      path: typeof window !== "undefined" ? window.location.pathname : `/product/${p.handle}`,
       productId: p.productId || p.id,
       productTitle: displayTitle,
       categoryName: p.productType || null,
     });
-  }, [p.productId, p.id, displayTitle, p.productType]);
+    return () => {
+      setActiveProductForTracker(null);
+    };
+  }, [p.handle, p.productId, p.id, displayTitle, p.productType]);
 
   const scrollToReviews = () => {
     const el = document.getElementById("customer-reviews-section");

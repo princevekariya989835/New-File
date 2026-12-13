@@ -4,6 +4,16 @@ This document tracks completed engineering tasks, the files modified, verificati
 
 ---
 
+## Task 27: Fix Visitor Analytics Zero-Row Ingestion & Add Admin Pipeline Diagnostics
+- **Date**: 2026-12-13
+- **Objective**: Diagnose why live visitors on `https://riotous.store` recorded `0` rows despite healthy Admin Worker/D1 indicators, permanently fix frontend/Main Worker/Analytics Worker/D1 ingestion, add Admin Diagnostics + `"Send Test Event"` inside Storage & Settings, and verify end-to-end with real browser + D1 checks without modifying payments/orders/main D1 or deploying unapproved.
+- **Root Cause**: Nitro calls `src/server.ts` with only `request` (`env = undefined`, `ctx = undefined`). `src/server.ts` resolved `env` from `request.runtime.cloudflare.env` but passed `undefined` `ctx` to `setCloudflareExecutionCtx(ctx)`, causing `runAnalyticsInBackground()` to skip `ctx.waitUntil(...)` so Cloudflare Workers terminated outbound `fetch` calls to `riotous-analytics` as soon as `/api/analytics/track` returned `202`. Secondary hardening fixed `1800ms` ingest timeouts, un-boundaried bot regex matching, initial `product_viewed` / consent-accept timing races, and ignored `sendBeacon() === false` returns.
+- **Files Created**: `analytics-worker/migrations/0002_analytics_diagnostics.sql`.
+- **Files Modified**: `src/server.ts`, `src/lib/visitor-analytics.server.ts`, `src/routes/api/analytics.track.ts`, `src/lib/visitor-tracker.ts`, `src/routes/__root.tsx`, `src/routes/product.$handle.tsx`, `src/lib/visitor-analytics.functions.ts`, `src/components/admin/analytics/analytics-tables-and-storage.tsx`, `analytics-worker/src/database.ts`, `analytics-worker/src/index.ts`, `analytics-worker/src/events.ts`, `analytics-worker/src/reports.ts`, `analytics-worker/test/worker.test.ts`, `scripts/test-visitor-analytics.ts`, `docs/ADMIN_DASHBOARD.md`, `docs/API_REFERENCE.md`, `docs/KNOWN_ISSUES.md`, `docs/CHANGELOG.md`, `docs/TASK_HISTORY.md`.
+- **Verification**: Ran `npm --prefix analytics-worker run typecheck`, `npm --prefix analytics-worker test`, `npx tsc --noEmit`, `npx tsx scripts/test-visitor-analytics.ts`, `npm run build` (confirming `.output/server/wrangler.json` still targets `new-file`), and real headless Microsoft Edge CDP E2E tests against dual local `workerd` workers + local D1 (`0` pre-consent cookies/calls, instant post-accept tracking, Product 1 -> Product 2 navigation, real D1 `visitor_sessions`/`visitor_events` inserts, `Live Visitors` presence, Admin Diagnostics `"Send Test Event"` with `0` fake customer rows, and consent rejection isolation).
+
+---
+
 ## Task 26: Fix Production Cloudflare Worker Deployment Target (`new-file0` → `new-file`)
 - **Date**: 2026-12-13
 - **Objective**: Permanently point Nitro / Wrangler production deployments (`npx nitro deploy --prebuilt`) to the live Cloudflare Worker `new-file` under Account ID `f243cdf7bf870b1000051f76985db609`, preserving D1 (`DB` → `riotous-db`), custom domains/routes, secrets (`AUTH_SECRET`), and dashboard-configured variables (`ANALYTICS_API_URL`, `ANALYTICS_ENABLED`, `ANALYTICS_SECRET`, etc.) without modifying `analytics-worker/` or deploying yet.
