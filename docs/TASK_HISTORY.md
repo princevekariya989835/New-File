@@ -4,6 +4,25 @@ This document tracks completed engineering tasks, the files modified, verificati
 
 ---
 
+## Task 24: Coupon System Redesign, Tier Discounts, Integer-Paise Engine & D1 Duplicate Safeguards
+- **Date**: 2026-12-13
+- **Objective**: Redesign the PDP coupon experience into a mint-green ticket card directly below price + `"Inclusive of all taxes"`, eliminate waterfall loading, implement optional Admin-controlled tier discounts with a milestone progress bar, build the View All Offers modal/sheet, integrate auto-tier & paise-exact calculations across Cart/Checkout/Razorpay/Orders/Admin, and permanently resolve Cloudflare D1 `SQLITE_CONSTRAINT_UNIQUE` crashes on `coupons.code`.
+- **Files Created**:
+  - `migrations/0016_coupon_tiers_customization_and_safety.sql`
+  - `src/lib/coupon-engine.ts`
+  - `src/components/coupons/coupon-ticket-card.tsx`
+  - `src/components/coupons/tier-progress-bar.tsx`
+  - `src/components/coupons/offers-drawer-modal.tsx`
+  - `src/components/admin/coupon-tier-campaign-panel.tsx`
+- **Files Modified**:
+  - `src/lib/db.ts`, `src/lib/coupons.functions.ts`, `src/lib/orders.functions.ts`, `src/lib/promotions.ts`, `src/routes/api/razorpay.webhook.ts`
+  - `src/styles.css`, `src/routes/product.$handle.tsx`, `src/components/product/product-available-coupons.tsx`, `src/components/cart-drawer.tsx`, `src/routes/checkout.tsx`
+  - `src/components/admin/format.ts`, `src/routes/_authenticated/admin/coupons.lazy.tsx`, `src/routes/_authenticated/admin/offers.lazy.tsx`
+  - `scripts/test-coupons-discovery.ts`, `docs/DATABASE_SCHEMA.md`, `docs/DATABASE_MIGRATIONS.md`, `docs/ADMIN_DASHBOARD.md`, `docs/API_REFERENCE.md`, `docs/ECOMMERCE_WORKFLOWS.md`, `docs/KNOWN_ISSUES.md`, `docs/CHANGELOG.md`, `docs/TASK_HISTORY.md`
+- **Verification**: Verified via `npx tsc --noEmit`, `npx tsx scripts/test-coupons-discovery.ts`, `npx tsx scripts/test-store-settings.ts`, `npx tsx scripts/test-denim-and-bundles.ts`, targeted ESLint (0 errors), and `npm run build`. Interactive Chrome browser verification & screenshots were blocked because Chrome remote debugging (`DevToolsActivePort`) was unavailable on the local Chrome session.
+
+---
+
 ## Task 23: Available Coupons Discovery (Product Pages & Checkout), First-Order & Private Coupon Controls
 - **Date**: 2026-12-11
 - **Objective**: Allow shoppers to discover active public coupons on product detail pages (with accessible copy-to-clipboard + conditions) and view/apply eligible or unlockable public coupons at checkout (alongside manual entry for private codes, validate-before-replace switching, and automatic cart/identity re-evaluation), backed by unified server-side rules and Admin `Show to Shoppers` & `First-Order Only` controls.

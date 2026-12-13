@@ -101,10 +101,13 @@ This reference documents the external HTTP endpoints and core backend server fun
 - **`adjustStockManual(variantId: string, newQuantity: number, reason: string, sql: SqlRunner)`**:
   Admin manual stock override with audit log record. Calls `invalidateCatalogCache()`.
 
-### 4.5 Coupon & Discount Functions (`src/lib/coupons.functions.ts`)
-- **`validateCouponServerFn({ data: { code: string, cartTotal: number, customerEmail?: string } })`**:
-  Checks validity, expiry, minimum order value, usage limits, and calculates the exact discount amount.
-- **`listCouponsServerFn()`**: Returns all active and draft coupon codes for the admin coupons manager.
+### 4.5 Coupon, Tier & Discount Functions (`src/lib/coupons.functions.ts`, `src/lib/coupon-engine.ts`)
+- **`getPublicProductCouponBundle`**: SSR-ready server function returning public PDP coupons (`showOnProductPage`), best offer recommendation, active `TierCampaignConfig`, and whether the product participates in tiers.
+- **`getPublicCheckoutOffers`**: Evaluates public checkout coupons (`showAtCheckout`) alongside customer eligibility (`firstOrderOnly`, `usagePerCustomer`), tier milestone progress (`evaluateTierCampaignProgress`), and recommended best/tier offer.
+- **`validateCouponCode`**: Validates manually entered public or private promo codes against cart items, category/product/department exclusions, minimum spend/quantity, stacking compatibility, and customer history in integer paise.
+- **`adminListCoupons` / `adminAuditDuplicateCouponCodes`**: Lists all coupons (including soft-deleted archived records) and detects normalized duplicate code conflicts (`UPPER(TRIM(code))`) without mutating historical data.
+- **`adminCreateCoupon` / `adminUpdateCoupon` / `adminRestoreCoupon`**: Strict `INSERT` vs `UPDATE WHERE id = ...`, `client_request_id` idempotency, atomic conflict capture returning structured HTTP `409` JSON (`COUPON_ALREADY_EXISTS` / `COUPON_ARCHIVED`), and archived coupon restoration.
+- **`adminGetTierCampaign` / `adminSaveTierCampaign` / `getPublicTierCampaign`**: Manages and exposes optional admin-configured tier discount campaigns (`coupon_tier_campaigns`). Calls `invalidateCouponCache()`.
 
 ### 4.6 Website Configuration Functions (`src/lib/website-config.functions.ts`)
 - **`getPublicWebsiteConfigServerFn()`**:

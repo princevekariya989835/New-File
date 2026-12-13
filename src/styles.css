@@ -1033,5 +1033,109 @@
   }
 }
 
+/* ==========================================================================
+   RIOTOUS Ticket Coupon Card, Tier Progress & Top-Layer Offers Sheet
+   Motion, progress & dialog patterns follow Modern Web Guidance.
+   ========================================================================== */
+@keyframes riotousTicketShine {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.75;
+  }
+  28% {
+    transform: translateX(260%) skewX(-18deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(260%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+.riotous-ticket-shine {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 42%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(255 255 255 / 0.55) 50%,
+    transparent 100%
+  );
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .riotous-ticket-shine {
+    animation: riotousTicketShine 5s ease-in-out infinite;
+  }
+}
+
+.riotous-tier-progress {
+  appearance: none;
+  border: 0 solid;
+  border-radius: 9999px;
+  background: #e5e7eb;
+  overflow: clip;
+  block-size: 8px;
+  inline-size: 100%;
+  display: block;
+}
+
+.riotous-tier-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.riotous-tier-progress::-webkit-progress-value {
+  background: #16a34a;
+  border-radius: 9999px;
+  transition: inline-size 0.35s ease;
+}
+
+.riotous-tier-progress::-moz-progress-bar {
+  background: #16a34a;
+  border-radius: 9999px;
+  transition: inline-size 0.35s ease;
+}
+
+.riotous-offers-dialog:modal {
+  overscroll-behavior: contain;
+  background: transparent;
+  padding: 0;
+  border: 0;
+  max-width: 100vw;
+  max-height: 100dvh;
+}
+
+.riotous-offers-dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@keyframes riotousSheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .riotous-offers-dialog[open] .riotous-offers-panel {
+    animation: riotousSheetSlideUp 0.22s ease-out;
+  }
+}
+
+
 
 

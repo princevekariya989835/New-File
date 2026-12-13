@@ -73,16 +73,16 @@ sequenceDiagram
 ```
 
 1. **Order Initiation**:
-   - `createOrderServerFn` validates stock availability, calculates subtotal, shipping charge, and coupon discount.
-   - Inserts row into `orders` with `status = 'Pending'` and `payment_status = 'Pending'`.
+   - `placeOrder` / `createOnlineOrder` calls `computeAuthoritativeOrderTotals()` using integer-paise math (`src/lib/coupon-engine.ts`, `src/lib/promotions.ts`) to re-evaluate cart pricing, bundle/stacking rules, coupon/tier discounts, shipping, and 5% GST (`totalPaise`) cleanly on the server.
+   - Inserts row into `orders` with `status = 'Pending'` and `payment_status = 'Pending'` without prematurely consuming coupon usage slots on unpaid online orders.
    - Locks required units by incrementing `reserved_stock` in `product_variants`.
 2. **Razorpay Gateway Execution**:
-   - `src/lib/razorpay.server.ts` generates a Razorpay Order ID.
+   - `src/lib/razorpay.server.ts` generates a Razorpay Order ID for the exact `totalPaise` amount.
    - Client launches Razorpay Checkout script with prefilled customer contact details.
-3. **Verification & Stock Deduction**:
-   - Client signature verification or webhook event `payment.captured` calls `deductStockForOrder()` in `src/lib/inventory.service.ts`.
+3. **Verification, Coupon Claim & Stock Deduction**:
+   - Client signature verification (`verifyOnlineOrderPayment`) or webhook event (`src/routes/api/razorpay.webhook.ts`, `payment.captured`) runs `claimCouponSlotIdempotently()` (conditionally incrementing `used_count` under `usage_limit` and inserting deterministic `usg_${orderId}` into `coupon_usage`) and calls `deductStockForOrder()` in `src/lib/inventory.service.ts`.
    - Decrements `stock_quantity`, clears `reserved_stock`, and logs an `ORDER_DEDUCT` transaction.
-   - Triggers `invalidateCatalogCache()` so live stock updates reflect across the storefront.
+   - Triggers `invalidateCatalogCache()` and `invalidateCouponCache()` so live stock and coupon counts reflect across the storefront.
 
 ---
 

@@ -200,6 +200,21 @@ const _mockCoupons: any[] = [
     is_active: true,
     first_order_only: 0,
     show_to_shoppers: 1,
+    show_on_product_page: 1,
+    show_at_checkout: 1,
+    show_in_cart: 1,
+    highlight_best_offer: 1,
+    display_priority: 10,
+    department_scope: "both",
+    minimum_quantity: 1,
+    allow_stacking: 0,
+    terms_and_conditions: "Valid on orders above ₹999. Max discount ₹500 per order.",
+    ui_bg_color: "#F0FDF4",
+    ui_border_color: "#16A34A",
+    ui_text_color: "#14532D",
+    ui_highlight_label: "BEST PRICE FOR YOU",
+    ui_shine_enabled: 1,
+    client_request_id: null,
     applies_to: "all",
     product_ids: [],
     category_names: [],
@@ -227,6 +242,21 @@ const _mockCoupons: any[] = [
     is_active: true,
     first_order_only: 0,
     show_to_shoppers: 1,
+    show_on_product_page: 1,
+    show_at_checkout: 1,
+    show_in_cart: 1,
+    highlight_best_offer: 1,
+    display_priority: 10,
+    department_scope: "both",
+    minimum_quantity: 1,
+    allow_stacking: 0,
+    terms_and_conditions: "Valid on orders above ₹999. Max discount ₹500 per order.",
+    ui_bg_color: "#F0FDF4",
+    ui_border_color: "#16A34A",
+    ui_text_color: "#14532D",
+    ui_highlight_label: "BEST PRICE FOR YOU",
+    ui_shine_enabled: 1,
+    client_request_id: null,
     applies_to: "all",
     product_ids: [],
     category_names: [],
@@ -254,6 +284,21 @@ const _mockCoupons: any[] = [
     is_active: true,
     first_order_only: 0,
     show_to_shoppers: 1,
+    show_on_product_page: 1,
+    show_at_checkout: 1,
+    show_in_cart: 1,
+    highlight_best_offer: 1,
+    display_priority: 10,
+    department_scope: "both",
+    minimum_quantity: 1,
+    allow_stacking: 0,
+    terms_and_conditions: "Valid on orders above ₹999. Max discount ₹500 per order.",
+    ui_bg_color: "#F0FDF4",
+    ui_border_color: "#16A34A",
+    ui_text_color: "#14532D",
+    ui_highlight_label: "BEST PRICE FOR YOU",
+    ui_shine_enabled: 1,
+    client_request_id: null,
     applies_to: "all",
     product_ids: [],
     category_names: [],
@@ -281,6 +326,21 @@ const _mockCoupons: any[] = [
     is_active: true,
     first_order_only: 0,
     show_to_shoppers: 1,
+    show_on_product_page: 1,
+    show_at_checkout: 1,
+    show_in_cart: 1,
+    highlight_best_offer: 1,
+    display_priority: 10,
+    department_scope: "both",
+    minimum_quantity: 1,
+    allow_stacking: 0,
+    terms_and_conditions: "Valid on orders above ₹999. Max discount ₹500 per order.",
+    ui_bg_color: "#F0FDF4",
+    ui_border_color: "#16A34A",
+    ui_text_color: "#14532D",
+    ui_highlight_label: "BEST PRICE FOR YOU",
+    ui_shine_enabled: 1,
+    client_request_id: null,
     applies_to: "all",
     product_ids: [],
     category_names: [],
@@ -292,6 +352,20 @@ const _mockCoupons: any[] = [
     created_by: "Admin",
   },
 ];
+
+const _mockTierCampaign: any = {
+  id: "default",
+  is_enabled: 0,
+  heading: "UNLOCK UP TO 20% OFF",
+  auto_apply: 1,
+  show_progress_bar: 1,
+  allow_stacking: 0,
+  eligible_categories: [],
+  excluded_product_ids: [],
+  tiers_json: [],
+  updated_at: new Date().toISOString(),
+  updated_by: "System",
+};
 
 const _mockCouponUsage: any[] = [
   {
@@ -516,7 +590,7 @@ const _mockInvoiceSequences = new Map<number, number>([[2026, 2]]);
 let _mockProductHighlights: any[] = [];
 let _mockProductSpecifications: any[] = [];
 let _mockProductOffers: any[] = [];
-let _mockFeaturedCollections: any[] = [
+const _mockFeaturedCollections: any[] = [
   {
     id: "men_best_sellers",
     title: "Men's Best Sellers",
@@ -908,7 +982,7 @@ function createD1RestSql() {
     strings: TemplateStringsArray | string[] | string,
     ...values: any[]
   ): Promise<any[]> => {
-    let token = getLocalD1Token();
+    const token = getLocalD1Token();
     if (!token) {
       const fallbackSql = getSql();
       return fallbackSql(strings, ...values);
@@ -1403,38 +1477,64 @@ export function getSql() {
 
       // SELECT from coupons
       if (lower.includes("from coupons")) {
-        if (lower.includes("where id =") && !lower.includes("id !=")) {
-          const idVal = values[0] ? String(values[0]) : "";
-          const found = _mockCoupons.find((c) => String(c.id) === idVal && !c.deleted_at);
+        const normSqlCode = (v: unknown) => String(v ?? "").trim().toUpperCase().replace(/\s+/g, "");
+        const requireNotDeleted = lower.includes("deleted_at is null");
+        const requireArchived = lower.includes("deleted_at is not null");
+        if (lower.includes("client_request_id =")) {
+          const reqVal = values[0] ? String(values[0]).trim() : "";
+          if (!reqVal) return [];
+          const found = _mockCoupons.find((c) => String(c.client_request_id || "") === reqVal);
           return found ? [parseJsonFields({ ...found })] : [];
         }
-        if (lower.includes("upper(code) =") || lower.includes("code =")) {
-          const codeVal = values[0] ? String(values[0]).toUpperCase() : "";
+        if (lower.includes("where id =") && !lower.includes("id !=")) {
+          const quotedIdMatch = /where\s+id\s*=\s*'([^']+)'/i.exec(queryStr);
+          const idVal = values[0] ? String(values[0]) : quotedIdMatch ? quotedIdMatch[1] : "";
+          const found = _mockCoupons.find(
+            (c) =>
+              String(c.id) === idVal &&
+              (!requireNotDeleted || !c.deleted_at) &&
+              (!requireArchived || Boolean(c.deleted_at)),
+          );
+          return found ? [parseJsonFields({ ...found })] : [];
+        }
+        if (lower.includes("upper(") || lower.includes("code =")) {
+          const codeVal = values[0] ? normSqlCode(values[0]) : "";
           const exclMatch = /id\s*!=\s*__VAL_(\d+)__/i.exec(queryStr);
           const excludeId = exclMatch ? String(values[parseInt(exclMatch[1], 10)] || "") : "";
           const requireActive = lower.includes("is_active = 1") || lower.includes("is_active = true");
           const found = _mockCoupons.find(
             (c) =>
-              c.code.toUpperCase() === codeVal &&
-              !c.deleted_at &&
+              normSqlCode(c.code) === codeVal &&
+              (!requireNotDeleted || !c.deleted_at) &&
+              (!requireArchived || Boolean(c.deleted_at)) &&
               (!excludeId || String(c.id) !== excludeId) &&
               (!requireActive || c.is_active === true || c.is_active === 1),
           );
           return found ? [parseJsonFields({ ...found })] : [];
         }
         return _mockCoupons
-          .filter((c) => !c.deleted_at)
+          .filter((c) => (!requireNotDeleted || !c.deleted_at) && (!requireArchived || Boolean(c.deleted_at)))
           .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
           .map((c) => parseJsonFields({ ...c }));
       }
 
-      // INSERT INTO coupons
+      // INSERT INTO coupons (enforces normalized code uniqueness & idempotency like D1)
       if (lower.includes("insert into coupons")) {
         const parsedRow = parseMockInsertRow(queryStr, "coupons", values);
         const now = new Date().toISOString();
         const rawCode = String(parsedRow?.code || values[1] || "")
+          .trim()
           .toUpperCase()
-          .trim();
+          .replace(/\s+/g, "");
+        const reqId = parsedRow?.client_request_id ? String(parsedRow.client_request_id) : null;
+
+        if (reqId && _mockCoupons.some((c) => c.client_request_id && c.client_request_id === reqId)) {
+          throw new Error("D1_ERROR: UNIQUE constraint failed: coupons.client_request_id: SQLITE_CONSTRAINT_UNIQUE");
+        }
+        if (_mockCoupons.some((c) => String(c.code || "").trim().toUpperCase().replace(/\s+/g, "") === rawCode)) {
+          throw new Error("D1_ERROR: UNIQUE constraint failed: coupons.code: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_UNIQUE)");
+        }
+
         const parseArr = (v: any) => {
           if (Array.isArray(v)) return v;
           if (typeof v === "string") {
@@ -1465,6 +1565,25 @@ export function getSql() {
           first_order_only: parsedRow?.first_order_only ? 1 : 0,
           show_to_shoppers:
             parsedRow?.show_to_shoppers === 0 || parsedRow?.show_to_shoppers === false ? 0 : 1,
+          show_on_product_page:
+            parsedRow?.show_on_product_page === 0 || parsedRow?.show_on_product_page === false ? 0 : 1,
+          show_at_checkout:
+            parsedRow?.show_at_checkout === 0 || parsedRow?.show_at_checkout === false ? 0 : 1,
+          show_in_cart:
+            parsedRow?.show_in_cart === 0 || parsedRow?.show_in_cart === false ? 0 : 1,
+          highlight_best_offer: parsedRow?.highlight_best_offer ? 1 : 0,
+          display_priority: Number(parsedRow?.display_priority ?? 0),
+          department_scope: parsedRow?.department_scope || "both",
+          minimum_quantity: Number(parsedRow?.minimum_quantity ?? 1),
+          allow_stacking: parsedRow?.allow_stacking ? 1 : 0,
+          terms_and_conditions: parsedRow?.terms_and_conditions ?? null,
+          ui_bg_color: parsedRow?.ui_bg_color || "#F0FDF4",
+          ui_border_color: parsedRow?.ui_border_color || "#16A34A",
+          ui_text_color: parsedRow?.ui_text_color || "#14532D",
+          ui_highlight_label: parsedRow?.ui_highlight_label || "BEST PRICE FOR YOU",
+          ui_shine_enabled:
+            parsedRow?.ui_shine_enabled === 0 || parsedRow?.ui_shine_enabled === false ? 0 : 1,
+          client_request_id: reqId,
           applies_to: parsedRow?.applies_to || "all",
           product_ids: parseArr(parsedRow?.product_ids),
           category_names: parseArr(parsedRow?.category_names),
@@ -1513,18 +1632,19 @@ export function getSql() {
           setStart >= 0 ? queryStr.slice(setStart + 5, whereIdx >= 0 ? whereIdx : queryStr.length) : queryStr;
         const assignmentRegex =
           /([a-zA-Z0-9_]+)\s*=\s*(__VAL_(\d+)__(?:::[a-z0-9_]+(?:\[\])?)?|NULL|null|NOW\(\)|now\(\)|0|1|true|false)/g;
+        const nextValues: Record<string, any> = {};
         let m: RegExpExecArray | null;
         while ((m = assignmentRegex.exec(setSection)) !== null) {
           const field = m[1].toLowerCase();
           const tok = m[2];
           const valIdx = m[3] !== undefined ? parseInt(m[3], 10) : undefined;
           const tokLow = tok.toLowerCase();
-          if (tokLow === "null") target[field] = null;
-          else if (tokLow === "now()") target[field] = new Date().toISOString();
-          else if (tokLow === "0") target[field] = 0;
-          else if (tokLow === "1") target[field] = 1;
-          else if (tokLow === "true") target[field] = true;
-          else if (tokLow === "false") target[field] = false;
+          if (tokLow === "null") nextValues[field] = null;
+          else if (tokLow === "now()") nextValues[field] = new Date().toISOString();
+          else if (tokLow === "0") nextValues[field] = 0;
+          else if (tokLow === "1") nextValues[field] = 1;
+          else if (tokLow === "true") nextValues[field] = true;
+          else if (tokLow === "false") nextValues[field] = false;
           else if (valIdx !== undefined) {
             let val = values[valIdx];
             if (typeof val === "string" && (val.startsWith("[") || val.startsWith("{"))) {
@@ -1534,15 +1654,101 @@ export function getSql() {
                 /* keep string */
               }
             }
-            if (field === "first_order_only" || field === "show_to_shoppers") {
-              target[field] = val === true || val === 1 || val === "1" ? 1 : 0;
+            if (
+              [
+                "first_order_only",
+                "show_to_shoppers",
+                "show_on_product_page",
+                "show_at_checkout",
+                "show_in_cart",
+                "highlight_best_offer",
+                "allow_stacking",
+                "ui_shine_enabled",
+              ].includes(field)
+            ) {
+              nextValues[field] = val === true || val === 1 || val === "1" ? 1 : 0;
             } else {
-              target[field] = val;
+              nextValues[field] = val;
             }
           }
         }
+        if (nextValues.code !== undefined) {
+          const normCode = String(nextValues.code || "").trim().toUpperCase().replace(/\s+/g, "");
+          if (
+            _mockCoupons.some(
+              (c) =>
+                String(c.id) !== String(target.id) &&
+                String(c.code || "").trim().toUpperCase().replace(/\s+/g, "") === normCode,
+            )
+          ) {
+            throw new Error("D1_ERROR: UNIQUE constraint failed: coupons.code: SQLITE_CONSTRAINT_UNIQUE");
+          }
+          nextValues.code = normCode;
+        }
+        Object.assign(target, nextValues);
         target.updated_at = new Date().toISOString();
         return [parseJsonFields({ ...target })];
+      }
+
+      // SELECT / INSERT / UPDATE coupon_tier_campaigns
+      if (lower.includes("coupon_tier_campaigns")) {
+        if (lower.startsWith("select")) {
+          return [parseJsonFields({ ..._mockTierCampaign })];
+        }
+        if (lower.startsWith("insert") || lower.startsWith("update")) {
+          const parseMaybeJson = (v: any, fb: any[]) => {
+            if (Array.isArray(v)) return v;
+            if (typeof v === "string") {
+              try {
+                const p = JSON.parse(v);
+                return Array.isArray(p) ? p : fb;
+              } catch {
+                return fb;
+              }
+            }
+            return fb;
+          };
+          if (lower.startsWith("insert")) {
+            const parsed = parseMockInsertRow(queryStr, "coupon_tier_campaigns", values);
+            if (parsed && !lower.includes("do nothing")) {
+              _mockTierCampaign.is_enabled = parsed.is_enabled ? 1 : 0;
+              _mockTierCampaign.heading = String(parsed.heading || _mockTierCampaign.heading);
+              _mockTierCampaign.auto_apply = parsed.auto_apply ? 1 : 0;
+              _mockTierCampaign.show_progress_bar = parsed.show_progress_bar ? 1 : 0;
+              _mockTierCampaign.allow_stacking = parsed.allow_stacking ? 1 : 0;
+              _mockTierCampaign.eligible_categories = parseMaybeJson(parsed.eligible_categories, []);
+              _mockTierCampaign.excluded_product_ids = parseMaybeJson(parsed.excluded_product_ids, []);
+              _mockTierCampaign.tiers_json = parseMaybeJson(parsed.tiers_json, []);
+              _mockTierCampaign.updated_at = new Date().toISOString();
+              _mockTierCampaign.updated_by = parsed.updated_by || "Admin";
+            }
+          }
+          if (lower.includes("do update set") || lower.startsWith("update")) {
+            const setStart = lower.indexOf(" set ");
+            const whereIdx = lower.indexOf(" where ", Math.max(0, setStart));
+            const setSection =
+              setStart >= 0 ? queryStr.slice(setStart + 5, whereIdx >= 0 ? whereIdx : queryStr.length) : queryStr;
+            const assignmentRegex =
+              /([a-zA-Z0-9_]+)\s*=\s*(?:excluded\.)?(__VAL_(\d+)__|NULL|null|NOW\(\)|now\(\)|0|1|true|false)/g;
+            let m: RegExpExecArray | null;
+            while ((m = assignmentRegex.exec(setSection)) !== null) {
+              const field = m[1].toLowerCase();
+              const valIdx = m[3] !== undefined ? parseInt(m[3], 10) : undefined;
+              if (valIdx !== undefined) {
+                const val = values[valIdx];
+                if (["eligible_categories", "excluded_product_ids", "tiers_json"].includes(field)) {
+                  _mockTierCampaign[field] = parseMaybeJson(val, []);
+                } else if (["is_enabled", "auto_apply", "show_progress_bar", "allow_stacking"].includes(field)) {
+                  _mockTierCampaign[field] = val === true || val === 1 || val === "1" ? 1 : 0;
+                } else {
+                  _mockTierCampaign[field] = val;
+                }
+              }
+            }
+            _mockTierCampaign.updated_at = new Date().toISOString();
+          }
+          return [parseJsonFields({ ..._mockTierCampaign })];
+        }
       }
 
       // DELETE FROM coupons
@@ -1568,6 +1774,16 @@ export function getSql() {
           return [{ total_discount: total }];
         }
         let filtered = [..._mockCouponUsage];
+        const ordMatch = /order_id\s*=\s*__VAL_(\d+)__/i.exec(queryStr);
+        if (ordMatch) {
+          const ordId = String(values[parseInt(ordMatch[1], 10)] || "");
+          filtered = filtered.filter((u) => String(u.order_id) === ordId);
+        }
+        const usageIdMatch = /\bid\s*=\s*__VAL_(\d+)__/i.exec(queryStr);
+        if (usageIdMatch) {
+          const uId = String(values[parseInt(usageIdMatch[1], 10)] || "");
+          filtered = filtered.filter((u) => String(u.id) === uId);
+        }
         const cpnMatch = /coupon_id\s*=\s*__VAL_(\d+)__/i.exec(queryStr);
         if (cpnMatch) {
           const cpnId = String(values[parseInt(cpnMatch[1], 10)] || "");
@@ -1616,8 +1832,12 @@ export function getSql() {
 
       if (lower.includes("insert into coupon_usage")) {
         const parsedRow = parseMockInsertRow(queryStr, "coupon_usage", values);
+        const recId = String(parsedRow?.id || values[0] || `usg_${Date.now()}`);
+        if (lower.includes("do nothing") && _mockCouponUsage.some((u) => String(u.id) === recId)) {
+          return [];
+        }
         const rec = {
-          id: parsedRow?.id || values[0] || `usg_${Date.now()}`,
+          id: recId,
           coupon_id: parsedRow?.coupon_id || values[1] || "",
           order_id: parsedRow?.order_id || values[2] || "",
           customer_id: parsedRow?.customer_id ?? values[3] ?? null,
@@ -3150,25 +3370,66 @@ export async function ensureDbSchema() {
               /* non-fatal */
             }
 
-            // Ensure coupons first_order_only & show_to_shoppers columns exist
-            try {
-              await (sql as any).query(
-                `ALTER TABLE coupons ADD COLUMN first_order_only INTEGER NOT NULL DEFAULT 0`,
-              );
-            } catch {
-              /* column already exists */
-            }
-            try {
-              await (sql as any).query(
-                `ALTER TABLE coupons ADD COLUMN show_to_shoppers INTEGER NOT NULL DEFAULT 1`,
-              );
-            } catch {
-              /* column already exists */
+            // Ensure coupons Task 7 / Tier Campaign columns & tables exist
+            const couponAlterStatements = [
+              `ALTER TABLE coupons ADD COLUMN first_order_only INTEGER NOT NULL DEFAULT 0`,
+              `ALTER TABLE coupons ADD COLUMN show_to_shoppers INTEGER NOT NULL DEFAULT 1`,
+              `ALTER TABLE coupons ADD COLUMN show_on_product_page INTEGER NOT NULL DEFAULT 1`,
+              `ALTER TABLE coupons ADD COLUMN show_at_checkout INTEGER NOT NULL DEFAULT 1`,
+              `ALTER TABLE coupons ADD COLUMN show_in_cart INTEGER NOT NULL DEFAULT 1`,
+              `ALTER TABLE coupons ADD COLUMN highlight_best_offer INTEGER NOT NULL DEFAULT 0`,
+              `ALTER TABLE coupons ADD COLUMN display_priority INTEGER NOT NULL DEFAULT 0`,
+              `ALTER TABLE coupons ADD COLUMN department_scope TEXT NOT NULL DEFAULT 'both'`,
+              `ALTER TABLE coupons ADD COLUMN minimum_quantity INTEGER NOT NULL DEFAULT 1`,
+              `ALTER TABLE coupons ADD COLUMN allow_stacking INTEGER NOT NULL DEFAULT 0`,
+              `ALTER TABLE coupons ADD COLUMN terms_and_conditions TEXT`,
+              `ALTER TABLE coupons ADD COLUMN ui_bg_color TEXT DEFAULT '#F0FDF4'`,
+              `ALTER TABLE coupons ADD COLUMN ui_border_color TEXT DEFAULT '#16A34A'`,
+              `ALTER TABLE coupons ADD COLUMN ui_text_color TEXT DEFAULT '#14532D'`,
+              `ALTER TABLE coupons ADD COLUMN ui_highlight_label TEXT DEFAULT 'BEST PRICE FOR YOU'`,
+              `ALTER TABLE coupons ADD COLUMN ui_shine_enabled INTEGER NOT NULL DEFAULT 1`,
+              `ALTER TABLE coupons ADD COLUMN client_request_id TEXT`,
+            ];
+            for (const stmt of couponAlterStatements) {
+              try {
+                await (sql as any).query(stmt);
+              } catch {
+                /* column already exists */
+              }
             }
             try {
               await sql`CREATE INDEX IF NOT EXISTS idx_coupons_public_active ON coupons (is_active, show_to_shoppers, deleted_at)`;
+              await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_coupons_client_request_id ON coupons (client_request_id)`;
+              await sql`CREATE INDEX IF NOT EXISTS idx_coupons_code_normalized ON coupons (UPPER(TRIM(code)))`;
             } catch {
               /* index handled */
+            }
+            try {
+              await sql`
+                CREATE TABLE IF NOT EXISTS coupon_tier_campaigns (
+                  id TEXT PRIMARY KEY DEFAULT 'default',
+                  is_enabled INTEGER NOT NULL DEFAULT 0,
+                  heading TEXT NOT NULL DEFAULT 'UNLOCK UP TO 20% OFF',
+                  auto_apply INTEGER NOT NULL DEFAULT 1,
+                  show_progress_bar INTEGER NOT NULL DEFAULT 1,
+                  allow_stacking INTEGER NOT NULL DEFAULT 0,
+                  eligible_categories TEXT NOT NULL DEFAULT '[]',
+                  excluded_product_ids TEXT NOT NULL DEFAULT '[]',
+                  tiers_json TEXT NOT NULL DEFAULT '[]',
+                  updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                  updated_by TEXT DEFAULT 'System'
+                )
+              `;
+              await sql`
+                INSERT INTO coupon_tier_campaigns (
+                  id, is_enabled, heading, auto_apply, show_progress_bar, allow_stacking,
+                  eligible_categories, excluded_product_ids, tiers_json, updated_by
+                )
+                VALUES ('default', 0, 'UNLOCK UP TO 20% OFF', 1, 1, 0, '[]', '[]', '[]', 'System')
+                ON CONFLICT (id) DO NOTHING
+              `;
+            } catch {
+              /* coupon_tier_campaigns setup handled */
             }
           } catch {
             /* tables or columns setup handled */

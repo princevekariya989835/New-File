@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ShoppingBag, Minus, Plus, Trash2, Loader2, ArrowUpRight, Layers } from "lucide-react";
+import { ShoppingBag, Minus, Plus, Trash2, Loader2, ArrowUpRight, Layers, Tag } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -16,13 +17,19 @@ import { formatPrice } from "@/lib/catalog";
 import { usePublishedWebsiteConfig } from "@/hooks/use-website-config";
 import { getPublicBundles } from "@/lib/bundles.functions";
 import { calculateBundleDiscounts } from "@/lib/promotions";
+import { getPublicCheckoutOffers, type PublicCheckoutOffersResponse } from "@/lib/coupons.functions";
+import { formatInrAmount, fromPaise, toPaise } from "@/lib/coupon-engine";
+import { TierProgressBar } from "@/components/coupons/tier-progress-bar";
+import { OffersDrawerModal } from "@/components/coupons/offers-drawer-modal";
 
 export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [offersOpen, setOffersOpen] = useState(false);
   const navigate = useNavigate();
   const { items, isLoading, isSyncing, updateQuantity, removeItem, syncCart } = useCartStore();
   const { config } = usePublishedWebsiteConfig();
+  const getCartOffersFn = useServerFn(getPublicCheckoutOffers);
   const { data: activeBundles = [] } = useQuery({
     queryKey: ["public", "active-bundles"],
     queryFn: () => getPublicBundles(),
@@ -53,7 +60,42 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
 
   const bundleRes = calculateBundleDiscounts(displayItems, activeBundles);
   const bundleDiscount = Math.min(totalPrice, Number(bundleRes?.discountAmount) || 0);
-  const finalCartTotal = Math.max(0, totalPrice - bundleDiscount);
+  const remainingSubtotalPaise = Math.max(0, toPaise(totalPrice) - toPaise(bundleDiscount));
+  const remainingSubtotal = fromPaise(remainingSubtotalPaise);
+
+  const cartSig = displayItems
+    .map((i) => `${i.productId || ""}:${i.productHandle || ""}:${i.quantity}:${i.price?.amount || "0"}`)
+    .join("|");
+
+  const { data: cartOffersData } = useQuery<PublicCheckoutOffersResponse>({
+    queryKey: ["public", "cart-offers", cartSig, remainingSubtotal, bundleDiscount > 0],
+    queryFn: () =>
+      getCartOffersFn({
+        data: {
+          surface: "cart",
+          subtotal: remainingSubtotal,
+          hasIncompatiblePromoActive: bundleDiscount > 0,
+          items: displayItems.map((i) => ({
+            productId: i.productId,
+            productHandle: i.productHandle || null,
+            quantity: i.quantity,
+            price: parseFloat(i.price.amount),
+            productName: i.productTitle,
+          })),
+        },
+      }),
+    enabled: mounted && open && displayItems.length > 0,
+    staleTime: 15_000,
+    refetchOnWindowFocus: false,
+  });
+
+  const activeTierDiscount =
+    cartOffersData?.tierProgress?.enabled &&
+    cartOffersData?.tierProgress?.autoApply &&
+    cartOffersData?.tierProgress?.activeDiscount > 0
+      ? Math.min(remainingSubtotal, cartOffersData.tierProgress.activeDiscount)
+      : 0;
+  const finalCartTotal = fromPaise(Math.max(0, remainingSubtotalPaise - toPaise(activeTierDiscount)));
 
   useEffect(() => {
     if (open) syncCart();
@@ -180,6 +222,32 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
               </div>
 
               <div className="flex-shrink-0 space-y-3 border-t border-border pt-4">
+                {cartOffersData?.tierProgress?.enabled && cartOffersData.tierProgress.showProgressBar && (
+                  <TierProgressBar evaluation={cartOffersData.tierProgress} compact />
+                )}
+
+                {cartOffersData && cartOffersData.coupons.length > 0 && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#16A34A]/40 bg-[#F0FDF4] px-3 py-2 text-xs text-[#14532D]">
+                    <span className="flex items-center gap-1.5 font-semibold min-w-0 truncate">
+                      <Tag className="h-3.5 w-3.5 text-[#16A34A] shrink-0" aria-hidden="true" />
+                      <span className="truncate">
+                        {cartOffersData.coupons.some((c) => c.eligible)
+                          ? `${cartOffersData.coupons.filter((c) => c.eligible).length} offer${
+                              cartOffersData.coupons.filter((c) => c.eligible).length > 1 ? "s" : ""
+                            } ready for checkout`
+                          : "Offers available to unlock"}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setOffersOpen(true)}
+                      className="font-bold underline underline-offset-2 shrink-0 cursor-pointer"
+                    >
+                      View all offers
+                    </button>
+                  </div>
+                )}
+
                 <div className="flex items-baseline justify-between text-sm">
                   <span className="text-muted-foreground">{subtotalLabel}</span>
                   <span className="font-medium">
@@ -194,6 +262,16 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
                       Pair &amp; Save Bundle
                     </span>
                     <span>-{formatPrice(bundleDiscount, currency)}</span>
+                  </div>
+                )}
+
+                {activeTierDiscount > 0 && (
+                  <div className="flex items-baseline justify-between text-sm font-semibold text-[#14532D]">
+                    <span className="flex items-center gap-1.5">
+                      <Tag className="h-3.5 w-3.5 text-[#16A34A]" />
+                      Tier Offer ({cartOffersData?.tierProgress?.activeTier?.discountPercentage}% OFF)
+                    </span>
+                    <span>-{formatInrAmount(activeTierDiscount)}</span>
                   </div>
                 )}
 
@@ -226,6 +304,12 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
           )}
         </div>
       </SheetContent>
+      <OffersDrawerModal
+        open={offersOpen}
+        onClose={() => setOffersOpen(false)}
+        offers={cartOffersData?.coupons || []}
+        subtitle="Copy any eligible code to apply at checkout."
+      />
     </Sheet>
   );
 }

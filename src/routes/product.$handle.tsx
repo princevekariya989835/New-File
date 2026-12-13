@@ -31,6 +31,7 @@ import { DenimSizeGuideModal } from "@/components/denim-size-guide-modal";
 import { ProductPairCrossSell } from "@/components/product/product-pair-cross-sell";
 import { ProductAvailableCoupons } from "@/components/product/product-available-coupons";
 import { getProductReviews } from "@/lib/reviews.functions";
+import { getPublicProductCouponBundle } from "@/lib/coupons.functions";
 import { useCartStore } from "@/stores/cart-store";
 import { toast } from "sonner";
 import { BrandName } from "@/components/brand-name";
@@ -61,10 +62,23 @@ function formatProductPageTitle(title: string): string {
   return `${clean.slice(0, 48)} | RIOTOUS`;
 }
 
+const productCouponBundleQuery = (handle: string) => ({
+  queryKey: ["public", "product-coupon-bundle", handle],
+  queryFn: () => getPublicProductCouponBundle({ data: { productHandle: handle } }),
+  staleTime: 30_000,
+  gcTime: 1000 * 60 * 5,
+  refetchOnWindowFocus: false,
+});
+
 export const Route = createFileRoute("/product/$handle")({
   loader: async ({ context, params }) => {
-    // Critical SSR: Only await the single requested product for instant response
-    const p = await context.queryClient.ensureQueryData(productQuery(params.handle));
+    // Critical SSR: Fetch product AND public coupon/tier bundle in parallel (zero waterfall)
+    const [p, couponBundle] = await Promise.all([
+      context.queryClient.ensureQueryData(productQuery(params.handle)),
+      context.queryClient
+        .ensureQueryData(productCouponBundleQuery(params.handle))
+        .catch(() => null),
+    ]);
 
     // Non-blocking prefetch in background: Do not delay HTML delivery
     if (p?.productId) {
@@ -77,10 +91,11 @@ export const Route = createFileRoute("/product/$handle")({
         .catch(() => {});
     }
 
-    return p;
+    return { product: p, couponBundle };
   },
   head: ({ loaderData }) => {
-    if (!loaderData) {
+    const product = loaderData?.product ?? null;
+    if (!product) {
       return {
         meta: [
           { title: "Product Not Found | RIOTOUS Streetwear Store" },
@@ -88,7 +103,7 @@ export const Route = createFileRoute("/product/$handle")({
         ],
       };
     }
-    const p = loaderData;
+    const p = product;
     const pageTitle = formatProductPageTitle(p.title);
     const rawImg = p.images.edges[0]?.node.url;
     const toAbsoluteUrl = (u?: string | null) => {
@@ -97,7 +112,7 @@ export const Route = createFileRoute("/product/$handle")({
     };
     const absoluteImg = toAbsoluteUrl(rawImg);
     const absoluteImages = p.images.edges
-      .map((e) => toAbsoluteUrl(e.node.url))
+      .map((e: any) => toAbsoluteUrl(e?.node?.url))
       .filter((u): u is string => Boolean(u));
 
     const metaDescription =
@@ -153,7 +168,7 @@ export const Route = createFileRoute("/product/$handle")({
             brand: { "@type": "Brand", name: "RIOTOUS" },
             url: `https://riotous.store/product/${p.handle}`,
             ...((p as any).updated_at ? { dateModified: new Date((p as any).updated_at).toISOString() } : {}),
-            offers: p.variants.edges.map((v) => ({
+            offers: p.variants.edges.map((v: any) => ({
               "@type": "Offer",
               name: v.node.title,
               sku: v.node.sku || v.node.id || `${p.handle}-${v.node.title.replace(/[\s/]+/g, "-").toLowerCase()}`,
@@ -270,6 +285,8 @@ function getColorHex(colorName: string): string {
 
 function ProductPage() {
   const { handle } = Route.useParams();
+  const loaderData = Route.useLoaderData() as any;
+  const initialCouponBundle = loaderData?.couponBundle ?? null;
   const navigate = useNavigate();
 
   const { data: p } = useQuery({
@@ -673,6 +690,17 @@ function ProductPage() {
             </p>
           </div>
 
+          {/* PREMIUM COUPON TICKET & TIER PROGRESS SECTION (Directly below price & taxes) */}
+          <ProductAvailableCoupons
+            productId={p.productId || p.id}
+            productHandle={p.handle}
+            category={p.productType || null}
+            department={(p as any).department || null}
+            variantPrice={sellingPrice}
+            quantity={qty}
+            initialBundle={initialCouponBundle}
+          />
+
           {/* SHORT DESCRIPTION */}
           {p.description && (
             <div className="mt-3 text-xs sm:text-sm leading-relaxed text-neutral-600">
@@ -949,13 +977,6 @@ function ProductPage() {
               )}
             </button>
           </div>
-
-          <ProductAvailableCoupons
-            productId={p.productId || p.id}
-            productHandle={p.handle}
-            category={p.productType || null}
-            variantPrice={sellingPrice}
-          />
 
           {!isDenim && (
             <ProductPairCrossSell

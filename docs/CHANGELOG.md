@@ -4,7 +4,26 @@ All notable architecture, database, and system modifications are recorded in thi
 
 ---
 
-## [Current Release] — 2026-12-11
+## [Current Release] — 2026-12-13
+
+### Coupon Ticket UI Redesign, Tier Discount System, Paise Calculation Engine & D1 Uniqueness Safeguards
+- **Database Migration & D1 Conflict Safeguards (`migrations/0016_coupon_tiers_customization_and_safety.sql`, `src/lib/db.ts`, `src/lib/coupons.functions.ts`)**:
+  - Added granular visibility flags (`show_on_product_page`, `show_at_checkout`, `show_in_cart`, `highlight_best_offer`, `display_priority`), eligibility columns (`department_scope`, `minimum_quantity`, `allow_stacking`, `terms_and_conditions`), ticket card styling columns (`ui_bg_color`, `ui_border_color`, `ui_text_color`, `ui_highlight_label`, `ui_shine_enabled`), `client_request_id` idempotency with unique index, normalized `UPPER(TRIM(code))` lookup index, and `coupon_tier_campaigns` table (disabled by default; zero automatic alteration or duplication of existing coupons such as `RIO20`).
+  - Permanently fixed `D1_ERROR: UNIQUE constraint failed: coupons.code: SQLITE_CONSTRAINT_UNIQUE` via server-side normalization (`trim().toUpperCase().replace(/\s+/g, "")`), uniqueness checks across active/disabled/expired/archived records, explicit `INSERT` vs `UPDATE WHERE id = ...`, `client_request_id` idempotency, atomic constraint catches returning HTTP `409` JSON (`COUPON_ALREADY_EXISTS` / `COUPON_ARCHIVED`), duplicate audit utility (`adminAuditDuplicateCouponCodes`), and archived coupon restore (`adminRestoreCoupon`).
+- **Shared Integer-Paise Discount & Tier Engine (`src/lib/coupon-engine.ts`, `src/lib/promotions.ts`, `src/lib/orders.functions.ts`, `src/routes/api/razorpay.webhook.ts`, `src/components/admin/format.ts`)**:
+  - Standardized all discount, tier milestone, GST, and item allocation calculations to integer paise with largest-remainder distribution so PDP projected pricing, Cart Drawer, Checkout summary, Razorpay order amount, saved order record, invoice PDF, and Admin order details (`money()`) match to the exact paise.
+  - Added `claimCouponSlotIdempotently()` on `placeOrder`, `verifyOnlineOrderPayment`, and `razorpay.webhook.ts` preventing over-redemption races and double increments on retries/failed online checkouts.
+- **PDP Ticket Card, Progress Bar, View All Offers Modal, Cart & Checkout (`src/components/coupons/*`, `src/components/product/product-available-coupons.tsx`, `src/routes/product.$handle.tsx`, `src/components/cart-drawer.tsx`, `src/routes/checkout.tsx`)**:
+  - Redesigned PDP coupon section into a minimalist mint-green (`#F0FDF4`) ticket card with `#16A34A` dashed border, `#14532D` typography, `14px` corners, side cutouts, SVG ticket icon, 5s reduced-motion-safe shine sweep, accessible Copy button (`Copy code` -> `Copied ✓`), and native `<progress>` tier milestone bar.
+  - Moved the section directly below price + `"Inclusive of all taxes"` (above short description & size selector) and removed the duplicate lower coupon section; prefetched public offers cleanly in parallel inside `Route.loader`.
+  - Built native `<dialog>` **View All Offers** bottom sheet (mobile with swipe-down) and centered modal (desktop) splitting `Available Offers` and `Unlock More Offers`.
+  - Integrated Cart Drawer & Checkout tier progress tracking, automatic highest-eligible-tier application (respecting `autoApply` & manual override/stacking rules), Best Offer tags, and reactive cart/quantity/identity re-evaluation.
+- **Admin Coupons & Tier Campaign Manager (`src/routes/_authenticated/admin/coupons.lazy.tsx`, `src/components/admin/coupon-tier-campaign-panel.tsx`, `src/routes/_authenticated/admin/offers.lazy.tsx`)**:
+  - Upgraded `/admin/coupons` with conflict/restore alert handling preserving unsaved form inputs, duplicate audit banner, archived filter + Restore actions, Basic/Visibility/Eligibility/UI customization controls, sticky white-canvas live `<CouponTicketCard>` preview, and integrated **Tier Discount Campaign** tab (with existing-coupon rule mismatch flagging for explicit review and simulated subtotal preview slider).
+
+---
+
+## [Previous Release] — 2026-12-11
 
 ### Available Coupons Discovery (PDP & Checkout) + Private Codes & First-Order Eligibility
 - **Database Migration & Backend Coupon Engine (`migrations/0015_coupons_visibility_first_order.sql`, `src/lib/db.ts`, `src/lib/coupons.functions.ts`, `src/lib/orders.functions.ts`)**:

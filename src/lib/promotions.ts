@@ -220,5 +220,7 @@ export const GST_RATE = 5;
  */
 export function calculateGstAmount(discountedSubtotal: number): number {
   const safe = Math.max(0, Number(discountedSubtotal) || 0);
-  return Math.round(safe * (GST_RATE / 100) * 100) / 100;
+  const subtotalPaise = Math.round(safe * 100);
+  const taxPaise = Math.round((subtotalPaise * GST_RATE) / 100);
+  return taxPaise / 100;
 }

@@ -91,6 +91,20 @@
 
 ---
 
+### ISSUE-009: Cloudflare D1 `SQLITE_CONSTRAINT_UNIQUE` Crash on Coupon Save (`coupons.code`) & Precision Drift
+- **Status**: **RESOLVED**
+- **Symptoms**: Creating or editing coupons with existing, differently cased, whitespace-padded, or previously archived codes (e.g., `"rio20"`, `" RIO20 "`) or double-clicking Save triggered unhandled `D1_ERROR: UNIQUE constraint failed: coupons.code: SQLITE_CONSTRAINT (extended: SQLITE_CONSTRAINT_UNIQUE)` 500 crashes; whole-rupee discount rounding caused paise mismatch (`₹139.80` -> `₹140`) vs checkout/Razorpay/admin displays.
+- **Root Causes**:
+  1. Pre-insert checks filtered `AND deleted_at IS NULL`, ignoring soft-deleted rows while `coupons.code` enforces uniqueness across the entire table.
+  2. Lack of unified server normalization (`trim().toUpperCase().replace(/\s+/g, "")`), `client_request_id` idempotency, atomic catch of `SQLITE_CONSTRAINT_UNIQUE` / Postgres `23505`, and archived-coupon restore UX.
+  3. Whole-rupee rounding (`Math.round`) in coupon discounts and `maximumFractionDigits: 0` in Admin `money()` helper instead of exact integer-paise arithmetic.
+- **Affected Files**: `migrations/0016_coupon_tiers_customization_and_safety.sql`, `src/lib/coupon-engine.ts`, `src/lib/coupons.functions.ts`, `src/lib/orders.functions.ts`, `src/lib/promotions.ts`, `src/lib/db.ts`, `src/routes/api/razorpay.webhook.ts`, `src/components/admin/format.ts`, `src/routes/_authenticated/admin/coupons.lazy.tsx`.
+- **Fix Implemented**: Added normalized uniqueness & archived-row checks excluding own `id` on updates, HTTP `409` structured JSON (`COUPON_ALREADY_EXISTS`, `COUPON_ARCHIVED`), `client_request_id` idempotency, atomic `claimCouponSlotIdempotently` slot consumption, and shared integer-paise calculation/formatting across PDP, Checkout, Razorpay, Orders, and Admin UI.
+- **Verification**: Verified via `npx tsc --noEmit`, expanded `scripts/test-coupons-discovery.ts` (including concurrent creation & final-slot redemption tests), ESLint (0 errors), and `npm run build`.
+- **Remaining Risks**: Before enforcing any stricter normalized unique index on legacy rows containing historical case/whitespace duplicates, resolve flagged items surfaced by `adminAuditDuplicateCouponCodes` in `/admin/coupons`, and apply `migrations/0016_coupon_tiers_customization_and_safety.sql` cleanly (`--remote` only when explicitly approved).
+
+---
+
 ## 2. Active Technical Considerations & Mitigations
 
 ### ISSUE-007: Dual-Engine SQL Dialect Variance (D1 SQLite vs Neon PostgreSQL)

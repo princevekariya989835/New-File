@@ -28,9 +28,12 @@ import {
 } from "@/lib/orders.functions";
 import {
   validateCouponCode,
-  getPublicCheckoutCoupons,
-  type PublicCheckoutCoupon,
+  getPublicCheckoutOffers,
+  type PublicCheckoutOffersResponse,
 } from "@/lib/coupons.functions";
+import { formatInrAmount, fromPaise, normalizeCouponCode, toPaise } from "@/lib/coupon-engine";
+import { TierProgressBar } from "@/components/coupons/tier-progress-bar";
+import { OffersDrawerModal } from "@/components/coupons/offers-drawer-modal";
 import { getShippingEstimate } from "@/lib/shipping.functions";
 import { useAuth } from "@/hooks/use-auth";
 import { usePublishedWebsiteConfig } from "@/hooks/use-website-config";
@@ -119,7 +122,7 @@ function CheckoutPage() {
   const validateCouponFn = useServerFn(validateCouponCode);
   const validateCouponFnRef = useRef(validateCouponFn);
   validateCouponFnRef.current = validateCouponFn;
-  const getCheckoutCouponsFn = useServerFn(getPublicCheckoutCoupons);
+  const getCheckoutOffersFn = useServerFn(getPublicCheckoutOffers);
   const getShippingEstimateFn = useServerFn(getShippingEstimate);
 
   const [paymentMethod, setPaymentMethod] = useState<"ONLINE" | "COD">("ONLINE");
@@ -145,6 +148,9 @@ function CheckoutPage() {
   const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [applyingCode, setApplyingCode] = useState<string | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
+  const [offersModalOpen, setOffersModalOpen] = useState(false);
+  const [manualCouponMode, setManualCouponMode] = useState(false);
+  const [optedOutTierCode, setOptedOutTierCode] = useState<string | null>(null);
   const [appliedCoupon, setAppliedCoupon] = useState<{
     id: string;
     code: string;
@@ -152,8 +158,10 @@ function CheckoutPage() {
     discountType: string;
     discountValue: number;
     discountAmount: number;
+    discountPaise?: number;
     eligibleSubtotal: number;
     finalSubtotal: number;
+    allowStacking?: boolean;
     message: string;
   } | null>(null);
   const [debouncedEmail, setDebouncedEmail] = useState("");
@@ -185,7 +193,9 @@ function CheckoutPage() {
         if (parsed.address) setAddress((v) => v || parsed.address);
         if (parsed.pincode) setPincode((v) => v || parsed.pincode);
       }
-    } catch {}
+    } catch {
+      /* ignore corrupted saved checkout address */
+    }
   }, []);
 
   useEffect(() => {
@@ -211,32 +221,38 @@ function CheckoutPage() {
     .join("|");
 
   const currency = displayItems[0]?.price?.currencyCode ?? "INR";
-  const subtotal = displayItems.reduce(
-    (s, i) => s + (parseFloat(i?.price?.amount || "0") || 0) * (Number(i?.quantity) || 0),
+  const subtotalPaise = displayItems.reduce(
+    (s, i) => s + toPaise(i?.price?.amount || 0) * Math.max(0, Math.floor(Number(i?.quantity) || 0)),
     0,
   );
+  const subtotal = fromPaise(subtotalPaise);
 
-  const subtotalAmount = Number.isFinite(Number(subtotal)) ? Math.max(0, Number(subtotal)) : 0;
+  const subtotalAmount = subtotal;
   const bundleRes = calculateBundleDiscounts(displayItems, activeBundles);
-  const bundleDiscount = Math.min(subtotalAmount, Number(bundleRes?.discountAmount) || 0);
-  const remainingAfterPromos = Math.max(0, subtotalAmount - bundleDiscount);
-  const couponDiscount = appliedCoupon
-    ? Math.min(remainingAfterPromos, Number(appliedCoupon.discountAmount) || 0)
+  const bundleDiscountPaise = Math.min(subtotalPaise, toPaise(bundleRes?.discountAmount || 0));
+  const bundleDiscount = fromPaise(bundleDiscountPaise);
+  const remainingAfterPromosPaise = Math.max(0, subtotalPaise - bundleDiscountPaise);
+  const remainingAfterPromos = fromPaise(remainingAfterPromosPaise);
+  const rawCouponPaise = appliedCoupon
+    ? Number.isFinite(Number(appliedCoupon.discountPaise))
+      ? Number(appliedCoupon.discountPaise)
+      : toPaise(appliedCoupon.discountAmount)
     : 0;
-  const calculatedDiscountAmount = Math.min(
-    subtotalAmount,
-    bundleDiscount + couponDiscount,
-  );
-  const discountAmount = calculatedDiscountAmount ?? 0;
-  const safeDiscountAmount = Number.isFinite(Number(discountAmount)) ? Number(discountAmount) : 0;
+  const couponDiscountPaise = appliedCoupon ? Math.min(remainingAfterPromosPaise, Math.max(0, rawCouponPaise)) : 0;
+  const couponDiscount = fromPaise(couponDiscountPaise);
+  const safeDiscountPaise = Math.min(subtotalPaise, bundleDiscountPaise + couponDiscountPaise);
+  const safeDiscountAmount = fromPaise(safeDiscountPaise);
   const totalDiscount = safeDiscountAmount;
 
-  const finalSubtotal = Math.max(0, subtotalAmount - safeDiscountAmount);
+  const finalSubtotalPaise = Math.max(0, subtotalPaise - safeDiscountPaise);
+  const finalSubtotal = fromPaise(finalSubtotalPaise);
   const baseShipping = Number.isFinite(Number(shippingQuote?.cheapestRate)) ? Number(shippingQuote?.cheapestRate) : 79;
   const shippingAmount = finalSubtotal >= 1999 || finalSubtotal === 0 ? 0 : baseShipping;
   const shipping = shippingAmount;
+  const shippingPaise = toPaise(shippingAmount);
   const taxAmount = calculateGstAmount(finalSubtotal);
-  const finalAmount = Math.round(Math.max(0, finalSubtotal + shippingAmount + taxAmount) * 100) / 100;
+  const taxPaise = toPaise(taxAmount);
+  const finalAmount = fromPaise(Math.max(0, finalSubtotalPaise + shippingPaise + taxPaise));
   const total = finalAmount;
 
   const couponCheckItems = displayItems.map((i) => ({
@@ -245,36 +261,45 @@ function CheckoutPage() {
     quantity: i.quantity,
     price: parseFloat(i.price.amount),
     productName: i.productTitle,
+    variantId: i.variantId,
   }));
   const couponCheckItemsRef = useRef(couponCheckItems);
   couponCheckItemsRef.current = couponCheckItems;
 
-  // Fetch public Available Coupons evaluated dynamically against current bag & customer identity
+  // Fetch public Available Coupons + Tier Campaign Progress evaluated dynamically against current bag & customer identity
   const {
-    data: availableCheckoutCoupons = [],
+    data: offersData,
     isLoading: loadingAvailableCoupons,
-  } = useQuery<PublicCheckoutCoupon[]>({
+  } = useQuery<PublicCheckoutOffersResponse>({
     queryKey: [
       "public",
-      "checkout-coupons",
+      "checkout-offers",
       cartItemsSignature,
       remainingAfterPromos,
       debouncedEmail,
       effectiveCustomerId || "",
+      bundleDiscount > 0,
     ],
     queryFn: () =>
-      getCheckoutCouponsFn({
+      getCheckoutOffersFn({
         data: {
           subtotal: remainingAfterPromos,
           items: couponCheckItems,
           customerEmail: debouncedEmail || null,
           customerId: effectiveCustomerId,
+          surface: "checkout",
+          hasIncompatiblePromoActive: bundleDiscount > 0,
         },
       }),
     enabled: mounted && displayItems.length > 0,
     staleTime: 15_000,
     refetchOnWindowFocus: false,
   });
+
+  const availableCheckoutCoupons = offersData?.coupons ?? [];
+  const tierProgress = offersData?.tierProgress ?? null;
+  const recommendedTierCode = offersData?.recommendedTierCode ?? null;
+  const recommendedTierDiscount = offersData?.recommendedTierDiscount ?? 0;
 
   // Automatically re-evaluate applied coupon whenever cart contents, quantities, promos, or customer identity change
   const appliedCode = appliedCoupon?.code ?? null;
@@ -300,6 +325,7 @@ function CheckoutPage() {
             items: couponCheckItemsRef.current,
             customerEmail: debouncedEmail || null,
             customerId: effectiveCustomerId,
+            hasIncompatiblePromoActive: bundleDiscount > 0,
           },
         });
 
@@ -308,6 +334,7 @@ function CheckoutPage() {
         if (!res.ok) {
           const reason = res.error || "No longer eligible for your current bag.";
           setAppliedCoupon(null);
+          setManualCouponMode(false);
           setCouponError(`Coupon ${appliedCode} removed: ${reason}`);
           toast.error(`Coupon ${appliedCode} removed: ${reason}`);
           return;
@@ -317,6 +344,7 @@ function CheckoutPage() {
           if (!prev || prev.code !== res.coupon.code) return prev;
           if (
             prev.discountAmount === res.coupon.discountAmount &&
+            prev.discountPaise === res.coupon.discountPaise &&
             prev.eligibleSubtotal === res.coupon.eligibleSubtotal &&
             prev.finalSubtotal === res.coupon.finalSubtotal &&
             prev.message === res.coupon.message
@@ -342,6 +370,7 @@ function CheckoutPage() {
     remainingAfterPromos,
     debouncedEmail,
     effectiveCustomerId,
+    bundleDiscount,
   ]);
 
   // Check live Zippyy courier serviceability & calculate dynamic shipping rates
@@ -381,9 +410,9 @@ function CheckoutPage() {
     };
   }, [pincode, address, paymentMethod, finalSubtotal, displayItems.length]);
 
-  const applyCoupon = async (codeOverride?: string) => {
+  const applyCoupon = async (codeOverride?: string, source: "manual" | "auto" = "manual") => {
     const targetRaw = codeOverride ?? couponInput;
-    const clean = targetRaw.toUpperCase().replace(/\s+/g, "").trim();
+    const clean = normalizeCouponCode(targetRaw);
     if (!clean) {
       setCouponError("Please enter a coupon code.");
       return;
@@ -394,55 +423,93 @@ function CheckoutPage() {
       return;
     }
 
-    setApplyingCoupon(true);
-    setApplyingCode(clean);
-    setCouponError(null);
+    if (source === "manual") {
+      setApplyingCoupon(true);
+      setApplyingCode(clean);
+      setCouponError(null);
+    }
 
     try {
-      const res = await validateCouponFn({
+      const res = await validateCouponFnRef.current({
         data: {
           code: clean,
           subtotal: remainingAfterPromos,
-          items: displayItems.map((i) => ({
-            productId: i.productId,
-            productHandle: i.productHandle || null,
-            quantity: i.quantity,
-            price: parseFloat(i.price.amount),
-            productName: i.productTitle,
-          })),
+          items: couponCheckItemsRef.current,
           customerEmail: (email || user?.email || "").trim() || null,
           customerId: user?.id || null,
+          hasIncompatiblePromoActive: bundleDiscount > 0,
         },
       });
 
       if (!res.ok) {
         // Replace existing coupon ONLY after new code validates
-        setCouponError(res.error || "Invalid coupon code.");
-        toast.error(res.error || "Invalid coupon code.");
+        if (source === "manual") {
+          setCouponError(res.error || "Invalid coupon code.");
+          toast.error(res.error || "Invalid coupon code.");
+        }
         return;
       }
 
       const previousCode = appliedCoupon?.code;
       setAppliedCoupon(res.coupon);
+      setManualCouponMode(source === "manual");
+      if (source === "manual") {
+        setOptedOutTierCode(null);
+      }
       if (!codeOverride) setCouponInput("");
       setCouponError(null);
       toast.success(
-        previousCode
-          ? `Replaced ${previousCode} with ${res.coupon.code} (${res.coupon.message})`
-          : res.coupon.message || `Coupon ${res.coupon.code} applied!`,
+        source === "auto"
+          ? `Tier reward ${res.coupon.code} applied automatically (${res.coupon.message})`
+          : previousCode
+            ? `Replaced ${previousCode} with ${res.coupon.code} (${res.coupon.message})`
+            : res.coupon.message || `Coupon ${res.coupon.code} applied!`,
       );
     } catch (e) {
-      const msg = (e as Error).message || "Could not apply coupon.";
-      setCouponError(msg);
-      toast.error(msg);
+      if (source === "manual") {
+        const msg = (e as Error).message || "Could not apply coupon.";
+        setCouponError(msg);
+        toast.error(msg);
+      }
     } finally {
-      setApplyingCoupon(false);
-      setApplyingCode(null);
+      if (source === "manual") {
+        setApplyingCoupon(false);
+        setApplyingCode(null);
+      }
     }
   };
 
+  // Auto-apply highest eligible tier when enabled unless user picked a better manual coupon or explicitly removed that tier
+  useEffect(() => {
+    if (!mounted || displayItems.length === 0) return;
+    if (!recommendedTierCode) return;
+    if (optedOutTierCode === recommendedTierCode) return;
+
+    const shouldUpgradeToTier =
+      !appliedCoupon ||
+      (!manualCouponMode && appliedCoupon.code !== recommendedTierCode) ||
+      (manualCouponMode && recommendedTierDiscount > couponDiscount);
+
+    if (!shouldUpgradeToTier) return;
+
+    applyCoupon(recommendedTierCode, "auto");
+  }, [
+    mounted,
+    displayItems.length,
+    recommendedTierCode,
+    recommendedTierDiscount,
+    appliedCoupon?.code,
+    manualCouponMode,
+    optedOutTierCode,
+    couponDiscount,
+  ]);
+
   const removeCoupon = () => {
+    if (appliedCoupon) {
+      setOptedOutTierCode(appliedCoupon.code);
+    }
     setAppliedCoupon(null);
+    setManualCouponMode(false);
     setCouponInput("");
     setCouponError(null);
     toast.info("Coupon removed");
@@ -490,7 +557,9 @@ function CheckoutPage() {
         "riotous_saved_checkout_address",
         JSON.stringify({ name: name.trim(), email: email.trim(), phone: phone.trim(), address: address.trim(), pincode: pincode.trim() }),
       );
-    } catch {}
+    } catch {
+      /* ignore localStorage write restrictions */
+    }
 
     const formattedAddress = pincode && !address.includes(pincode)
       ? `${address.trim()}, PIN: ${pincode.trim()}`
@@ -1102,12 +1171,19 @@ function CheckoutPage() {
                   </div>
                 )}
                 {appliedCoupon && (
-                  <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
+                  <div className="flex justify-between text-[#14532D] font-semibold">
                     <dt className="flex items-center gap-1.5">
-                      <Tag className="h-3.5 w-3.5" />
-                      <span>Coupon ({appliedCoupon.code})</span>
+                      <Tag className="h-3.5 w-3.5 text-[#16A34A]" />
+                      <span>
+                        Coupon discount{" "}
+                        {appliedCoupon.discountType === "percentage"
+                          ? `(${appliedCoupon.discountValue}%)`
+                          : ""}
+                        {" · "}
+                        {appliedCoupon.code}
+                      </span>
                     </dt>
-                    <dd>-{formatPrice(couponDiscount, currency)}</dd>
+                    <dd>-{formatInrAmount(couponDiscount, couponDiscount % 1 !== 0)}</dd>
                   </div>
                 )}
                 <div className="flex justify-between">
@@ -1122,25 +1198,29 @@ function CheckoutPage() {
                 </div>
               </dl>
 
-              {/* Coupon Code & Available Coupons Section */}
+              {/* Coupon Code, Tier Progress & Available Coupons Section */}
               <div className="my-5 md:my-6 border-t border-b border-neutral-200 py-4 space-y-4">
+                {tierProgress?.enabled && tierProgress.showProgressBar && (
+                  <TierProgressBar evaluation={tierProgress} compact />
+                )}
+
                 {appliedCoupon && (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 sm:p-3.5">
+                  <div className="rounded-xl border border-[#16A34A]/60 bg-[#F0FDF4] p-3 sm:p-3.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="h-7 w-7 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
+                        <div className="h-7 w-7 rounded-full bg-[#DCFCE7] flex items-center justify-center text-[#16A34A] shrink-0">
                           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-mono font-bold text-xs text-neutral-900 tracking-wider">
+                            <span className="font-mono font-bold text-xs text-[#14532D] tracking-wider">
                               {appliedCoupon.code}
                             </span>
-                            <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                            <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#DCFCE7] text-[#14532D]">
                               Applied
                             </span>
                           </div>
-                          <p className="text-[11px] font-medium text-emerald-800 truncate mt-0.5">
+                          <p className="text-[11px] font-medium text-[#14532D]/90 truncate mt-0.5">
                             {appliedCoupon.message}
                           </p>
                         </div>
@@ -1158,7 +1238,7 @@ function CheckoutPage() {
                 )}
 
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-neutral-900">
+                  <div className="flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-neutral-900">
                     <label
                       htmlFor="coupon-code-input"
                       className="flex items-center gap-1.5 cursor-pointer"
@@ -1166,6 +1246,15 @@ function CheckoutPage() {
                       <Tag className="h-3.5 w-3.5 text-neutral-800" aria-hidden="true" />
                       <span>{appliedCoupon ? "Switch coupon code" : "Have a coupon?"}</span>
                     </label>
+                    {availableCheckoutCoupons.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setOffersModalOpen(true)}
+                        className="text-[11px] font-extrabold text-[#16A34A] normal-case tracking-normal hover:underline cursor-pointer"
+                      >
+                        View all offers →
+                      </button>
+                    )}
                   </div>
                   <div className="flex gap-2">
                     <Input
@@ -1178,7 +1267,7 @@ function CheckoutPage() {
                       onKeyDown={(e) => {
                         if (e.key === "Enter") {
                           e.preventDefault();
-                          applyCoupon();
+                          applyCoupon(undefined, "manual");
                         }
                       }}
                       placeholder="Enter coupon code"
@@ -1190,11 +1279,11 @@ function CheckoutPage() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => applyCoupon()}
+                      onClick={() => applyCoupon(undefined, "manual")}
                       disabled={!couponInput.trim() || applyingCoupon}
                       className="h-11 md:h-10 px-4 text-xs font-bold uppercase tracking-wider rounded-xl shrink-0 border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800 hover:text-white disabled:bg-neutral-200 disabled:border-neutral-200 disabled:text-neutral-500 cursor-pointer"
                     >
-                      {applyingCoupon && applyingCode !== null && applyingCode === couponInput.toUpperCase().trim() ? (
+                      {applyingCoupon && applyingCode !== null && applyingCode === normalizeCouponCode(couponInput) ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : (
                         "Apply"
@@ -1227,27 +1316,36 @@ function CheckoutPage() {
                       {availableCheckoutCoupons.map((c) => {
                         const isCurrentlyApplied = appliedCoupon?.code === c.code;
                         const isApplyingThis = applyingCoupon && applyingCode === c.code;
+                        const isBest = c.isBestOffer || c.code === offersData?.bestOfferCode;
 
                         return (
                           <li
                             key={c.id}
-                            className="flex items-start justify-between gap-3 px-3.5 py-3 bg-white"
+                            className={`flex items-start justify-between gap-3 px-3.5 py-3 ${
+                              isBest && c.eligible ? "bg-[#F0FDF4]/50" : "bg-white"
+                            }`}
                           >
                             <div className="min-w-0 flex-1 space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="inline-flex items-center rounded border border-dashed border-neutral-400 bg-neutral-50 px-2 py-0.5 font-mono text-xs font-bold tracking-wider text-neutral-900">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="inline-flex items-center rounded border border-dashed border-[#16A34A] bg-[#F0FDF4] px-2 py-0.5 font-mono text-xs font-bold tracking-wider text-[#14532D]">
                                   {c.code}
                                 </span>
                                 <span className="text-xs font-extrabold text-neutral-900">
                                   {c.discountLabel}
                                 </span>
+                                {isBest && c.eligible && (
+                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-bold uppercase text-[#14532D]">
+                                    <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                                    Best Offer
+                                  </span>
+                                )}
                               </div>
                               <p className="text-[11px] text-neutral-600 leading-snug">
                                 {c.conditionText}
                               </p>
                               {c.eligible ? (
-                                <p className="text-[11px] font-semibold text-emerald-700">
-                                  Save ₹{c.estimatedDiscount.toLocaleString("en-IN")} on this order
+                                <p className="text-[11px] font-semibold text-[#14532D]">
+                                  Save {formatInrAmount(c.estimatedDiscount)} on this order
                                 </p>
                               ) : c.unmetReason ? (
                                 <p className="text-[11px] font-medium text-neutral-500">
@@ -1258,17 +1356,17 @@ function CheckoutPage() {
 
                             <div className="shrink-0 pt-0.5">
                               {isCurrentlyApplied ? (
-                                <span className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">
+                                <span className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#16A34A] bg-[#DCFCE7] px-2.5 py-1 text-xs font-bold text-[#14532D]">
                                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                   <span>Applied</span>
                                 </span>
                               ) : c.eligible ? (
                                 <button
                                   type="button"
-                                  onClick={() => applyCoupon(c.code)}
+                                  onClick={() => applyCoupon(c.code, "manual")}
                                   disabled={applyingCoupon}
                                   aria-label={`Apply coupon ${c.code}`}
-                                  className="inline-flex min-h-[34px] items-center justify-center rounded-lg border border-neutral-900 bg-white px-3 py-1 text-xs font-bold text-neutral-900 hover:bg-neutral-900 hover:text-white transition-colors disabled:opacity-50 cursor-pointer"
+                                  className="inline-flex min-h-[34px] items-center justify-center rounded-lg border border-[#16A34A] bg-[#16A34A] px-3 py-1 text-xs font-bold text-white hover:bg-[#15803D] transition-colors disabled:opacity-50 cursor-pointer"
                                 >
                                   {isApplyingThis ? (
                                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1285,6 +1383,15 @@ function CheckoutPage() {
                   </div>
                 )}
               </div>
+
+              <OffersDrawerModal
+                open={offersModalOpen}
+                onClose={() => setOffersModalOpen(false)}
+                offers={availableCheckoutCoupons}
+                subtitle="Tap Apply on any eligible coupon or copy an unlockable offer."
+                appliedCode={appliedCoupon?.code}
+                onApplyCode={(code) => applyCoupon(code, "manual")}
+              />
 
               <div className="flex items-baseline justify-between">
                 <div>

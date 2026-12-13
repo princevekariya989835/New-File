@@ -186,7 +186,16 @@ export function AdminOffersPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/admin/coupons"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-secondary"
+          >
+            <Sliders className="h-3.5 w-3.5 text-brand-red" />
+            <span>Coupons &amp; Tier Discounts</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+
           <Button
             variant="outline"
             size="sm"

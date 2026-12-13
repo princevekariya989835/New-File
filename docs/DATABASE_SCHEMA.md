@@ -155,11 +155,13 @@ The database access layer is centralized in `src/lib/db.ts`:
     - `id` (TEXT, PK), `shipment_id` (TEXT, FK -> shipments), `status` (TEXT), `location` (TEXT), `description` (TEXT), `occurred_at` (TEXT).
 
 ### 3.5 Discounts, Coupons & Campaigns
-18. **`coupons`**: Discount coupon codes (`migrations/0001_initial_d1_schema.sql`, `migrations/0015_coupons_visibility_first_order.sql`).
-    - `id` (TEXT, PK), `code` (TEXT, UNIQUE), `name` (TEXT), `description` (TEXT), `discount_type` (TEXT: `'percentage'` | `'fixed'`), `discount_value` (NUMERIC), `minimum_order_value` (NUMERIC), `maximum_discount` (NUMERIC), `usage_limit` (INTEGER), `usage_per_customer` (INTEGER), `used_count` (INTEGER), `starts_at`, `expires_at`, `is_active` (INTEGER/BOOLEAN), `first_order_only` (INTEGER, DEFAULT `0`), `show_to_shoppers` (INTEGER, DEFAULT `1`), `applies_to` (`'all'` | `'products'` | `'categories'`), `product_ids`, `category_names`, `excluded_product_ids`, `excluded_category_names`.
-19. **`coupon_usage`**: Audit trail of applied coupons per order.
+18. **`coupons`**: Discount coupon codes (`migrations/0001_initial_d1_schema.sql`, `migrations/0015_coupons_visibility_first_order.sql`, `migrations/0016_coupon_tiers_customization_and_safety.sql`).
+    - `id` (TEXT, PK), `code` (TEXT, UNIQUE), `name` (TEXT), `description` (TEXT), `discount_type` (TEXT: `'percentage'` | `'fixed'`), `discount_value` (NUMERIC), `minimum_order_value` (NUMERIC), `maximum_discount` (NUMERIC), `usage_limit` (INTEGER), `usage_per_customer` (INTEGER), `used_count` (INTEGER), `starts_at`, `expires_at`, `is_active` (INTEGER/BOOLEAN), `first_order_only` (INTEGER, DEFAULT `0`), `show_to_shoppers` (INTEGER, DEFAULT `1`), `show_on_product_page` (INTEGER, DEFAULT `1`), `show_at_checkout` (INTEGER, DEFAULT `1`), `show_in_cart` (INTEGER, DEFAULT `1`), `highlight_best_offer` (INTEGER, DEFAULT `0`), `display_priority` (INTEGER, DEFAULT `0`), `department_scope` (`'both'` | `'men'` | `'women'`), `minimum_quantity` (INTEGER, DEFAULT `1`), `allow_stacking` (INTEGER, DEFAULT `0`), `terms_and_conditions` (TEXT), `ui_bg_color`, `ui_border_color`, `ui_text_color`, `ui_highlight_label`, `ui_shine_enabled`, `client_request_id` (TEXT, UNIQUE), `applies_to` (`'all'` | `'products'` | `'categories'`), `product_ids`, `category_names`, `excluded_product_ids`, `excluded_category_names`, `deleted_at`.
+19. **`coupon_usage`**: Audit trail of applied coupons per order (`id` follows deterministic `usg_${orderId}` pattern for idempotency).
     - `id` (TEXT, PK), `coupon_id` (TEXT, FK), `order_id` (TEXT, FK), `customer_id` (TEXT), `customer_email` (TEXT), `coupon_code` (TEXT), `discount_amount` (NUMERIC), `order_amount` (NUMERIC), `used_at` (TEXT).
-20. **`campaigns`**: Marketing and promotional email campaigns.
+20. **`coupon_tier_campaigns`**: Optional admin-managed tier discount rules & progress bar campaign (`migrations/0016_coupon_tiers_customization_and_safety.sql`).
+    - `id` (TEXT, PK, DEFAULT `'default'`), `is_enabled` (INTEGER, DEFAULT `0`), `heading` (TEXT), `auto_apply` (INTEGER), `show_progress_bar` (INTEGER), `allow_stacking` (INTEGER), `eligible_categories` (TEXT/JSON), `excluded_product_ids` (TEXT/JSON), `tiers_json` (TEXT/JSON), `updated_at`, `updated_by`.
+21. **`campaigns`**: Marketing and promotional email campaigns.
     - `id` (TEXT, PK), `name` (TEXT), `subject` (TEXT), `content_html` (TEXT), `target_audience` (TEXT), `scheduled_at` (TEXT), `status` (TEXT), `sent_count` (INTEGER).
 
 ### 3.6 Returns & Feedback

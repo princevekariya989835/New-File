@@ -23,6 +23,7 @@ Migrations MUST always be executed in strict numerical sequence:
 | **`0013_product_limited_edition.sql`** | Limited Edition archive drops column | Adds `is_limited_edition` column and index on `products`. |
 | **`0014_store_settings_complete.sql`** | Complete System & Store Settings schema + seed | Ensures `store_settings` table exists with all 12 GST/Tax, Invoicing, Signatory, and catalog tombstone columns and idempotently seeds the `'default'` configuration row. |
 | **`0015_coupons_visibility_first_order.sql`** | Public coupon visibility & first-order rules | Adds `first_order_only` and `show_to_shoppers` columns plus `idx_coupons_public_active` index on `coupons` for product/checkout coupon discovery and private promo codes. |
+| **`0016_coupon_tiers_customization_and_safety.sql`** | Ticket card customization, tier discount campaign & D1 uniqueness safety | Adds PDP/Cart/Checkout visibility toggles, `highlight_best_offer`, `display_priority`, `department_scope`, `minimum_quantity`, `allow_stacking`, `terms_and_conditions`, ticket card UI color/shine fields, `client_request_id` idempotency column + unique index, normalized code index `UPPER(TRIM(code))`, and `coupon_tier_campaigns` table (disabled by default; preserves all existing `coupons` rows including `RIO20`). |
 
 ---
 

@@ -11,7 +11,13 @@ import {
   restoreOrderInventory,
   InventoryError,
 } from "@/lib/inventory.service";
-import { validateAndCalculateCoupon, invalidateCouponCache } from "@/lib/coupons.functions";
+import {
+  validateAndCalculateCoupon,
+  invalidateCouponCache,
+  normalizeCouponCode,
+  toPaise,
+  fromPaise,
+} from "@/lib/coupons.functions";
 import { getActiveBundleRulesForServer } from "@/lib/bundles.functions";
 import {
   calculateBundleDiscounts,
@@ -470,6 +476,61 @@ function sanitizeItemAttributes(attrs: unknown): Array<{ key: string; value: str
     }));
 }
 
+export async function claimCouponSlotIdempotently(
+  sql: any,
+  params: {
+    couponId: string;
+    orderId: string;
+    customerId: string | null;
+    customerEmail: string;
+    couponCode: string;
+    discountAmount: number;
+    orderAmount: number;
+  },
+): Promise<{ ok: boolean; alreadyClaimed?: boolean }> {
+  const usageId = `usg_${params.orderId}`;
+  try {
+    const existingUsage = await sql`
+      SELECT id FROM coupon_usage WHERE order_id = ${params.orderId} LIMIT 1
+    `;
+    if (existingUsage && existingUsage.length > 0) {
+      return { ok: true, alreadyClaimed: true };
+    }
+  } catch {
+    /* ignore lookup miss and attempt conditional update */
+  }
+
+  const nowIso = new Date().toISOString();
+  const updateRes = await sql`
+    UPDATE coupons
+    SET used_count = used_count + 1, updated_at = NOW()
+    WHERE id = ${params.couponId}
+      AND is_active = ${true}
+      AND (usage_limit IS NULL OR used_count < usage_limit)
+      AND (starts_at IS NULL OR starts_at <= ${nowIso})
+      AND (expires_at IS NULL OR expires_at >= ${nowIso})
+    RETURNING id, used_count
+  `;
+
+  if (!updateRes || updateRes.length === 0) {
+    return { ok: false };
+  }
+
+  await sql`
+    INSERT INTO coupon_usage (
+      id, coupon_id, order_id, customer_id, customer_email, coupon_code, discount_amount, order_amount, used_at
+    ) VALUES (
+      ${usageId}, ${params.couponId}, ${params.orderId}, ${params.customerId},
+      ${String(params.customerEmail || "").toLowerCase().trim()},
+      ${normalizeCouponCode(params.couponCode)}, ${Number(params.discountAmount || 0)},
+      ${Number(params.orderAmount || 0)}, NOW()
+    ) ON CONFLICT (id) DO NOTHING;
+  `;
+
+  invalidateCouponCache();
+  return { ok: true };
+}
+
 export async function computeAuthoritativeOrderTotals(params: {
   items: Array<{
     productId: string | null;
@@ -484,14 +545,27 @@ export async function computeAuthoritativeOrderTotals(params: {
   }>;
   slugById: Map<string, string>;
   categoryById?: Map<string, string>;
+  departmentById?: Map<string, string>;
   couponCode: string | null;
   shippingEmail: string;
   customerUserId: string;
   clientShipping?: number;
 }) {
-  const { items, slugById, categoryById, couponCode, shippingEmail, customerUserId, clientShipping } = params;
-  const itemsTotal = items.reduce((s, i) => s + i.subtotal, 0);
-  const subtotal = Number.isFinite(Number(itemsTotal)) ? Math.max(0, Number(itemsTotal)) : 0;
+  const {
+    items,
+    slugById,
+    categoryById,
+    departmentById,
+    couponCode,
+    shippingEmail,
+    customerUserId,
+    clientShipping,
+  } = params;
+  const subtotalPaise = items.reduce(
+    (sum, i) => sum + toPaise(i.price) * Math.max(0, Math.floor(Number(i.quantity) || 0)),
+    0,
+  );
+  const subtotal = fromPaise(subtotalPaise);
 
   const promoItems: PromotionItemInput[] = items.map((i) => ({
     productId: i.productId,
@@ -503,24 +577,29 @@ export async function computeAuthoritativeOrderTotals(params: {
     attributes: i.attributes,
   }));
 
-  let bundleDiscount = 0;
+  let bundleDiscountPaise = 0;
   try {
     const bundleRules = await getActiveBundleRulesForServer();
     const bundleRes = calculateBundleDiscounts(promoItems, bundleRules);
-    bundleDiscount = Math.max(0, Math.min(subtotal, Number(bundleRes?.discountAmount) || 0));
+    bundleDiscountPaise = Math.max(
+      0,
+      Math.min(subtotalPaise, toPaise(bundleRes?.discountAmount || 0)),
+    );
   } catch (bundleErr) {
     console.warn("[Orders] Bundle discount calculation warning:", bundleErr);
-    bundleDiscount = 0;
+    bundleDiscountPaise = 0;
   }
+  const bundleDiscount = fromPaise(bundleDiscountPaise);
 
-  let couponDiscount = 0;
+  let couponDiscountPaise = 0;
   let appliedCoupon: any = null;
   let eligibleAmount = subtotal;
 
-  if (couponCode) {
-    const remainingAfterPromos = Math.max(0, subtotal - bundleDiscount);
+  const cleanCouponCode = couponCode ? normalizeCouponCode(couponCode) : null;
+  if (cleanCouponCode) {
+    const remainingAfterPromosPaise = Math.max(0, subtotalPaise - bundleDiscountPaise);
     const couponRes = await validateAndCalculateCoupon({
-      code: couponCode,
+      code: cleanCouponCode,
       items: items.map((i) => ({
         productId: i.productId,
         productHandle: i.productHandle || (i.productId ? slugById.get(i.productId) : null) || null,
@@ -531,51 +610,61 @@ export async function computeAuthoritativeOrderTotals(params: {
           (i.productId && categoryById?.get(i.productId)) ||
           (i.productHandle && categoryById?.get(i.productHandle)) ||
           null,
+        department:
+          (i.productId && departmentById?.get(i.productId)) ||
+          (i.productHandle && departmentById?.get(i.productHandle)) ||
+          null,
       })),
-      subtotal: remainingAfterPromos,
+      subtotal: fromPaise(remainingAfterPromosPaise),
       customerEmail: shippingEmail,
       customerId: customerUserId,
+      hasIncompatiblePromoActive: bundleDiscountPaise > 0,
     });
 
     if (!couponRes.valid) {
       throw new Error(couponRes.error || "Invalid coupon code.");
     }
 
-    couponDiscount = Math.max(0, Math.min(remainingAfterPromos, Number(couponRes?.discountAmount) || 0));
+    couponDiscountPaise = Math.max(
+      0,
+      Math.min(remainingAfterPromosPaise, Number(couponRes.discountPaise || toPaise(couponRes.discountAmount))),
+    );
     appliedCoupon = couponRes.coupon;
     eligibleAmount = couponRes.eligibleSubtotal;
   }
 
-  const rawDiscountSum = bundleDiscount + couponDiscount;
-  const safeDiscountAmount = Math.min(
-    subtotal,
-    Math.max(0, Number.isFinite(rawDiscountSum) ? rawDiscountSum : 0),
-  );
-  const finalSubtotal = Math.max(0, subtotal - safeDiscountAmount);
+  const couponDiscount = fromPaise(couponDiscountPaise);
+  const safeDiscountPaise = Math.min(subtotalPaise, Math.max(0, bundleDiscountPaise + couponDiscountPaise));
+  const safeDiscountAmount = fromPaise(safeDiscountPaise);
+  const finalSubtotalPaise = Math.max(0, subtotalPaise - safeDiscountPaise);
+  const finalSubtotal = fromPaise(finalSubtotalPaise);
 
-  const shipping =
+  const shippingPaise =
     finalSubtotal >= 1999 || finalSubtotal === 0
       ? 0
       : clientShipping !== undefined && clientShipping >= 0
-        ? clientShipping
-        : 79;
+        ? toPaise(clientShipping)
+        : toPaise(79);
+  const shipping = fromPaise(shippingPaise);
   const taxAmount = calculateGstAmount(finalSubtotal);
-  const total = Math.round(Math.max(0, finalSubtotal + shipping + taxAmount) * 100) / 100;
+  const taxPaise = toPaise(taxAmount);
+  const totalPaise = Math.max(0, finalSubtotalPaise + shippingPaise + taxPaise);
+  const total = fromPaise(totalPaise);
 
   const codeParts: string[] = [];
-  if (bundleDiscount > 0) codeParts.push("BUNDLE");
+  if (bundleDiscountPaise > 0) codeParts.push("BUNDLE");
   if (appliedCoupon?.code) codeParts.push(appliedCoupon.code);
   const discountCode = codeParts.length > 0 ? codeParts.join("+") : null;
 
   const discountType = appliedCoupon
     ? appliedCoupon.discountType
-    : bundleDiscount > 0
+    : bundleDiscountPaise > 0
       ? "BUNDLE"
       : null;
 
   const discountValue = appliedCoupon
     ? appliedCoupon.discountValue
-    : bundleDiscount > 0
+    : bundleDiscountPaise > 0
       ? bundleDiscount
       : null;
 
@@ -591,6 +680,7 @@ export async function computeAuthoritativeOrderTotals(params: {
     shipping,
     taxAmount,
     total,
+    totalPaise,
     finalAmount: total,
     discountCode,
     discountType,
@@ -655,21 +745,27 @@ export const placeOrder = createServerFn({ method: "POST" })
     const priceById = new Map<string, number>();
     const slugById = new Map<string, string>();
     const categoryById = new Map<string, string>();
+    const departmentById = new Map<string, string>();
     const imageById = new Map<string, string>();
     if (productIds.length) {
       const prods = await sql`
-        SELECT id, slug, name, category, price, images FROM products
+        SELECT id, slug, name, category, department, price, images FROM products
         WHERE id::text = ANY(${productIds}::text[]) OR slug::text = ANY(${productIds}::text[])
       `;
       for (const p of prods as any[]) {
         const pId = String(p.id);
         const pSlug = p.slug ? String(p.slug) : "";
         const pCat = p.category ? String(p.category) : "";
+        const pDept = p.department ? String(p.department).toLowerCase() : "";
         const pName = p.name ? String(p.name).toLowerCase().trim() : "";
         priceById.set(pId, Number(p.price || 0));
         if (pCat) {
           categoryById.set(pId, pCat);
           if (pSlug) categoryById.set(pSlug, pCat);
+        }
+        if (pDept) {
+          departmentById.set(pId, pDept);
+          if (pSlug) departmentById.set(pSlug, pDept);
         }
         if (pSlug) {
           priceById.set(pSlug, Number(p.price || 0));
@@ -753,6 +849,7 @@ export const placeOrder = createServerFn({ method: "POST" })
       items,
       slugById,
       categoryById,
+      departmentById,
       couponCode: data.couponCode,
       shippingEmail: data.shippingEmail,
       customerUserId,
@@ -782,22 +879,19 @@ export const placeOrder = createServerFn({ method: "POST" })
       throw new Error("Unable to reserve inventory for your items. Please try again.");
     }
 
-    // Atomically claim coupon slot with race-condition protection
+    // Atomically claim coupon slot with race-condition & duplicate-order protection
     if (appliedCoupon) {
-      const nowIso = new Date().toISOString();
-      const updateRes = await sql`
-        UPDATE coupons
-        SET used_count = used_count + 1, updated_at = NOW()
-        WHERE id = ${appliedCoupon.id}
-          AND is_active = ${true}
-          AND (usage_limit IS NULL OR used_count < usage_limit)
-          AND (starts_at IS NULL OR starts_at <= ${nowIso})
-          AND (expires_at IS NULL OR expires_at >= ${nowIso})
-        RETURNING id, used_count
-      `;
+      const claimed = await claimCouponSlotIdempotently(sql, {
+        couponId: appliedCoupon.id,
+        orderId,
+        customerId: customerUserId,
+        customerEmail: data.shippingEmail,
+        couponCode: appliedCoupon.code,
+        discountAmount: couponDiscount,
+        orderAmount: total,
+      });
 
-      if (!updateRes || updateRes.length === 0) {
-        // Rollback inventory reservation if coupon slot was snatched concurrently
+      if (!claimed.ok) {
         await restoreOrderInventory(
           orderId,
           "Coupon limit reached during checkout",
@@ -805,7 +899,6 @@ export const placeOrder = createServerFn({ method: "POST" })
         ).catch(() => {});
         throw new Error("The coupon has reached its maximum usage limit or has expired.");
       }
-      invalidateCouponCache();
     }
 
     await sql`
@@ -821,19 +914,6 @@ export const placeOrder = createServerFn({ method: "POST" })
         ${data.shippingName}, ${data.shippingEmail}, ${data.shippingPhone}, ${data.shippingAddress}
       );
     `;
-
-    // Record coupon usage history
-    if (appliedCoupon) {
-      const usageId = `usg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-      await sql`
-        INSERT INTO coupon_usage (
-          id, coupon_id, order_id, customer_id, customer_email, coupon_code, discount_amount, order_amount, used_at
-        ) VALUES (
-          ${usageId}, ${appliedCoupon.id}, ${orderId}, ${customerUserId}, ${data.shippingEmail.toLowerCase().trim()},
-          ${appliedCoupon.code}, ${couponDiscount}, ${total}, NOW()
-        );
-      `;
-    }
 
     for (const i of items) {
       const itemId = `item_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -1054,21 +1134,27 @@ export const createOnlineOrder = createServerFn({ method: "POST" })
     const priceById = new Map<string, number>();
     const slugById = new Map<string, string>();
     const categoryById = new Map<string, string>();
+    const departmentById = new Map<string, string>();
     const imageById = new Map<string, string>();
     if (productIds.length) {
       const prods = await sql`
-        SELECT id, slug, name, category, price, images FROM products
+        SELECT id, slug, name, category, department, price, images FROM products
         WHERE id::text = ANY(${productIds}::text[]) OR slug::text = ANY(${productIds}::text[])
       `;
       for (const p of prods as any[]) {
         const pId = String(p.id);
         const pSlug = p.slug ? String(p.slug) : "";
         const pCat = p.category ? String(p.category) : "";
+        const pDept = p.department ? String(p.department).toLowerCase() : "";
         const pName = p.name ? String(p.name).toLowerCase().trim() : "";
         priceById.set(pId, Number(p.price || 0));
         if (pCat) {
           categoryById.set(pId, pCat);
           if (pSlug) categoryById.set(pSlug, pCat);
+        }
+        if (pDept) {
+          departmentById.set(pId, pDept);
+          if (pSlug) departmentById.set(pSlug, pDept);
         }
         if (pSlug) {
           priceById.set(pSlug, Number(p.price || 0));
@@ -1142,6 +1228,7 @@ export const createOnlineOrder = createServerFn({ method: "POST" })
       shipping,
       taxAmount,
       total,
+      totalPaise,
       finalAmount,
       discountCode,
       discountType,
@@ -1150,12 +1237,13 @@ export const createOnlineOrder = createServerFn({ method: "POST" })
       items,
       slugById,
       categoryById,
+      departmentById,
       couponCode: data.couponCode,
       shippingEmail: data.shippingEmail,
       customerUserId,
       clientShipping,
     });
-    const amountInPaise = Math.round(total * 100);
+    const amountInPaise = totalPaise;
 
     const orderId = `ord_${Date.now().toString(36)}_${Math.floor(100000 + Math.random() * 900000)}`;
     const orderNumber = `RIO-${Date.now().toString(36).toUpperCase()}`;
@@ -1387,24 +1475,18 @@ export const verifyOnlineOrderPayment = createServerFn({ method: "POST" })
       // Non-fatal if already deducted
     }
 
-    // Atomically claim coupon slot if coupon was applied
+    // Atomically claim coupon slot if coupon was applied (idempotent against webhook race)
     if (order.coupon_id) {
       try {
-        await sql`
-          UPDATE coupons
-          SET used_count = used_count + 1, updated_at = NOW()
-          WHERE id = ${order.coupon_id}
-        `;
-        const usageId = `usg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-        await sql`
-          INSERT INTO coupon_usage (
-            id, coupon_id, order_id, customer_id, customer_email, coupon_code, discount_amount, order_amount, used_at
-          ) VALUES (
-            ${usageId}, ${order.coupon_id}, ${data.orderId}, ${String(authCtx.userId)}, ${String(order.shipping_email).toLowerCase().trim()},
-            ${order.discount_code || ""}, ${Number(order.discount_amount || 0)}, ${Number(order.total_amount || 0)}, NOW()
-          ) ON CONFLICT (id) DO NOTHING;
-        `;
-        invalidateCouponCache();
+        await claimCouponSlotIdempotently(sql, {
+          couponId: String(order.coupon_id),
+          orderId: data.orderId,
+          customerId: String(authCtx.userId),
+          customerEmail: String(order.shipping_email || ""),
+          couponCode: String(order.discount_code || ""),
+          discountAmount: Number(order.discount_amount || 0),
+          orderAmount: Number(order.total_amount || 0),
+        });
       } catch (couponErr) {
         console.warn("[Orders] Coupon usage tracking warning:", couponErr);
       }

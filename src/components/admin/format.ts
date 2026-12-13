@@ -1,7 +1,12 @@
 export function money(value: number | string, currency = "INR") {
   const n = Number(value || 0);
+  const safeVal = Number.isFinite(n) ? n : 0;
+  const hasDecimals = Math.abs(safeVal - Math.round(safeVal)) >= 0.005;
   const symbol = currency === "INR" ? "₹" : `${currency} `;
-  return `${symbol}${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+  return `${symbol}${safeVal.toLocaleString("en-IN", {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: hasDecimals ? 2 : 0,
+  })}`;
 }
 
 export function dateTime(value: string | null) {

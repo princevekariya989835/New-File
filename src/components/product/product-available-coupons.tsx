@@ -1,197 +1,328 @@
-// Accessible copy button with outside role="status" live region and fallback follows Modern Web Guidance copy-button and accessibility patterns
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, Copy, Tag } from "lucide-react";
-import { getPublicProductCoupons, type PublicProductCoupon } from "@/lib/coupons.functions";
+import { RefreshCw } from "lucide-react";
+import {
+  computeProjectedPriceForOffer,
+  DEFAULT_COUPON_UI,
+  evaluateTierCampaignProgress,
+  formatInrAmount,
+  fromPaise,
+  toPaise,
+} from "@/lib/coupon-engine";
+import {
+  getPublicProductCouponBundle,
+  type PublicProductCoupon,
+  type PublicProductCouponBundle,
+} from "@/lib/coupons.functions";
+import { useCartStore } from "@/stores/cart-store";
+import {
+  CouponTicketCard,
+  type TicketOfferDisplay,
+} from "@/components/coupons/coupon-ticket-card";
+import {
+  OffersDrawerModal,
+  type OfferSheetItem,
+} from "@/components/coupons/offers-drawer-modal";
 
 interface ProductAvailableCouponsProps {
   productId: string;
   productHandle: string;
   category?: string | null;
+  department?: string | null;
   variantPrice?: number | null;
-}
-
-function legacyCopyText(text: string): boolean {
-  if (typeof document === "undefined") return false;
-  const previousFocus = document.activeElement as HTMLElement | null;
-  const field = document.createElement("textarea");
-  field.value = text;
-  field.setAttribute("readonly", "");
-  field.style.cssText = "position:fixed;inset-block-start:0;inset-inline-start:-9999px;opacity:0;";
-  document.body.append(field);
-  field.select();
-  try {
-    return document.execCommand("copy");
-  } catch {
-    return false;
-  } finally {
-    field.remove();
-    previousFocus?.focus?.({ preventScroll: true });
-  }
+  quantity?: number;
+  initialBundle?: PublicProductCouponBundle | null;
 }
 
 export function ProductAvailableCoupons({
   productId,
   productHandle,
   category,
+  department,
   variantPrice,
+  quantity = 1,
+  initialBundle,
 }: ProductAvailableCouponsProps) {
-  const getCouponsFn = useServerFn(getPublicProductCoupons);
+  const getBundleFn = useServerFn(getPublicProductCouponBundle);
+  const cartItems = useCartStore((s) => s.items);
+  const [offersModalOpen, setOffersModalOpen] = useState(false);
 
-  const { data: coupons = [] } = useQuery<PublicProductCoupon[]>({
+  const {
+    data: bundle,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery<PublicProductCouponBundle>({
     queryKey: [
       "public",
-      "product-coupons",
-      productId,
+      "product-coupon-bundle",
       productHandle,
+      productId,
       category || "",
-      variantPrice ?? null,
+      department || "",
     ],
     queryFn: () =>
-      getCouponsFn({
+      getBundleFn({
         data: {
           productId,
           productHandle,
           category: category || null,
+          department: department || null,
           variantPrice: variantPrice ?? null,
         },
       }),
+    initialData: initialBundle ?? undefined,
     enabled: Boolean(productId || productHandle),
     staleTime: 30_000,
     refetchOnWindowFocus: false,
   });
 
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [failedId, setFailedId] = useState<string | null>(null);
-  const [statusAnnouncement, setStatusAnnouncement] = useState("");
-  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastAnnouncementRef = useRef("");
+  const safeUnitPrice = Number(variantPrice || 0);
+  const itemQty = Math.max(1, Math.floor(Number(quantity || 1)));
+  const currentBagPrice = useMemo(
+    () =>
+      (Array.isArray(cartItems) ? cartItems : []).reduce(
+        (sum, i) => sum + (parseFloat(i?.price?.amount || "0") || 0) * (Number(i?.quantity) || 0),
+        0,
+      ),
+    [cartItems],
+  );
+  const currentBagQty = useMemo(
+    () =>
+      (Array.isArray(cartItems) ? cartItems : []).reduce(
+        (sum, i) => sum + Math.max(0, Number(i?.quantity) || 0),
+        0,
+      ),
+    [cartItems],
+  );
 
-  useEffect(() => {
-    return () => {
-      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
-    };
-  }, []);
+  // Actual current bag tier progress vs projected progress if adding this selected product/qty
+  const actualTierEval = useMemo(() => {
+    if (!bundle?.tierCampaign?.isEnabled || !bundle.productEligibleForTiers) return null;
+    return evaluateTierCampaignProgress({
+      campaign: bundle.tierCampaign,
+      items: (Array.isArray(cartItems) ? cartItems : []).map((i) => ({
+        productId: i.productId,
+        productHandle: i.productHandle,
+        price: parseFloat(i.price?.amount || "0") || 0,
+        quantity: i.quantity,
+      })),
+    });
+  }, [bundle, cartItems]);
 
-  if (!coupons || coupons.length === 0) {
+  const projectedTierEval = useMemo(() => {
+    if (!bundle?.tierCampaign?.isEnabled || !bundle.productEligibleForTiers || safeUnitPrice <= 0) {
+      return null;
+    }
+    const existingCartEngineItems = (Array.isArray(cartItems) ? cartItems : []).map((i) => ({
+      productId: i.productId,
+      productHandle: i.productHandle,
+      price: parseFloat(i.price?.amount || "0") || 0,
+      quantity: i.quantity,
+    }));
+    return evaluateTierCampaignProgress({
+      campaign: bundle.tierCampaign,
+      items: [
+        ...existingCartEngineItems,
+        {
+          productId,
+          productHandle,
+          category: category || null,
+          department: department || null,
+          price: safeUnitPrice,
+          quantity: itemQty,
+        },
+      ],
+    });
+  }, [bundle, cartItems, productId, productHandle, category, department, safeUnitPrice, itemQty]);
+
+  const projectedTierHint = useMemo(() => {
+    if (!actualTierEval || !projectedTierEval || !actualTierEval.enabled) return null;
+    const bagPaise = actualTierEval.eligibleSubtotalPaise;
+    const projPaise = projectedTierEval.eligibleSubtotalPaise;
+    if (projPaise <= bagPaise) return null;
+
+    if (
+      projectedTierEval.activeTier &&
+      (!actualTierEval.activeTier ||
+        projectedTierEval.activeTier.discountPercentage >
+          actualTierEval.activeTier.discountPercentage)
+    ) {
+      return `Adding this item (${formatInrAmount(fromPaise(toPaise(safeUnitPrice) * itemQty))}) brings your eligible bag to ${formatInrAmount(projectedTierEval.eligibleSubtotal)} and unlocks ${projectedTierEval.activeTier.discountPercentage}% OFF!`;
+    }
+    if (projectedTierEval.nextTier) {
+      return `With this item, your eligible subtotal reaches ${formatInrAmount(projectedTierEval.eligibleSubtotal)} (${formatInrAmount(projectedTierEval.amountToNextTier)} away from ${projectedTierEval.nextTier.discountPercentage}% OFF).`;
+    }
+    return null;
+  }, [actualTierEval, projectedTierEval, safeUnitPrice, itemQty]);
+
+  // Recalculate variant-specific projected prices dynamically if user changes size/variant
+  const liveCoupons: OfferSheetItem[] = useMemo(() => {
+    if (!bundle?.coupons?.length) return [];
+    const bagSubtotalPaise = toPaise(currentBagPrice);
+    const bagWithItemPaise = bagSubtotalPaise + toPaise(safeUnitPrice) * itemQty;
+
+    return bundle.coupons.map((c: PublicProductCoupon) => {
+      const projected =
+        safeUnitPrice > 0
+          ? computeProjectedPriceForOffer({
+              unitPriceRupees: safeUnitPrice,
+              discountType: c.discountType,
+              discountValue: c.discountValue,
+              maximumDiscount: c.maximumDiscount,
+            })
+          : null;
+
+      const minOrderPaise = toPaise(c.minimumOrderValue);
+      const meetsMinOrder = minOrderPaise <= 0 || bagWithItemPaise >= minOrderPaise;
+      const meetsQty = c.minimumQuantity <= 1 || currentBagQty + itemQty >= c.minimumQuantity;
+      const eligible = meetsMinOrder && meetsQty && !c.firstOrderOnly;
+
+      let unmetReason: string | null = null;
+      let shortfall = 0;
+      if (c.firstOrderOnly) {
+        unmetReason = "Valid on first orders only.";
+      } else if (!meetsQty) {
+        const qtyNeeded = c.minimumQuantity - (currentBagQty + itemQty);
+        unmetReason = `Add ${qtyNeeded} more item${qtyNeeded > 1 ? "s" : ""} to unlock`;
+      } else if (!meetsMinOrder) {
+        const diffPaise = Math.max(0, minOrderPaise - Math.max(bagSubtotalPaise, toPaise(safeUnitPrice) * itemQty));
+        shortfall = fromPaise(diffPaise);
+        unmetReason =
+          bagSubtotalPaise > 0
+            ? `Add ${formatInrAmount(shortfall)} more in your bag to unlock`
+            : `Applicable on orders ${formatInrAmount(c.minimumOrderValue)} or more`;
+      }
+
+      return {
+        ...c,
+        projectedPrice: projected ? projected.finalPrice : c.projectedPrice,
+        projectedSavings: projected ? projected.savings : c.projectedSavings,
+        eligible,
+        unmetReason,
+        shortfall,
+      };
+    });
+  }, [bundle, safeUnitPrice, itemQty, currentBagPrice, currentBagQty]);
+
+  // Choose primary display offer for the ticket card (never hardcode)
+  const primaryDisplay: TicketOfferDisplay | null = useMemo(() => {
+    if (liveCoupons.length > 0) {
+      // Pick highest highlighted or currently satisfied offer, fallback to highest savings conditional offer
+      const sorted = [...liveCoupons].sort((a, b) => {
+        if (a.highlightBestOffer !== b.highlightBestOffer) return a.highlightBestOffer ? -1 : 1;
+        if (Boolean(a.eligible) !== Boolean(b.eligible)) return a.eligible ? -1 : 1;
+        return (b.projectedSavings ?? 0) - (a.projectedSavings ?? 0);
+      });
+      const top = sorted[0];
+      const bagPaise = toPaise(currentBagPrice);
+      const minOrderPaise = toPaise(top.minimumOrderValue);
+      const isSatisfied =
+        !top.firstOrderOnly &&
+        (top.minimumQuantity <= 1 || currentBagQty + itemQty >= top.minimumQuantity) &&
+        (minOrderPaise <= 0 ||
+          bagPaise >= minOrderPaise ||
+          toPaise(safeUnitPrice) * itemQty >= minOrderPaise);
+
+      return {
+        code: top.code,
+        discountLabel: top.discountLabel,
+        title: top.title,
+        projectedPrice: top.projectedPrice,
+        projectedSavings: top.projectedSavings,
+        minimumOrderValue: top.minimumOrderValue,
+        minimumQuantity: top.minimumQuantity,
+        firstOrderOnly: top.firstOrderOnly,
+        requiresCondition: top.requiresCondition,
+        isCurrentlySatisfied: isSatisfied,
+        conditionSummary: top.conditionText,
+        ui: top.ui,
+      };
+    }
+
+    // Fallback: if Tier Campaign is enabled & eligible even without standalone public coupons, render tier highlight
+    if (bundle?.tierCampaign?.isEnabled && bundle.productEligibleForTiers && bundle.tierCampaign.tiers.length > 0) {
+      const tiers = bundle.tierCampaign.tiers;
+      const activeOrTop = actualTierEval?.activeTier || tiers[tiers.length - 1];
+      const proj =
+        safeUnitPrice > 0
+          ? computeProjectedPriceForOffer({
+              unitPriceRupees: safeUnitPrice,
+              discountType: "percentage",
+              discountValue: activeOrTop.discountPercentage,
+              maximumDiscount: activeOrTop.maximumDiscount,
+            })
+          : null;
+      const isUnlocked = Boolean(actualTierEval?.activeTier);
+
+      return {
+        code: activeOrTop.couponCode,
+        discountLabel: `${activeOrTop.discountPercentage}% OFF`,
+        title: bundle.tierCampaign.heading,
+        projectedPrice: proj ? proj.finalPrice : null,
+        projectedSavings: proj ? proj.savings : null,
+        minimumOrderValue: activeOrTop.minSubtotal,
+        minimumQuantity: 1,
+        firstOrderOnly: false,
+        requiresCondition: true,
+        isCurrentlySatisfied:
+          isUnlocked || toPaise(safeUnitPrice) * itemQty >= toPaise(activeOrTop.minSubtotal),
+        conditionSummary: `Min. order ${formatInrAmount(activeOrTop.minSubtotal)}`,
+        ui: DEFAULT_COUPON_UI,
+      };
+    }
+
+    return null;
+  }, [liveCoupons, bundle, actualTierEval, currentBagPrice, currentBagQty, safeUnitPrice, itemQty]);
+
+  // Compact loading skeleton only when fetched client-side without SSR initialBundle
+  if (isLoading && !bundle) {
+    return (
+      <div
+        aria-hidden="true"
+        className="mt-3.5 h-[132px] w-full animate-pulse rounded-[14px] border-[1.5px] border-dashed border-[#16A34A]/40 bg-[#F0FDF4]/60 p-4"
+      />
+    );
+  }
+
+  // Distinguish fetch error cleanly from an empty coupon list
+  if (isError && !bundle) {
+    return (
+      <div className="mt-3.5 flex items-center justify-between gap-3 rounded-[14px] border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 text-xs text-neutral-600">
+        <span>Unable to load offers right now.</span>
+        <button
+          type="button"
+          onClick={() => refetch()}
+          className="inline-flex items-center gap-1 font-bold text-neutral-900 underline underline-offset-2 cursor-pointer"
+        >
+          <RefreshCw className="h-3 w-3" aria-hidden="true" />
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  // Hide cleanly with zero whitespace when no public coupons or active tier campaign apply
+  if (!primaryDisplay) {
     return null;
   }
 
-  const announce = (msg: string) => {
-    // VoiceOver ignores identical consecutive live-region updates; toggle a trailing NBSP when repeated
-    const nextMsg = msg === lastAnnouncementRef.current ? `${msg}\u00A0` : msg;
-    lastAnnouncementRef.current = nextMsg;
-    setStatusAnnouncement(nextMsg);
-  };
-
-  const handleCopy = async (coupon: PublicProductCoupon) => {
-    if (resetTimerRef.current) {
-      clearTimeout(resetTimerRef.current);
-    }
-
-    let ok = false;
-    try {
-      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(coupon.code);
-        ok = true;
-      } else {
-        ok = legacyCopyText(coupon.code);
-      }
-    } catch {
-      ok = legacyCopyText(coupon.code);
-    }
-
-    if (ok) {
-      setFailedId(null);
-      setCopiedId(coupon.id);
-      announce(`Copied coupon code ${coupon.code}. Enter your code at checkout.`);
-    } else {
-      setCopiedId(null);
-      setFailedId(coupon.id);
-      announce(`Could not copy ${coupon.code}. Please select and copy manually.`);
-    }
-
-    resetTimerRef.current = setTimeout(() => {
-      setCopiedId(null);
-      setFailedId(null);
-      setStatusAnnouncement("");
-    }, 2200);
-  };
-
   return (
-    <section
-      aria-labelledby="pdp-available-coupons-heading"
-      className="mt-4 rounded-xl border border-neutral-200 bg-white"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 px-3.5 py-2.5 sm:px-4">
-        <h2
-          id="pdp-available-coupons-heading"
-          className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-neutral-900"
-        >
-          <Tag className="h-3.5 w-3.5 text-neutral-800 shrink-0" aria-hidden="true" />
-          <span>Available Coupons</span>
-        </h2>
-        <p className="text-[11px] font-medium text-neutral-500">Enter your code at checkout.</p>
-      </div>
+    <>
+      <CouponTicketCard
+        offer={primaryDisplay}
+        totalOfferCount={liveCoupons.length}
+        tierEvaluation={actualTierEval}
+        projectedTierHint={projectedTierHint}
+        onViewAllOffers={() => setOffersModalOpen(true)}
+      />
 
-      {/* Live region outside buttons so screen readers reliably announce copy status */}
-      <span className="sr-only" role="status" aria-live="polite">
-        {statusAnnouncement}
-      </span>
-
-      <ul className="divide-y divide-neutral-200">
-        {coupons.map((coupon) => {
-          const isCopied = copiedId === coupon.id;
-          const isFailed = failedId === coupon.id;
-
-          return (
-            <li
-              key={coupon.id}
-              className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-3.5 py-3 sm:px-4"
-            >
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center rounded border border-dashed border-neutral-400 bg-neutral-50 px-2 py-0.5 font-mono text-xs font-bold tracking-wider text-neutral-900">
-                    {coupon.code}
-                  </span>
-                  <span className="text-xs sm:text-sm font-extrabold text-neutral-900">
-                    {coupon.discountLabel}
-                  </span>
-                </div>
-                <p className="text-xs text-neutral-600 leading-snug">{coupon.conditionText}</p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleCopy(coupon)}
-                aria-label={isCopied ? `Copied ${coupon.code}` : `Copy code ${coupon.code}`}
-                data-copied={isCopied ? "" : undefined}
-                data-failed={isFailed ? "" : undefined}
-                className={`inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                  isCopied
-                    ? "border-neutral-900 bg-neutral-900 text-white"
-                    : isFailed
-                      ? "border-brand-red bg-white text-brand-red"
-                      : "border-neutral-300 bg-white text-neutral-900 hover:border-neutral-900 hover:bg-neutral-50 active:bg-neutral-100"
-                }`}
-              >
-                {isCopied ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{isFailed ? "Try again" : "Copy code"}</span>
-                  </>
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+      <OffersDrawerModal
+        open={offersModalOpen}
+        onClose={() => setOffersModalOpen(false)}
+        offers={liveCoupons}
+      />
+    </>
   );
 }

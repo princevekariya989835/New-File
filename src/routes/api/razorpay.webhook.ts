@@ -106,14 +106,19 @@ export const Route = createFileRoute("/api/razorpay/webhook")({
                     console.warn("[Razorpay Webhook] Inventory deduction warning:", invErr);
                   }
 
-                  // Claim coupon if applicable
+                  // Claim coupon slot atomically & idempotently if applicable
                   if (order.coupon_id) {
                     try {
-                      await sql`
-                        UPDATE coupons
-                        SET used_count = used_count + 1, updated_at = NOW()
-                        WHERE id = ${order.coupon_id}
-                      `;
+                      const { claimCouponSlotIdempotently } = await import("@/lib/orders.functions");
+                      await claimCouponSlotIdempotently(sql, {
+                        couponId: String(order.coupon_id),
+                        orderId: String(order.id),
+                        customerId: order.user_id ? String(order.user_id) : null,
+                        customerEmail: String(order.shipping_email || ""),
+                        couponCode: String(order.discount_code || ""),
+                        discountAmount: Number(order.discount_amount || 0),
+                        orderAmount: Number(order.total_amount || 0),
+                      });
                     } catch {
                       /* non-fatal */
                     }
