@@ -134,8 +134,22 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         fetchPriority: "high",
       },
       { rel: "dns-prefetch", href: "https://www.googletagmanager.com" },
+      { rel: "dns-prefetch", href: "https://connect.facebook.net" },
     ],
     scripts: [
+      {
+        type: "text/javascript",
+        children: `!function(f,b,e,v,n,t,s)
+{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+n.queue=[];t=b.createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e)[0];
+s.parentNode.insertBefore(t,s)}(window, document,'script',
+'https://connect.facebook.net/en_US/fbevents.js');
+fbq('init', '1254035627085424');
+fbq('track', 'PageView');`,
+      },
       {
         type: "text/javascript",
         children: `window.dataLayer = window.dataLayer || [];
@@ -182,6 +196,13 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
+        <noscript
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{
+            __html:
+              '<img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=1254035627085424&ev=PageView&noscript=1" alt="" />',
+          }}
+        />
       </head>
       <body suppressHydrationWarning>
         {children}

@@ -4,6 +4,14 @@ This document tracks completed engineering tasks, the files modified, verificati
 
 ---
 
+## Task 28: Add Meta Pixel Code to Website `<head>` & Authorize CSP
+- **Date**: 2026-12-17
+- **Objective**: Install Meta Pixel (`1254035627085424`, `PageView`) and its `<noscript>` fallback image into the website `<head>`, and update CSP rules so browsers do not block `fbevents.js` or Meta Pixel endpoints.
+- **Files Modified**: `src/routes/__root.tsx`, `src/server.ts`, `docs/PERFORMANCE_AND_SECURITY.md`, `docs/CHANGELOG.md`, `docs/TASK_HISTORY.md`.
+- **Verification**: Verified via `npx tsc --noEmit`, ESLint (`--rule "prettier/prettier: off"`), `npm run build`, SSR `<head>` inspection, and headless Edge execution checking `window.fbq`, `_fbp`, `200` responses for `fbevents.js`, and zero console/CSP/hydration errors.
+
+---
+
 ## Task 27: Fix Visitor Analytics Zero-Row Ingestion & Add Admin Pipeline Diagnostics
 - **Date**: 2026-12-13
 - **Objective**: Diagnose why live visitors on `https://riotous.store` recorded `0` rows despite healthy Admin Worker/D1 indicators, permanently fix frontend/Main Worker/Analytics Worker/D1 ingestion, add Admin Diagnostics + `"Send Test Event"` inside Storage & Settings, and verify end-to-end with real browser + D1 checks without modifying payments/orders/main D1 or deploying unapproved.

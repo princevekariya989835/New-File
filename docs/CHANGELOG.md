@@ -4,7 +4,15 @@ All notable architecture, database, and system modifications are recorded in thi
 
 ---
 
-## [Current Release] — 2026-12-13
+## [Current Release] — 2026-12-17
+
+### Meta Pixel Integration in Website `<head>` (`src/routes/__root.tsx`, `src/server.ts`)
+- Added the Meta Pixel Code snippet (`1254035627085424` with `PageView` tracking and `<noscript>` fallback pixel `<img>`) and `https://connect.facebook.net` DNS prefetch to `<head>` across the site via `src/routes/__root.tsx`.
+- Updated the `Content-Security-Policy` header in `src/server.ts` (`script-src`, `connect-src`, `form-action`) to allow `https://connect.facebook.net` and `https://www.facebook.com`.
+
+---
+
+## [Previous Release] — 2026-12-13
 
 ### Visitor Analytics End-to-End Ingestion Fix & Admin Diagnostics (`src/server.ts`, `visitor-analytics.*`, `analytics-worker/`)
 - **Resolved Cloudflare Workers Background Cancellation (`ctx.waitUntil` Fix)**:

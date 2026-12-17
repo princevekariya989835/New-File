@@ -15,19 +15,19 @@ Every HTTP response processed by `src/server.ts` is routed through `applySecurit
 A production-hardened CSP is applied to all HTML document responses:
 ```text
 default-src 'self';
-script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://api.razorpay.com https://cdn.jsdelivr.net https://www.googletagmanager.com;
+script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://api.razorpay.com https://cdn.jsdelivr.net https://www.googletagmanager.com https://connect.facebook.net;
 style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
 font-src 'self' https://fonts.gstatic.com data:;
 img-src 'self' data: blob: https: http:;
 media-src 'self' data: blob: https:;
-connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://api.zippyy.in https://sellingpartnerapi-in.zippyy.ai https://api.brevo.com https://*.neon.tech https://*.workers.dev https://www.google-analytics.com https://analytics.google.com data: blob:;
+connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://api.zippyy.in https://sellingpartnerapi-in.zippyy.ai https://api.brevo.com https://*.neon.tech https://*.workers.dev https://www.google-analytics.com https://analytics.google.com https://www.facebook.com https://connect.facebook.net data: blob:;
 frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com;
 object-src 'none';
 base-uri 'self';
-form-action 'self';
+form-action 'self' https://www.facebook.com;
 ```
 - **Razorpay Checkout Support**: Explicitly allows `checkout.razorpay.com` and `api.razorpay.com` for secure payment frames and metric reporting.
-- **Analytics & Fonts**: Allows Google Tag Manager and Google Fonts while banning unauthorized third-party scripts.
+- **Analytics, Meta Pixel & Fonts**: Allows Google Tag Manager, Meta Pixel (`connect.facebook.net` / `www.facebook.com`), and Google Fonts while banning unauthorized third-party scripts.
 - **Object Lockdown**: Enforces `object-src 'none'` to block Flash and legacy plugin injection.
 
 ### 1.2 Additional Security Headers
