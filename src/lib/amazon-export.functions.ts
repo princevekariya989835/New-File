@@ -472,7 +472,7 @@ export const amazonExportOrders = createServerFn({ method: "POST" })
         shipping_name, shipping_email, shipping_phone, shipping_address,
         courier_name, tracking_number, tracking_url, admin_notes
       FROM orders
-      WHERE 1=1
+      WHERE deleted_at IS NULL
         ${data.orderIds.length > 0 ? sql`AND id::text = ANY(${data.orderIds}::text[])` : sql``}
         ${data.filters.status ? sql`AND status = ${data.filters.status}` : sql``}
         ${data.filters.paymentStatus ? sql`AND payment_status = ${data.filters.paymentStatus}` : sql``}

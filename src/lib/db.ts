@@ -385,6 +385,17 @@ const _mockTierCampaign: any = {
   updated_by: "System",
 };
 
+const _mockCouponPopupSettings: any = {
+  id: "default",
+  is_enabled: 0,
+  coupon_id: null,
+  heading: "UNLOCK EXTRA SAVINGS",
+  description: "Copy this exclusive drop code and apply it at checkout.",
+  display_duration_seconds: 5,
+  updated_at: new Date().toISOString(),
+  updated_by: "System",
+};
+
 const _mockCouponUsage: any[] = [
   {
     id: "cusg_demo_1",
@@ -1479,15 +1490,33 @@ export function getSql() {
       // SELECT from profiles
       if (lower.includes("from profiles")) {
         if (lower.includes("where")) {
-          const emailVal = values.find((v) => typeof v === "string" && v.includes("@"));
+          const emailMatch = /lower\(email\)\s*=\s*lower\(__VAL_(\d+)__\)|email\s*=\s*__VAL_(\d+)__/i.exec(queryStr);
+          const idMatch = /where\s+id(?:::text)?\s*=\s*__VAL_(\d+)__|and\s+id(?:::text)?\s*=\s*__VAL_(\d+)__/i.exec(queryStr);
+          const emailIdx = emailMatch ? Number(emailMatch[1] ?? emailMatch[2]) : -1;
+          const idIdx = idMatch ? Number(idMatch[1] ?? idMatch[2]) : -1;
+          const emailVal =
+            emailIdx >= 0
+              ? String(values[emailIdx] || "")
+              : values.find((v) => typeof v === "string" && v.includes("@")) || "";
+          const idVal = idIdx >= 0 ? String(values[idIdx] || "") : "";
+          const isAnd = lower.includes(" and ");
+
+          if (emailVal && idVal && isAnd) {
+            const found = _mockProfiles.find(
+              (p) =>
+                String(p.id) === idVal &&
+                String(p.email).toLowerCase() === String(emailVal).toLowerCase(),
+            );
+            return found ? [found] : [];
+          }
           if (emailVal) {
             const found = _mockProfiles.find(
               (p) => p.email.toLowerCase() === String(emailVal).toLowerCase(),
             );
             return found ? [found] : [];
           }
-          const idVal = values[0] ? String(values[0]) : "";
-          const found = _mockProfiles.find((p) => p.id === idVal);
+          const rawIdVal = idVal || (values[0] ? String(values[0]) : "");
+          const found = _mockProfiles.find((p) => p.id === rawIdVal);
           return found ? [found] : [];
         }
         return [..._mockProfiles];
@@ -1649,7 +1678,7 @@ export function getSql() {
         const setSection =
           setStart >= 0 ? queryStr.slice(setStart + 5, whereIdx >= 0 ? whereIdx : queryStr.length) : queryStr;
         const assignmentRegex =
-          /([a-zA-Z0-9_]+)\s*=\s*(__VAL_(\d+)__(?:::[a-z0-9_]+(?:\[\])?)?|NULL|null|NOW\(\)|now\(\)|0|1|true|false)/g;
+          /([a-zA-Z0-9_]+)\s*=\s*(__VAL_(\d+)__(?:::[a-z0-9_]+(?:\[\])?)?|NULL|null|NOW\(\)|now\(\)|\d+(?:\.\d+)?|true|false)/g;
         const nextValues: Record<string, any> = {};
         let m: RegExpExecArray | null;
         while ((m = assignmentRegex.exec(setSection)) !== null) {
@@ -1659,8 +1688,7 @@ export function getSql() {
           const tokLow = tok.toLowerCase();
           if (tokLow === "null") nextValues[field] = null;
           else if (tokLow === "now()") nextValues[field] = new Date().toISOString();
-          else if (tokLow === "0") nextValues[field] = 0;
-          else if (tokLow === "1") nextValues[field] = 1;
+          else if (/^\d+(?:\.\d+)?$/.test(tokLow)) nextValues[field] = Number(tokLow);
           else if (tokLow === "true") nextValues[field] = true;
           else if (tokLow === "false") nextValues[field] = false;
           else if (valIdx !== undefined) {
@@ -1769,6 +1797,64 @@ export function getSql() {
         }
       }
 
+      // SELECT / INSERT / UPDATE coupon_popup_settings
+      if (lower.includes("coupon_popup_settings")) {
+        if (lower.startsWith("select")) {
+          return [{ ..._mockCouponPopupSettings }];
+        }
+        if (lower.startsWith("insert") || lower.startsWith("update")) {
+          if (lower.startsWith("insert")) {
+            const parsed = parseMockInsertRow(queryStr, "coupon_popup_settings", values);
+            if (parsed && !lower.includes("do nothing")) {
+              _mockCouponPopupSettings.is_enabled = parsed.is_enabled ? 1 : 0;
+              _mockCouponPopupSettings.coupon_id = parsed.coupon_id ?? null;
+              _mockCouponPopupSettings.heading = String(
+                parsed.heading || _mockCouponPopupSettings.heading,
+              );
+              _mockCouponPopupSettings.description = String(
+                parsed.description ?? _mockCouponPopupSettings.description,
+              );
+              _mockCouponPopupSettings.display_duration_seconds =
+                Number(parsed.display_duration_seconds) || 5;
+              _mockCouponPopupSettings.updated_at = new Date().toISOString();
+              _mockCouponPopupSettings.updated_by = parsed.updated_by || "Admin";
+            }
+          }
+          if (lower.includes("do update set") || lower.startsWith("update")) {
+            const setStart = lower.indexOf(" set ");
+            const whereIdx = lower.indexOf(" where ", Math.max(0, setStart));
+            const setSection =
+              setStart >= 0
+                ? queryStr.slice(setStart + 5, whereIdx >= 0 ? whereIdx : queryStr.length)
+                : queryStr;
+            const assignmentRegex =
+              /([a-zA-Z0-9_]+)\s*=\s*(?:excluded\.)?(__VAL_(\d+)__|NULL|null|NOW\(\)|now\(\)|0|1|true|false)/g;
+            let m: RegExpExecArray | null;
+            while ((m = assignmentRegex.exec(setSection)) !== null) {
+              const field = m[1].toLowerCase();
+              const tokLow = m[2].toLowerCase();
+              const valIdx = m[3] !== undefined ? parseInt(m[3], 10) : undefined;
+              if (tokLow === "null") {
+                _mockCouponPopupSettings[field] = null;
+              } else if (tokLow === "now()") {
+                _mockCouponPopupSettings[field] = new Date().toISOString();
+              } else if (valIdx !== undefined) {
+                const val = values[valIdx];
+                if (field === "is_enabled") {
+                  _mockCouponPopupSettings[field] = val === true || val === 1 || val === "1" ? 1 : 0;
+                } else if (field === "display_duration_seconds") {
+                  _mockCouponPopupSettings[field] = Number(val) || 5;
+                } else {
+                  _mockCouponPopupSettings[field] = val;
+                }
+              }
+            }
+            _mockCouponPopupSettings.updated_at = new Date().toISOString();
+          }
+          return [{ ..._mockCouponPopupSettings }];
+        }
+      }
+
       // DELETE FROM coupons
       if (lower.includes("delete from coupons")) {
         const quotedIds = Array.from(queryStr.matchAll(/'([^']+)'/g)).map((m) => String(m[1]).trim());
@@ -1870,13 +1956,24 @@ export function getSql() {
       }
 
       // SELECT from orders
-      if (lower.includes("from orders") && !lower.includes("from reviews")) {
+      if (lower.includes("from orders") && !lower.includes("from reviews") && !lower.includes("delete from")) {
+        const applyOrderDeleteFilter = (rows: any[]) => {
+          if (lower.includes("deleted_at is not null")) {
+            return rows.filter((o) => Boolean(o.deleted_at));
+          }
+          if (lower.includes("deleted_at is null")) {
+            return rows.filter((o) => !o.deleted_at);
+          }
+          return rows;
+        };
+        const scopedOrders = applyOrderDeleteFilter(_mockOrders);
+
         if (lower.includes("count(*)") && (lower.includes("total_sales") || lower.includes("sales_today") || lower.includes("total_orders"))) {
-          const validOrders = _mockOrders.filter((o) => !["Cancelled", "Returned", "Refunded"].includes(o.status));
+          const validOrders = scopedOrders.filter((o) => !["Cancelled", "Returned", "Refunded"].includes(o.status));
           const totalSales = validOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
           return [
             {
-              total_orders: _mockOrders.length,
+              total_orders: scopedOrders.length,
               total_sales: totalSales,
               sales_today: Math.round(totalSales * 0.25),
               sales_month: totalSales,
@@ -1888,21 +1985,21 @@ export function getSql() {
         }
         if (lower.includes("status, count(*)") || lower.includes("count(*) as count from orders group by status")) {
           const map = new Map<string, number>();
-          for (const o of _mockOrders) {
+          for (const o of scopedOrders) {
             map.set(o.status, (map.get(o.status) || 0) + 1);
           }
           return Array.from(map.entries()).map(([status, count]) => ({ status, count }));
         }
         if (lower.includes("payment_status, count(*)") || lower.includes("count(*) as count from orders group by payment_status")) {
           const map = new Map<string, number>();
-          for (const o of _mockOrders) {
+          for (const o of scopedOrders) {
             map.set(o.payment_status, (map.get(o.payment_status) || 0) + 1);
           }
           return Array.from(map.entries()).map(([payment_status, count]) => ({ payment_status, count }));
         }
         if (lower.includes("substr(created_at") || lower.includes("group by substr(created_at")) {
           const dayMap = new Map<string, { date: string; revenue: number; orders: number }>();
-          for (const o of _mockOrders) {
+          for (const o of scopedOrders) {
             const d = (o.created_at ? new Date(o.created_at).toISOString() : new Date().toISOString()).slice(0, 10);
             if (!dayMap.has(d)) dayMap.set(d, { date: d, revenue: 0, orders: 0 });
             if (!["Cancelled", "Returned", "Refunded"].includes(o.status)) {
@@ -1915,7 +2012,7 @@ export function getSql() {
         if (lower.includes("count(*)")) {
           const emailMatch = /lower\(shipping_email\)\s*=\s*__VAL_(\d+)__/i.exec(queryStr);
           const userMatch = /user_id\s*=\s*__VAL_(\d+)__/i.exec(queryStr);
-          let matching = [..._mockOrders];
+          let matching = [...scopedOrders];
           if (emailMatch || userMatch) {
             const eVal = emailMatch ? String(values[parseInt(emailMatch[1], 10)] || "").toLowerCase() : "";
             const uVal = userMatch ? String(values[parseInt(userMatch[1], 10)] || "") : "";
@@ -1937,11 +2034,12 @@ export function getSql() {
           return [{ count: matching.length }];
         }
         if (lower.includes("where id =") || lower.includes("where id::text =")) {
-          const idVal = values[0] ? String(values[0]) : "";
-          const found = _mockOrders.find((o) => String(o.id) === idVal);
+          const idMatch = /where\s+id(?:::text)?\s*=\s*__VAL_(\d+)__/i.exec(queryStr);
+          const idVal = idMatch ? String(values[parseInt(idMatch[1], 10)] || "") : values[0] ? String(values[0]) : "";
+          const found = scopedOrders.find((o) => String(o.id) === idVal);
           return found ? [{ ...found }] : [];
         }
-        return [..._mockOrders];
+        return [...scopedOrders];
       }
 
       // INSERT INTO orders (mock persistence for end-to-end tests)
@@ -1976,11 +2074,91 @@ export function getSql() {
           shipping_phone: parsedRow?.shipping_phone || "",
           shipping_address: parsedRow?.shipping_address || "",
           billing_address: parsedRow?.shipping_address || "",
+          deleted_at: null,
+          deleted_by: null,
+          deleted_reason: null,
           created_at: now,
           updated_at: now,
         };
         _mockOrders.unshift(ord);
         return [ord];
+      }
+
+      // UPDATE orders (status, tracking, soft delete & restore)
+      if (lower.startsWith("update orders")) {
+        const whereIdx = lower.indexOf(" where ");
+        const setSection = queryStr.slice(0, whereIdx >= 0 ? whereIdx : queryStr.length);
+        const whereSection = whereIdx >= 0 ? queryStr.slice(whereIdx) : "";
+        const idMatch = /id(?:::text)?\s*=\s*__VAL_(\d+)__/i.exec(whereSection);
+        const anyMatch = /= ANY\(__VAL_(\d+)__/i.exec(whereSection);
+        const targetIds = new Set<string>();
+        if (idMatch) {
+          const val = values[parseInt(idMatch[1], 10)];
+          if (val != null) targetIds.add(String(val));
+        } else if (anyMatch) {
+          const arr = values[parseInt(anyMatch[1], 10)];
+          if (Array.isArray(arr)) {
+            for (const x of arr) targetIds.add(String(x));
+          }
+        } else if (values.length > 0) {
+          targetIds.add(String(values[values.length - 1]));
+        }
+
+        const updated: any[] = [];
+        for (const o of _mockOrders) {
+          if (targetIds.size > 0 && !targetIds.has(String(o.id))) continue;
+          if (lower.includes("and deleted_at is null") && o.deleted_at) continue;
+          if (lower.includes("and deleted_at is not null") && !o.deleted_at) continue;
+          const setStart = setSection.toLowerCase().indexOf(" set ");
+          const body = setStart >= 0 ? setSection.slice(setStart + 5) : setSection;
+          const assignRe =
+            /([a-zA-Z0-9_]+)\s*=\s*(?:COALESCE\(\s*)?(__VAL_(\d+)__|NULL|null|NOW\(\)|now\(\)|CURRENT_TIMESTAMP|current_timestamp|'[^']*')/g;
+          let m: RegExpExecArray | null;
+          while ((m = assignRe.exec(body)) !== null) {
+            const field = m[1].toLowerCase();
+            const tok = m[2];
+            const tokLow = tok.toLowerCase();
+            const valIdx = m[3] !== undefined ? parseInt(m[3], 10) : undefined;
+            if (tokLow === "null") {
+              o[field] = null;
+            } else if (tokLow === "now()" || tokLow === "current_timestamp") {
+              o[field] = new Date().toISOString();
+            } else if (tok.startsWith("'") && tok.endsWith("'")) {
+              o[field] = tok.slice(1, -1);
+            } else if (valIdx !== undefined) {
+              o[field] = values[valIdx];
+            }
+          }
+          o.updated_at = new Date().toISOString();
+          updated.push({ ...o });
+        }
+        return updated;
+      }
+
+      // DELETE FROM orders
+      if (lower.includes("delete from orders")) {
+        const idMatch = /where\s+id(?:::text)?\s*=\s*__VAL_(\d+)__/i.exec(queryStr);
+        const targetId = idMatch ? String(values[parseInt(idMatch[1], 10)] || "") : values[0] ? String(values[0]) : "";
+        const deleted: any[] = [];
+        for (let i = _mockOrders.length - 1; i >= 0; i--) {
+          if (String(_mockOrders[i].id) === targetId) {
+            deleted.push(_mockOrders[i]);
+            _mockOrders.splice(i, 1);
+          }
+        }
+        return deleted;
+      }
+
+      // DELETE FROM order_items
+      if (lower.includes("delete from order_items")) {
+        const idMatch = /order_id(?:::text)?\s*=\s*__VAL_(\d+)__/i.exec(queryStr);
+        const targetOrderId = idMatch ? String(values[parseInt(idMatch[1], 10)] || "") : values[0] ? String(values[0]) : "";
+        for (let i = _mockOrderItems.length - 1; i >= 0; i--) {
+          if (String(_mockOrderItems[i].order_id) === targetOrderId) {
+            _mockOrderItems.splice(i, 1);
+          }
+        }
+        return [];
       }
 
       // SELECT from order_items
@@ -3212,6 +3390,22 @@ export async function ensureDbSchema() {
             } catch {
               /* index may already exist */
             }
+            for (const stmt of [
+              `ALTER TABLE orders ADD COLUMN deleted_at TEXT`,
+              `ALTER TABLE orders ADD COLUMN deleted_by TEXT`,
+              `ALTER TABLE orders ADD COLUMN deleted_reason TEXT`,
+            ]) {
+              try {
+                await (sql as any).query(stmt);
+              } catch {
+                /* column may already exist */
+              }
+            }
+            try {
+              await sql`CREATE INDEX IF NOT EXISTS idx_orders_deleted_at ON orders (deleted_at, created_at DESC)`;
+            } catch {
+              /* index may already exist */
+            }
 
             // Ensure products table has sku and seo fields for rich product page content
             try {
@@ -3448,6 +3642,33 @@ export async function ensureDbSchema() {
               `;
             } catch {
               /* coupon_tier_campaigns setup handled */
+            }
+            try {
+              await sql`
+                CREATE TABLE IF NOT EXISTS coupon_popup_settings (
+                  id TEXT PRIMARY KEY DEFAULT 'default',
+                  is_enabled INTEGER NOT NULL DEFAULT 0,
+                  coupon_id TEXT,
+                  heading TEXT NOT NULL DEFAULT 'UNLOCK EXTRA SAVINGS',
+                  description TEXT NOT NULL DEFAULT 'Copy this exclusive drop code and apply it at checkout.',
+                  display_duration_seconds INTEGER NOT NULL DEFAULT 5,
+                  updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                  updated_by TEXT DEFAULT 'System'
+                )
+              `;
+              await sql`
+                INSERT INTO coupon_popup_settings (
+                  id, is_enabled, coupon_id, heading, description, display_duration_seconds, updated_by
+                )
+                VALUES (
+                  'default', 0, NULL, 'UNLOCK EXTRA SAVINGS',
+                  'Copy this exclusive drop code and apply it at checkout.',
+                  5, 'System'
+                )
+                ON CONFLICT (id) DO NOTHING
+              `;
+            } catch {
+              /* coupon_popup_settings setup handled */
             }
           } catch {
             /* tables or columns setup handled */

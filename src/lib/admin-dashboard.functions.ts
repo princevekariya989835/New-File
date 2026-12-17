@@ -92,6 +92,7 @@ export const getAdminNotifications = createServerFn({ method: "GET" })
         sql`
           SELECT id, order_number, created_at, total_amount, shipping_name
           FROM orders
+          WHERE deleted_at IS NULL
           ORDER BY created_at DESC
           LIMIT 5
         `,
@@ -169,14 +170,16 @@ export const adminDashboard = createServerFn({ method: "GET" })
             COALESCE(SUM(CASE WHEN status NOT IN ('Cancelled', 'Returned', 'Refunded') AND created_at >= ${monthStartStr} THEN total_amount ELSE 0 END), 0) as sales_month,
             COUNT(CASE WHEN status NOT IN ('Cancelled', 'Returned', 'Refunded') THEN 1 ELSE NULL END) as revenue_orders_count
           FROM orders
+          WHERE deleted_at IS NULL
         `.catch(() => []),
         sql`SELECT COUNT(*) as count FROM profiles`.catch(() => [{ count: 0 }]),
         sql`SELECT COUNT(*) as count FROM products WHERE (is_active = 1 OR is_active = true OR is_active IS NULL)`.catch(() => [{ count: 0 }]),
-        sql`SELECT status, COUNT(*) as count FROM orders GROUP BY status`.catch(() => []),
-        sql`SELECT payment_status, COUNT(*) as count FROM orders GROUP BY payment_status`.catch(() => []),
+        sql`SELECT status, COUNT(*) as count FROM orders WHERE deleted_at IS NULL GROUP BY status`.catch(() => []),
+        sql`SELECT payment_status, COUNT(*) as count FROM orders WHERE deleted_at IS NULL GROUP BY payment_status`.catch(() => []),
         sql`
           SELECT id, order_number, created_at, total_amount, currency, status, payment_status, shipping_name, shipping_email
           FROM orders
+          WHERE deleted_at IS NULL
           ORDER BY created_at DESC
           LIMIT 10
         `.catch(() => []),
@@ -198,7 +201,7 @@ export const adminDashboard = createServerFn({ method: "GET" })
             ORDER BY created_at DESC
             LIMIT 10
           ) p
-          LEFT JOIN orders o ON p.id = o.user_id
+          LEFT JOIN orders o ON p.id = o.user_id AND o.deleted_at IS NULL
           GROUP BY p.id, p.email, p.full_name, p.created_at
           ORDER BY p.created_at DESC
         `.catch(() => []),
@@ -209,7 +212,8 @@ export const adminDashboard = createServerFn({ method: "GET" })
             COALESCE(SUM(oi.subtotal), 0) as revenue
           FROM order_items oi
           JOIN orders o ON oi.order_id = o.id
-          WHERE o.status NOT IN ('Cancelled', 'Returned', 'Refunded')
+          WHERE o.deleted_at IS NULL
+            AND o.status NOT IN ('Cancelled', 'Returned', 'Refunded')
           GROUP BY oi.product_name
           ORDER BY units DESC
           LIMIT 5
@@ -220,7 +224,8 @@ export const adminDashboard = createServerFn({ method: "GET" })
             COALESCE(SUM(total_amount), 0) as revenue,
             COUNT(*) as orders
           FROM orders
-          WHERE created_at >= ${fourteenDaysAgoStr}
+          WHERE deleted_at IS NULL
+            AND created_at >= ${fourteenDaysAgoStr}
             AND status NOT IN ('Cancelled', 'Returned', 'Refunded')
           GROUP BY substr(created_at, 1, 10)
           ORDER BY date ASC

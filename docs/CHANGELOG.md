@@ -6,6 +6,19 @@ All notable architecture, database, and system modifications are recorded in thi
 
 ## [Current Release] — 2026-12-17
 
+### Automatic Coupon Code Popup & Individual Order Soft Deletion (`migrations/0017_coupon_popup_and_order_soft_delete.sql`, `coupons.*`, `orders.*`, `admin.functions.ts`)
+- **Database Migration & Dual-Engine Schema (`migrations/0017_coupon_popup_and_order_soft_delete.sql`, `src/lib/db.ts`, `src/lib/coupons.functions.ts`)**:
+  - Created `coupon_popup_settings` table (seeded disabled by default with `5s` duration and `ON CONFLICT (id) DO NOTHING`) and added `deleted_at`, `deleted_by`, `deleted_reason`, plus `idx_orders_deleted_at` index on `orders`.
+  - Updated runtime schema self-healing (`ensureDbSchema`, `ensureCouponsSchema`) and offline `mockSql` handlers (`coupon_popup_settings`, `orders` soft-delete/restore filtering & `DELETE` handlers, `UPDATE coupons` numeric literals, `profiles` `AND` lookup).
+- **Automatic Coupon Code Popup (`src/components/coupons/auto-coupon-popup.tsx`, `src/components/admin/coupon-popup-settings-panel.tsx`, `src/routes/_authenticated/admin/coupons.lazy.tsx`, `src/routes/__root.tsx`, `src/styles.css`)**:
+  - Implemented storefront auto-dismissing popup deferred until after page load, shown once per browsing session (`sessionStorage`), excluded on `/checkout`, `/payment`, `/pay`, and `/admin/*` routes, strictly gated on active, shopper-visible, non-expired, under-usage-limit database coupons, with dashed-border code box, clipboard copy + instant dismiss + toast, `X` close, `Esc` dismiss, and smooth countdown progress bar.
+  - Added **Coupon Popup Settings** tab inside `/admin/coupons` with enable toggle, active coupon selector, editable heading/description, configurable duration (`2–30s`, default `5s`), live preview using shared `<CouponPopupCard>`, and cache invalidation.
+- **Individual Order Soft Deletion, Restoration & Paid-Record Protection (`src/lib/admin.functions.ts`, `src/routes/_authenticated/admin/orders.tsx`, `src/routes/_authenticated/admin/orders.lazy.tsx`, dashboard/analytics/customer/export/my-orders queries)**:
+  - Added RBAC-enforced (`orders:delete` / `orders:edit`) server functions `adminSoftDeleteOrder`, `adminRestoreOrder`, and `adminPermanentlyDeleteOrder` (strictly blocking permanent deletion of `Paid` / `Partially Refunded` / `razorpay_payment_id` / paid-invoice records, never altering product stock, triggering refunds, cancelling shipments, or deleting customer profiles, while recording every action in `admin_audit_log`).
+  - Added row trash delete button, expanded details **Delete Order** button, accessible native `<dialog>` confirmation modal with exact message and customer details, **Active Orders** / **Deleted Orders (N)** tabs, 1-click **Restore Order**, and secondary confirmation modal for eligible non-paid orders.
+
+---
+
 ### Meta Pixel Integration in Website `<head>` (`src/routes/__root.tsx`, `src/server.ts`)
 - Added the Meta Pixel Code snippet (`1254035627085424` with `PageView` tracking and `<noscript>` fallback pixel `<img>`) and `https://connect.facebook.net` DNS prefetch to `<head>` across the site via `src/routes/__root.tsx`.
 - Updated the `Content-Security-Policy` header in `src/server.ts` (`script-src`, `connect-src`, `form-action`) to allow `https://connect.facebook.net` and `https://www.facebook.com`.

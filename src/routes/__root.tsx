@@ -16,6 +16,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { FloatingWhatsApp } from "@/components/floating-whatsapp";
 import { CookieConsentBanner } from "@/components/cookie-consent-banner";
+import { AutoCouponPopup } from "@/components/coupons/auto-coupon-popup";
 import { useCartSync } from "@/hooks/use-cart-sync";
 import { useCatalogSync } from "@/lib/catalog-sync";
 import { useAuth } from "@/hooks/use-auth";
@@ -307,6 +308,7 @@ function AppShell() {
         </div>
       )}
       {!isAdminPage && <CookieConsentBanner />}
+      <AutoCouponPopup />
       <FloatingWhatsApp />
       <Toaster position="top-center" />
     </div>

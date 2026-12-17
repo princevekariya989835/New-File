@@ -1136,6 +1136,99 @@
   }
 }
 
+@keyframes riotousPopupCountdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.riotous-popup-progress-bar {
+  transform-origin: left center;
+  animation: riotousPopupCountdown var(--riotous-popup-duration, 5000ms) linear forwards;
+}
+
+@keyframes riotousAutoPopupIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes riotousAutoPopupOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+
+.riotous-auto-popup-enter {
+  animation: riotousAutoPopupIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.riotous-auto-popup-exit {
+  animation: riotousAutoPopupOut 0.18s ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .riotous-auto-popup-enter,
+  .riotous-auto-popup-exit {
+    animation: none;
+  }
+}
+
+dialog.riotous-confirm-dialog {
+  overscroll-behavior: contain;
+  margin: auto;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  max-width: min(92vw, 30rem);
+  width: 100%;
+  opacity: 0;
+  transition:
+    opacity 0.2s ease-out,
+    transform 0.2s ease-out,
+    display 0.2s,
+    overlay 0.2s;
+  transition-behavior: allow-discrete;
+}
+
+dialog.riotous-confirm-dialog[open] {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.riotous-confirm-dialog[open] {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+dialog.riotous-confirm-dialog::backdrop {
+  background: rgb(0 0 0 / 0.55);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.riotous-confirm-dialog {
+    transition-duration: 0.08s;
+    transform: none;
+  }
+}
+
 
 
 

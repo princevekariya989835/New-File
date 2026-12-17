@@ -239,12 +239,14 @@ export const adminGetAnalytics = createServerFn({ method: "POST" })
         sql`
           SELECT id, order_number, total_amount, discount_amount, status, payment_status, user_id, shipping_email, shipping_name, created_at
           FROM orders
+          WHERE deleted_at IS NULL
           ORDER BY created_at DESC
         `,
         sql`
           SELECT oi.id, oi.order_id, oi.product_id, oi.product_name, oi.quantity, oi.price, oi.subtotal, oi.selected_size, oi.selected_color, oi.product_image
           FROM order_items oi
           JOIN orders o ON oi.order_id::text = o.id::text
+          WHERE o.deleted_at IS NULL
         `,
         sql`
           SELECT id, name, price, stock_quantity, reserved_stock, low_stock_threshold, category

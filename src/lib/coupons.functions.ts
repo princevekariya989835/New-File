@@ -69,12 +69,64 @@ export function coerceDbBool(val: unknown, fallback = false): boolean {
 
 let _couponsCache: { rows: any[]; timestamp: number } | null = null;
 let _tierCampaignCache: { row: any | null; timestamp: number } | null = null;
+let _couponPopupCache: { row: any | null; timestamp: number } | null = null;
 const COUPONS_CACHE_TTL_MS = 30_000;
 
 export function invalidateCouponCache() {
   _couponsCache = null;
   _tierCampaignCache = null;
+  _couponPopupCache = null;
 }
+
+export interface CouponPopupSettings {
+  isEnabled: boolean;
+  couponId: string | null;
+  heading: string;
+  description: string;
+  displayDurationSeconds: number;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface PublicCouponPopupCoupon {
+  id: string;
+  code: string;
+  name: string;
+  discountType: "percentage" | "fixed";
+  discountValue: number;
+  discountLabel: string;
+  minimumOrderValue: number;
+  maximumDiscount: number | null;
+  firstOrderOnly: boolean;
+  conditionText: string;
+  expiresAt: string | null;
+}
+
+export interface PublicCouponPopupData {
+  enabled: boolean;
+  heading: string;
+  description: string;
+  displayDurationSeconds: number;
+  coupon: PublicCouponPopupCoupon | null;
+}
+
+export interface SaveCouponPopupSettingsInput {
+  isEnabled: boolean;
+  couponId: string | null;
+  heading: string;
+  description: string;
+  displayDurationSeconds: number;
+}
+
+export const DEFAULT_COUPON_POPUP_SETTINGS: CouponPopupSettings = {
+  isEnabled: false,
+  couponId: null,
+  heading: "UNLOCK EXTRA SAVINGS",
+  description: "Copy this exclusive drop code and apply it at checkout.",
+  displayDurationSeconds: 5,
+  updatedAt: null,
+  updatedBy: null,
+};
 
 export type CouponUsageRecord = {
   id: string;
@@ -464,6 +516,23 @@ export async function ensureCouponsSchema() {
       `INSERT INTO coupon_tier_campaigns (id, is_enabled, heading, auto_apply, show_progress_bar, allow_stacking, eligible_categories, excluded_product_ids, tiers_json, updated_by)
        VALUES ('default', 0, 'UNLOCK UP TO 20% OFF', 1, 1, 0, '[]', '[]', '[]', 'System')
        ON CONFLICT (id) DO NOTHING`,
+      `CREATE TABLE IF NOT EXISTS coupon_popup_settings (
+        id TEXT PRIMARY KEY DEFAULT 'default',
+        is_enabled INTEGER NOT NULL DEFAULT 0,
+        coupon_id TEXT,
+        heading TEXT NOT NULL DEFAULT 'UNLOCK EXTRA SAVINGS',
+        description TEXT NOT NULL DEFAULT 'Copy this exclusive drop code and apply it at checkout.',
+        display_duration_seconds INTEGER NOT NULL DEFAULT 5,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        updated_by TEXT DEFAULT 'System'
+      )`,
+      `INSERT INTO coupon_popup_settings (id, is_enabled, coupon_id, heading, description, display_duration_seconds, updated_by)
+       VALUES ('default', 0, NULL, 'UNLOCK EXTRA SAVINGS', 'Copy this exclusive drop code and apply it at checkout.', 5, 'System')
+       ON CONFLICT (id) DO NOTHING`,
+      `ALTER TABLE orders ADD COLUMN deleted_at TEXT`,
+      `ALTER TABLE orders ADD COLUMN deleted_by TEXT`,
+      `ALTER TABLE orders ADD COLUMN deleted_reason TEXT`,
+      `CREATE INDEX IF NOT EXISTS idx_orders_deleted_at ON orders (deleted_at, created_at DESC)`,
     );
 
     if (!row?.has_coupon_usage) {
@@ -548,11 +617,12 @@ function formatCouponConditionText(c: CouponRecord): string {
   return parts.join(" · ");
 }
 
-async function getAllNonDeletedCouponsCached(sql: any): Promise<CouponRecord[]> {
+async function getAllNonDeletedCouponsCached(sqlInstance?: any): Promise<CouponRecord[]> {
   if (_couponsCache && Date.now() - _couponsCache.timestamp < COUPONS_CACHE_TTL_MS) {
     return _couponsCache.rows.map(mapCouponDbRow);
   }
 
+  const sql = sqlInstance || getSql();
   let rows: any[] = [];
   try {
     rows = await sql`
@@ -593,6 +663,122 @@ export async function getTierCampaignCached(sqlInstance?: any): Promise<TierCamp
     return mapTierCampaignRow(row);
   } catch {
     return { ...DEFAULT_TIER_CAMPAIGN };
+  }
+}
+
+function mapCouponPopupRow(row: any | null | undefined): CouponPopupSettings {
+  if (!row) return { ...DEFAULT_COUPON_POPUP_SETTINGS };
+  const rawDuration = Number(row.display_duration_seconds);
+  const clampedDuration = Number.isFinite(rawDuration)
+    ? Math.max(2, Math.min(30, Math.round(rawDuration)))
+    : 5;
+  return {
+    isEnabled: coerceDbBool(row.is_enabled, false),
+    couponId: row.coupon_id ? String(row.coupon_id) : null,
+    heading: String(row.heading || "").trim() || DEFAULT_COUPON_POPUP_SETTINGS.heading,
+    description:
+      row.description !== null && row.description !== undefined
+        ? String(row.description).trim()
+        : DEFAULT_COUPON_POPUP_SETTINGS.description,
+    displayDurationSeconds: clampedDuration,
+    updatedAt: row.updated_at ? String(row.updated_at) : null,
+    updatedBy: row.updated_by ? String(row.updated_by) : null,
+  };
+}
+
+export async function getCouponPopupSettingsCached(
+  sqlInstance?: any,
+): Promise<CouponPopupSettings> {
+  if (_couponPopupCache && Date.now() - _couponPopupCache.timestamp < COUPONS_CACHE_TTL_MS) {
+    return mapCouponPopupRow(_couponPopupCache.row);
+  }
+
+  await ensureCouponsSchema();
+  const sql = sqlInstance || getSql();
+  try {
+    const rows = await sql`SELECT * FROM coupon_popup_settings WHERE id = 'default' LIMIT 1`;
+    const row = rows?.[0] || null;
+    _couponPopupCache = { row, timestamp: Date.now() };
+    return mapCouponPopupRow(row);
+  } catch {
+    return { ...DEFAULT_COUPON_POPUP_SETTINGS };
+  }
+}
+
+export async function getPublicCouponPopupDataCore(
+  sqlInstance?: any,
+  now = Date.now(),
+): Promise<PublicCouponPopupData> {
+  const sql = sqlInstance || getSql();
+  const settings = await getCouponPopupSettingsCached(sql);
+  if (!settings.isEnabled || !settings.couponId) {
+    return {
+      enabled: false,
+      heading: settings.heading,
+      description: settings.description,
+      displayDurationSeconds: settings.displayDurationSeconds,
+      coupon: null,
+    };
+  }
+
+  try {
+    const allCoupons = await getAllNonDeletedCouponsCached(sql);
+    const matched = allCoupons.find((c) => c.id === settings.couponId);
+    if (!matched) {
+      return {
+        enabled: false,
+        heading: settings.heading,
+        description: settings.description,
+        displayDurationSeconds: settings.displayDurationSeconds,
+        coupon: null,
+      };
+    }
+
+    const isEligibleForPublicPopup =
+      !matched.deletedAt &&
+      matched.isActive &&
+      matched.showToShoppers &&
+      (!matched.startsAt || new Date(matched.startsAt).getTime() <= now) &&
+      (!matched.expiresAt || new Date(matched.expiresAt).getTime() >= now) &&
+      !(matched.usageLimit !== null && matched.usageLimit > 0 && matched.usedCount >= matched.usageLimit);
+
+    if (!isEligibleForPublicPopup) {
+      return {
+        enabled: false,
+        heading: settings.heading,
+        description: settings.description,
+        displayDurationSeconds: settings.displayDurationSeconds,
+        coupon: null,
+      };
+    }
+
+    return {
+      enabled: true,
+      heading: settings.heading,
+      description: settings.description,
+      displayDurationSeconds: settings.displayDurationSeconds,
+      coupon: {
+        id: matched.id,
+        code: matched.code,
+        name: matched.name,
+        discountType: matched.discountType,
+        discountValue: matched.discountValue,
+        discountLabel: formatCouponDiscountLabel(matched),
+        minimumOrderValue: matched.minimumOrderValue,
+        maximumDiscount: matched.maximumDiscount,
+        firstOrderOnly: matched.firstOrderOnly,
+        conditionText: formatCouponConditionText(matched),
+        expiresAt: matched.expiresAt,
+      },
+    };
+  } catch {
+    return {
+      enabled: false,
+      heading: settings.heading,
+      description: settings.description,
+      displayDurationSeconds: settings.displayDurationSeconds,
+      coupon: null,
+    };
   }
 }
 
@@ -663,21 +849,24 @@ async function checkCustomerHasPriorOrder(
     if (cleanEmail && customerId) {
       priorRows = await sql`
         SELECT COUNT(*) as count FROM orders
-        WHERE (user_id = ${customerId} OR LOWER(shipping_email) = ${cleanEmail})
+        WHERE deleted_at IS NULL
+          AND (user_id = ${customerId} OR LOWER(shipping_email) = ${cleanEmail})
           AND status NOT IN ('Cancelled', 'Returned', 'Refunded')
           AND (payment_status = 'Paid' OR UPPER(payment_method) = 'COD' OR status != 'Pending')
       `;
     } else if (cleanEmail) {
       priorRows = await sql`
         SELECT COUNT(*) as count FROM orders
-        WHERE LOWER(shipping_email) = ${cleanEmail}
+        WHERE deleted_at IS NULL
+          AND LOWER(shipping_email) = ${cleanEmail}
           AND status NOT IN ('Cancelled', 'Returned', 'Refunded')
           AND (payment_status = 'Paid' OR UPPER(payment_method) = 'COD' OR status != 'Pending')
       `;
     } else if (customerId) {
       priorRows = await sql`
         SELECT COUNT(*) as count FROM orders
-        WHERE user_id = ${customerId}
+        WHERE deleted_at IS NULL
+          AND user_id = ${customerId}
           AND status NOT IN ('Cancelled', 'Returned', 'Refunded')
           AND (payment_status = 'Paid' OR UPPER(payment_method) = 'COD' OR status != 'Pending')
       `;
@@ -2438,4 +2627,126 @@ export const adminSaveTierCampaign = createServerFn({ method: "POST" })
 
 export const getPublicTierCampaign = createServerFn({ method: "GET" }).handler(async () =>
   getTierCampaignCached(),
+);
+
+export async function adminSaveCouponPopupSettingsCore(params: {
+  data: SaveCouponPopupSettingsInput;
+  adminEmail: string;
+  context?: any;
+}): Promise<CouponPopupSettings> {
+  const { data, adminEmail, context } = params;
+  const duration = Math.round(Number(data.displayDurationSeconds ?? 5));
+  if (!Number.isFinite(duration) || duration < 2 || duration > 30) {
+    throw new Error("Display duration must be between 2 and 30 seconds.");
+  }
+
+  const heading = String(data.heading || "").trim().slice(0, 120) || DEFAULT_COUPON_POPUP_SETTINGS.heading;
+  const description = String(data.description || "").trim().slice(0, 260);
+  const couponId = data.couponId ? String(data.couponId).trim() : null;
+
+  await ensureCouponsSchema();
+  const sql = getSql();
+
+  if (data.isEnabled) {
+    if (!couponId) {
+      throw new Error("Select an active coupon before enabling the automatic coupon popup.");
+    }
+    const couponRows = await sql`
+      SELECT * FROM coupons WHERE id = ${couponId} AND deleted_at IS NULL LIMIT 1
+    `;
+    if (!couponRows || couponRows.length === 0) {
+      throw new Error("The selected coupon no longer exists or has been deleted.");
+    }
+    const matched = mapCouponDbRow(couponRows[0]);
+    const now = Date.now();
+    if (!matched.isActive) {
+      throw new Error(`Coupon "${matched.code}" is inactive. Activate it before enabling the popup.`);
+    }
+    if (!matched.showToShoppers) {
+      throw new Error(
+        `Coupon "${matched.code}" is marked hidden from shoppers. Enable "Show to shoppers" on that coupon first.`,
+      );
+    }
+    if (matched.startsAt && new Date(matched.startsAt).getTime() > now) {
+      throw new Error(`Coupon "${matched.code}" is scheduled for the future and cannot be displayed yet.`);
+    }
+    if (matched.expiresAt && new Date(matched.expiresAt).getTime() < now) {
+      throw new Error(`Coupon "${matched.code}" has expired. Choose a valid active coupon.`);
+    }
+    if (matched.usageLimit !== null && matched.usageLimit > 0 && matched.usedCount >= matched.usageLimit) {
+      throw new Error(`Coupon "${matched.code}" has reached its usage limit.`);
+    }
+  } else if (couponId) {
+    const couponRows = await sql`
+      SELECT id FROM coupons WHERE id = ${couponId} AND deleted_at IS NULL LIMIT 1
+    `;
+    if (!couponRows || couponRows.length === 0) {
+      throw new Error("The selected coupon could not be found.");
+    }
+  }
+
+  await sql`
+    INSERT INTO coupon_popup_settings (
+      id, is_enabled, coupon_id, heading, description, display_duration_seconds, updated_at, updated_by
+    ) VALUES (
+      'default',
+      ${data.isEnabled ? 1 : 0},
+      ${couponId},
+      ${heading},
+      ${description},
+      ${duration},
+      NOW(),
+      ${adminEmail}
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      is_enabled = EXCLUDED.is_enabled,
+      coupon_id = EXCLUDED.coupon_id,
+      heading = EXCLUDED.heading,
+      description = EXCLUDED.description,
+      display_duration_seconds = EXCLUDED.display_duration_seconds,
+      updated_at = NOW(),
+      updated_by = EXCLUDED.updated_by
+  `;
+
+  invalidateCouponCache();
+  invalidateCatalogCache();
+  if (context) {
+    await logAudit(context as any, "coupon_popup.save", "coupon_popup_settings", "default", {
+      isEnabled: data.isEnabled,
+      couponId,
+      displayDurationSeconds: duration,
+    }).catch(() => {});
+  }
+
+  return getCouponPopupSettingsCached(sql);
+}
+
+export const adminGetCouponPopupSettings = createServerFn({ method: "GET" })
+  .middleware([requireAuth])
+  .handler(async ({ context }): Promise<CouponPopupSettings> => {
+    await assertAdmin(context as any, "coupons", "view");
+    return getCouponPopupSettingsCached();
+  });
+
+export const adminSaveCouponPopupSettings = createServerFn({ method: "POST" })
+  .middleware([requireAuth])
+  .inputValidator((d: SaveCouponPopupSettingsInput) => ({
+    isEnabled: Boolean(d.isEnabled),
+    couponId: d.couponId ? String(d.couponId).trim() : null,
+    heading: String(d.heading || "").trim(),
+    description: String(d.description || "").trim(),
+    displayDurationSeconds: Number(d.displayDurationSeconds ?? 5),
+  }))
+  .handler(async ({ data, context }): Promise<CouponPopupSettings> => {
+    await assertAdmin(context as any, "coupons", "edit");
+    const authCtx = context as any;
+    return adminSaveCouponPopupSettingsCore({
+      data,
+      adminEmail: authCtx?.user?.email || "Admin",
+      context,
+    });
+  });
+
+export const getPublicCouponPopupData = createServerFn({ method: "GET" }).handler(async () =>
+  getPublicCouponPopupDataCore(),
 );

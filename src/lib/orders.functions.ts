@@ -313,9 +313,12 @@ export const getMyOrders = createServerFn({ method: "GET" })
             inv.invoice_number as inv_table_invoice_number, inv.invoice_date as inv_table_invoice_date
           FROM orders o
           LEFT JOIN invoices inv ON o.id::text = inv.order_id::text
-          WHERE o.user_id::text = ${userId}
-             OR (o.user_id IS NULL AND LOWER(o.shipping_email) = ${userEmail})
-             OR (o.user_id::text = ${userEmail})
+          WHERE o.deleted_at IS NULL
+            AND (
+              o.user_id::text = ${userId}
+              OR (o.user_id IS NULL AND LOWER(o.shipping_email) = ${userEmail})
+              OR (o.user_id::text = ${userEmail})
+            )
           ORDER BY o.created_at DESC
         `;
       } catch (colErr: any) {
@@ -335,9 +338,12 @@ export const getMyOrders = createServerFn({ method: "GET" })
               inv.invoice_number as inv_table_invoice_number, inv.invoice_date as inv_table_invoice_date
             FROM orders o
             LEFT JOIN invoices inv ON o.id::text = inv.order_id::text
-            WHERE o.user_id::text = ${userId}
-               OR (o.user_id IS NULL AND LOWER(o.shipping_email) = ${userEmail})
-               OR (o.user_id::text = ${userEmail})
+            WHERE o.deleted_at IS NULL
+              AND (
+                o.user_id::text = ${userId}
+                OR (o.user_id IS NULL AND LOWER(o.shipping_email) = ${userEmail})
+                OR (o.user_id::text = ${userEmail})
+              )
             ORDER BY o.created_at DESC
           `;
         } catch (joinErr: any) {
@@ -385,9 +391,12 @@ export const getMyOrders = createServerFn({ method: "GET" })
             LEFT JOIN products p ON (i.product_id::text = p.id::text OR i.product_id::text = p.slug::text OR (i.product_id IS NULL AND LOWER(p.name) = LOWER(i.product_name)))
             WHERE i.order_id IN (
               SELECT id FROM orders
-              WHERE user_id::text = ${userId}
-                 OR (user_id IS NULL AND LOWER(shipping_email) = ${userEmail})
-                 OR (user_id::text = ${userEmail})
+              WHERE deleted_at IS NULL
+                AND (
+                  user_id::text = ${userId}
+                  OR (user_id IS NULL AND LOWER(shipping_email) = ${userEmail})
+                  OR (user_id::text = ${userEmail})
+                )
             )
           `;
         } catch {

@@ -31,6 +31,7 @@ import {
   ArchiveRestore,
   Award,
   ShieldAlert,
+  Megaphone,
 } from "lucide-react";
 import {
   adminListCoupons,
@@ -57,6 +58,7 @@ import {
 } from "@/lib/coupon-engine";
 import { CouponTicketCard } from "@/components/coupons/coupon-ticket-card";
 import { CouponTierCampaignPanel } from "@/components/admin/coupon-tier-campaign-panel";
+import { CouponPopupSettingsPanel } from "@/components/admin/coupon-popup-settings-panel";
 import { adminListProducts } from "@/lib/admin.functions";
 import { money, dateTime } from "@/components/admin/format";
 import { Button } from "@/components/ui/button";
@@ -165,7 +167,7 @@ function AdminCouponsPage() {
   }, [products, coupons]);
 
   // UI state
-  const [activeTab, setActiveTab] = useState<"coupons" | "tiers">("coupons");
+  const [activeTab, setActiveTab] = useState<"coupons" | "tiers" | "popup">("coupons");
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("active_list");
   const [typeFilter, setTypeFilter] = useState<string>("all");
@@ -666,6 +668,18 @@ function AdminCouponsPage() {
               <Award className="h-3.5 w-3.5 text-brand-red" />
               Tier Discount Campaign
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("popup")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                activeTab === "popup"
+                  ? "bg-card text-foreground shadow-sm border border-border"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Megaphone className="h-3.5 w-3.5 text-brand-red" />
+              Coupon Popup Settings
+            </button>
           </div>
 
           <Button onClick={openCreate} className="rounded-xl shadow-lg font-semibold gap-2">
@@ -735,6 +749,11 @@ function AdminCouponsPage() {
           onCreateSuggestedCoupon={(preset) => {
             openCreateFromPreset(preset);
           }}
+        />
+      ) : activeTab === "popup" ? (
+        <CouponPopupSettingsPanel
+          coupons={coupons}
+          onSwitchToCoupons={() => setActiveTab("coupons")}
         />
       ) : (
         <>

@@ -11,6 +11,9 @@ import {
   adminDispatchZippyyShipment,
   adminGetOrderDesignPreview,
   adminExportOrdersCsv,
+  adminSoftDeleteOrder,
+  adminRestoreOrder,
+  adminPermanentlyDeleteOrder,
   ORDER_STATUSES,
   PAYMENT_STATUSES,
   type AdminOrder,
@@ -46,6 +49,12 @@ import {
   ChevronLeft,
   ChevronRight,
   FileText,
+  Trash2,
+  RotateCcw,
+  ShieldCheck,
+  ShieldAlert,
+  Archive,
+  X,
 } from "lucide-react";
 import { AdminEraseDataButton } from "@/components/admin/admin-erase-dialog";
 import { getAdminInvoicePdf, adminRetryGenerateInvoice } from "@/lib/invoice.functions";
@@ -58,6 +67,7 @@ type Search = {
   to?: string;
   page?: number;
   limit?: number;
+  view?: "active" | "deleted";
 };
 
 export const Route = createLazyFileRoute("/_authenticated/admin/orders")({
@@ -290,10 +300,16 @@ function OrdersPage() {
   const listFn = useServerFn(adminListOrders);
   const updateFn = useServerFn(adminUpdateOrderStatus);
   const bulkFn = useServerFn(adminBulkUpdateOrderStatus);
+  const softDeleteFn = useServerFn(adminSoftDeleteOrder);
+  const restoreFn = useServerFn(adminRestoreOrder);
+  const permanentDeleteFn = useServerFn(adminPermanentlyDeleteOrder);
 
   const [expanded, setExpanded] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [bulkStatus, setBulkStatus] = useState<string>("Confirmed");
+  const [softDeleteTarget, setSoftDeleteTarget] = useState<AdminOrder | null>(null);
+  const [permanentDeleteTarget, setPermanentDeleteTarget] = useState<AdminOrder | null>(null);
+  const [restoringOrderId, setRestoringOrderId] = useState<string | null>(null);
 
   // Amazon Export state
   const listTemplatesFn = useServerFn(amazonListTemplates);
@@ -423,12 +439,14 @@ function OrdersPage() {
 
   const page = search.page || 1;
   const limit = search.limit || 25;
+  const view: "active" | "deleted" = search.view === "deleted" ? "deleted" : "active";
 
   const ordersQ = useQuery({
     queryKey: [
       "admin",
       "orders",
       {
+        view,
         page,
         limit,
         q: search.q,
@@ -441,6 +459,7 @@ function OrdersPage() {
     queryFn: () =>
       listFn({
         data: {
+          view,
           page,
           limit,
           q: search.q,
@@ -479,6 +498,52 @@ function OrdersPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const softDeleteMutation = useMutation({
+    mutationFn: (p: { orderId: string; reason?: string | null }) => softDeleteFn({ data: p }),
+    onSuccess: (res) => {
+      toast.success(`Order #${res.orderNumber} moved to Deleted Orders.`);
+      setSelected((prev) => prev.filter((id) => id !== res.id));
+      if (expanded === res.id) setExpanded(null);
+      setSoftDeleteTarget(null);
+      refresh();
+    },
+    onError: (e: Error) => {
+      toast.error(e.message || "Failed to delete order.");
+    },
+  });
+
+  const restoreMutation = useMutation({
+    mutationFn: (orderId: string) => {
+      setRestoringOrderId(orderId);
+      return restoreFn({ data: { orderId } });
+    },
+    onSuccess: (res) => {
+      toast.success(`Order #${res.orderNumber} restored to active orders.`);
+      if (expanded === res.id) setExpanded(null);
+      refresh();
+    },
+    onError: (e: Error) => {
+      toast.error(e.message || "Failed to restore order.");
+    },
+    onSettled: () => {
+      setRestoringOrderId(null);
+    },
+  });
+
+  const permanentDeleteMutation = useMutation({
+    mutationFn: (p: { orderId: string; confirmOrderNumber: string }) =>
+      permanentDeleteFn({ data: p }),
+    onSuccess: (res) => {
+      toast.success(`Order #${res.orderNumber} permanently deleted.`);
+      if (expanded === res.id) setExpanded(null);
+      setPermanentDeleteTarget(null);
+      refresh();
+    },
+    onError: (e: Error) => {
+      toast.error(e.message || "Failed to permanently delete order.");
+    },
+  });
+
   const setSearchKey = (key: keyof Search, value: any) =>
     navigate({
       search: (prev: any) => ({
@@ -498,6 +563,8 @@ function OrdersPage() {
 
   const totalCount =
     ordersData && !Array.isArray(ordersData) ? ordersData.totalCount : orders.length;
+  const deletedCount =
+    ordersData && !Array.isArray(ordersData) ? Number(ordersData.deletedCount || 0) : 0;
   const totalPages = ordersData && !Array.isArray(ordersData) ? ordersData.totalPages : 1;
   const revenue = ordersData && !Array.isArray(ordersData) ? ordersData.totalRevenue : 0;
 
@@ -535,10 +602,49 @@ function OrdersPage() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Orders</h1>
             <p className="text-sm text-muted-foreground">
-              {totalCount} order(s) · {money(revenue)} net revenue
+              {view === "deleted"
+                ? `${totalCount} deleted order(s) archived`
+                : `${totalCount} order(s) · ${money(revenue)} net revenue`}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {/* Active vs Deleted Orders Tabs */}
+            <div className="inline-flex rounded-lg border bg-secondary/40 p-1">
+              <button
+                type="button"
+                data-testid="orders-tab-active"
+                onClick={() => {
+                  setSelected([]);
+                  setExpanded(null);
+                  setSearchKey("view", "active");
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  view === "active"
+                    ? "bg-background text-foreground shadow-xs border border-border"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Package className="h-3.5 w-3.5" />
+                Active Orders
+              </button>
+              <button
+                type="button"
+                data-testid="orders-tab-deleted"
+                onClick={() => {
+                  setSelected([]);
+                  setExpanded(null);
+                  setSearchKey("view", "deleted");
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  view === "deleted"
+                    ? "bg-background text-foreground shadow-xs border border-border"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Archive className="h-3.5 w-3.5 text-red-500" />
+                Deleted Orders ({deletedCount})
+              </button>
+            </div>
             {/* Export Dropdown */}
             <div className="relative" ref={exportMenuRef}>
               <Button
@@ -670,7 +776,7 @@ function OrdersPage() {
           />
         </div>
 
-        {selected.length > 0 && (
+        {view === "active" && selected.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3 text-sm">
             <span>{selected.length} selected</span>
             <select
@@ -758,10 +864,13 @@ function OrdersPage() {
           ) : (
             <div className="rounded-2xl border bg-card p-12 text-center space-y-3 shadow-xs">
               <Package className="h-12 w-12 text-muted-foreground/40 mx-auto" />
-              <h3 className="font-semibold text-lg">No orders yet</h3>
+              <h3 className="font-semibold text-lg">
+                {view === "deleted" ? "No deleted orders" : "No orders yet"}
+              </h3>
               <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-                When customer purchases are made on the live RIOTOUS storefront, orders will be
-                recorded and displayed here in real time.
+                {view === "deleted"
+                  ? "Soft-deleted unwanted, duplicate, cancelled, or test orders will appear here so you can restore them anytime."
+                  : "When customer purchases are made on the live RIOTOUS storefront, orders will be recorded and displayed here in real time."}
               </p>
             </div>
           )
@@ -799,16 +908,18 @@ function OrdersPage() {
                   <div className="p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${o.order_number}`}
-                          checked={selected.includes(o.id)}
-                          onChange={(e) =>
-                            setSelected((s) =>
-                              e.target.checked ? [...s, o.id] : s.filter((x) => x !== o.id),
-                            )
-                          }
-                        />
+                        {view === "active" && (
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${o.order_number}`}
+                            checked={selected.includes(o.id)}
+                            onChange={(e) =>
+                              setSelected((s) =>
+                                e.target.checked ? [...s, o.id] : s.filter((x) => x !== o.id),
+                              )
+                            }
+                          />
+                        )}
                         <span className="font-mono font-bold text-base tracking-tight">
                           {o.order_number}
                         </span>
@@ -867,6 +978,11 @@ function OrdersPage() {
                           variant="ghost"
                           className="h-8 w-8 p-0"
                           onClick={() => setExpanded(expanded === o.id ? null : o.id)}
+                          aria-label={
+                            expanded === o.id
+                              ? `Collapse order ${o.order_number}`
+                              : `Expand order ${o.order_number}`
+                          }
                         >
                           {expanded === o.id ? (
                             <ChevronUp className="h-4 w-4" />
@@ -874,8 +990,70 @@ function OrdersPage() {
                             <ChevronDown className="h-4 w-4" />
                           )}
                         </Button>
+
+                        {view === "active" ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            data-testid={`delete-order-btn-${o.order_number}`}
+                            aria-label={`Delete order ${o.order_number}`}
+                            title={`Delete order #${o.order_number}`}
+                            disabled={
+                              softDeleteMutation.isPending &&
+                              softDeleteTarget?.id === o.id
+                            }
+                            className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-500/10"
+                            onClick={() => setSoftDeleteTarget(o)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              data-testid={`restore-order-btn-${o.order_number}`}
+                              disabled={restoringOrderId === o.id}
+                              className="h-8 gap-1.5 text-xs border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/10"
+                              onClick={() => restoreMutation.mutate(o.id)}
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              {restoringOrderId === o.id ? "Restoring…" : "Restore"}
+                            </Button>
+                            {!o.is_paid_protected && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                data-testid={`perm-delete-order-btn-${o.order_number}`}
+                                aria-label={`Permanently delete order ${o.order_number}`}
+                                title="Permanently delete unpaid/test order"
+                                className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-500/10"
+                                onClick={() => setPermanentDeleteTarget(o)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
+
+                    {view === "deleted" && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-500/25 bg-red-500/5 px-3 py-1.5 text-xs">
+                        <span className="text-red-700 font-medium">
+                          Soft-deleted{" "}
+                          {o.deleted_at ? dateTime(o.deleted_at) : "recently"}
+                          {o.deleted_by ? ` by ${o.deleted_by}` : ""}
+                          {o.deleted_reason ? ` · Reason: ${o.deleted_reason}` : ""}
+                        </span>
+                        {o.is_paid_protected && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                            <ShieldCheck className="h-3 w-3" />
+                            Paid Record Protected
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     {/* Customer, Date, Time, and Products Row */}
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/50 text-xs text-muted-foreground">
@@ -1112,11 +1290,56 @@ function OrdersPage() {
                         </div>
                       </div>
 
-                      <OrderControls
-                        order={o}
-                        onSave={(p) => update.mutate(p)}
-                        busy={update.isPending}
-                      />
+                      {view === "active" ? (
+                        <OrderControls
+                          order={o}
+                          onSave={(p) => update.mutate(p)}
+                          onDeleteOrder={() => setSoftDeleteTarget(o)}
+                          deleting={
+                            softDeleteMutation.isPending && softDeleteTarget?.id === o.id
+                          }
+                          busy={update.isPending}
+                        />
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
+                          <div className="text-xs text-muted-foreground space-y-1">
+                            <p className="font-semibold text-foreground">
+                              Order #{o.order_number} is currently in Deleted Orders
+                            </p>
+                            <p>
+                              Restoring puts it back into Active Orders with its original items, payment, and tracking intact.
+                            </p>
+                            {o.is_paid_protected && (
+                              <p className="text-emerald-700 font-medium">
+                                Permanent deletion is disabled because this order has a Paid financial record.
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={restoringOrderId === o.id}
+                              className="gap-1.5 border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/10"
+                              onClick={() => restoreMutation.mutate(o.id)}
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              {restoringOrderId === o.id ? "Restoring…" : "Restore Order"}
+                            </Button>
+                            {!o.is_paid_protected && (
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                className="gap-1.5"
+                                onClick={() => setPermanentDeleteTarget(o)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Permanently Delete
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1192,6 +1415,38 @@ function OrdersPage() {
           onConfirm={handleAmazonExport}
         />
       )}
+
+      {/* Soft Delete Order Confirmation Modal */}
+      <SoftDeleteOrderDialog
+        order={softDeleteTarget}
+        isPending={softDeleteMutation.isPending}
+        onClose={() => {
+          if (!softDeleteMutation.isPending) setSoftDeleteTarget(null);
+        }}
+        onConfirm={(reason) => {
+          if (!softDeleteTarget || softDeleteMutation.isPending) return;
+          softDeleteMutation.mutate({
+            orderId: softDeleteTarget.id,
+            reason: reason || null,
+          });
+        }}
+      />
+
+      {/* Secondary Confirmation Modal for Permanent Deletion (Eligible Unpaid/Test Orders Only) */}
+      <PermanentDeleteOrderDialog
+        order={permanentDeleteTarget}
+        isPending={permanentDeleteMutation.isPending}
+        onClose={() => {
+          if (!permanentDeleteMutation.isPending) setPermanentDeleteTarget(null);
+        }}
+        onConfirm={(confirmOrderNumber) => {
+          if (!permanentDeleteTarget || permanentDeleteMutation.isPending) return;
+          permanentDeleteMutation.mutate({
+            orderId: permanentDeleteTarget.id,
+            confirmOrderNumber,
+          });
+        }}
+      />
     </React.Fragment>
   );
 }
@@ -1294,6 +1549,8 @@ function Row({ label, value, bold }: { label: string; value: string; bold?: bool
 function OrderControls({
   order,
   onSave,
+  onDeleteOrder,
+  deleting = false,
   busy,
 }: {
   order: AdminOrder;
@@ -1306,6 +1563,8 @@ function OrderControls({
     trackingUrl?: string | null;
     adminNotes?: string | null;
   }) => void;
+  onDeleteOrder?: () => void;
+  deleting?: boolean;
   busy: boolean;
 }) {
   const qc = useQueryClient();
@@ -1474,24 +1733,326 @@ function OrderControls({
           Marking an order Shipped deducts reserved stock. Cancelling, returning or refunding it
           restores inventory.
         </p>
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() =>
-            onSave({
-              orderId: order.id,
-              status,
-              paymentStatus: payment,
-              courierName: courier.trim() || null,
-              trackingNumber: tracking.trim() || null,
-              trackingUrl: trackingUrl.trim() || null,
-              adminNotes: notes.trim() || null,
-            })
-          }
-        >
-          {busy ? "Saving…" : "Save order"}
-        </Button>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <Button
+            variant="outline"
+            disabled={busy || deleting}
+            onClick={() =>
+              onSave({
+                orderId: order.id,
+                status,
+                paymentStatus: payment,
+                courierName: courier.trim() || null,
+                trackingNumber: tracking.trim() || null,
+                trackingUrl: trackingUrl.trim() || null,
+                adminNotes: notes.trim() || null,
+              })
+            }
+          >
+            {busy ? "Saving…" : "Save order"}
+          </Button>
+
+          {onDeleteOrder && (
+            <Button
+              type="button"
+              variant="outline"
+              data-testid={`detail-delete-order-btn-${order.order_number}`}
+              disabled={busy || deleting}
+              onClick={onDeleteOrder}
+              className="gap-1.5 border-red-500/40 text-red-600 hover:bg-red-500/10 hover:text-red-700"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {deleting ? "Deleting…" : "Delete Order"}
+            </Button>
+          )}
+        </div>
       </div>
     </div>
+  );
+}
+
+function SoftDeleteOrderDialog({
+  order,
+  isPending,
+  onClose,
+  onConfirm,
+}: {
+  order: AdminOrder | null;
+  isPending: boolean;
+  onClose: () => void;
+  onConfirm: (reason: string) => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [reason, setReason] = useState("");
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (order) {
+      setReason("");
+      if (!dialog.open) {
+        dialog.returnValue = "";
+        dialog.showModal();
+      }
+    } else if (dialog.open) {
+      dialog.returnValue = "";
+      dialog.close();
+    }
+  }, [order]);
+
+  const orderIdLabel = order?.order_number || order?.id || "";
+
+  return (
+    <dialog
+      ref={dialogRef}
+      {...({ closedby: "closerequest" } as any)}
+      aria-labelledby="soft-delete-order-title"
+      className="riotous-confirm-dialog"
+      onCancel={(e) => {
+        if (isPending) {
+          e.preventDefault();
+          return;
+        }
+        e.preventDefault();
+        onClose();
+      }}
+    >
+      {order && (
+        <div className="rounded-2xl border border-border bg-card text-foreground shadow-2xl overflow-hidden">
+          <div className="flex items-center justify-between border-b border-border px-5 py-4">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-red-500/10 text-red-600">
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <h1 id="soft-delete-order-title" className="text-base font-bold tracking-tight">
+                Delete Order
+              </h1>
+            </div>
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={onClose}
+              aria-label="Close delete confirmation"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors disabled:opacity-50"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="p-5 space-y-4 text-sm">
+            <div className="rounded-xl border border-border bg-secondary/40 px-3.5 py-2.5 text-xs space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Order ID</span>
+                <span className="font-mono font-bold text-foreground">#{orderIdLabel}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Customer</span>
+                <span className="font-semibold text-foreground">
+                  {order.shipping_name || "Customer"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Total · Payment</span>
+                <span className="font-medium text-foreground">
+                  {money(order.total_amount, order.currency)} · {order.payment_status}
+                </span>
+              </div>
+            </div>
+
+            <p className="font-medium text-foreground leading-relaxed" data-testid="soft-delete-confirm-message">
+              Are you sure you want to delete order #{orderIdLabel}? This order will be removed from the active orders list.
+            </p>
+
+            {order.is_paid_protected ? (
+              <div className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
+                <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                <span>
+                  This order has a <strong>Paid</strong> financial record. Deleting moves it to Deleted Orders for archival without triggering a refund, cancelling shipments, or changing stock. Permanent deletion remains disabled.
+                </span>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Deleting removes the order from Active Orders without modifying stock quantities, shipments, or refunds. You can restore it anytime from the Deleted Orders tab.
+              </p>
+            )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="soft-delete-reason" className="text-xs font-medium text-muted-foreground">
+                Deletion Note (optional)
+              </Label>
+              <Input
+                id="soft-delete-reason"
+                value={reason}
+                maxLength={250}
+                disabled={isPending}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Duplicate, cancelled, or test order"
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                autoFocus
+                disabled={isPending}
+                onClick={onClose}
+                data-testid="soft-delete-cancel-btn"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={isPending}
+                onClick={() => onConfirm(reason)}
+                data-testid="soft-delete-confirm-btn"
+                className="gap-1.5"
+              >
+                {isPending && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
+                {isPending ? "Deleting Order…" : "Delete Order"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </dialog>
+  );
+}
+
+function PermanentDeleteOrderDialog({
+  order,
+  isPending,
+  onClose,
+  onConfirm,
+}: {
+  order: AdminOrder | null;
+  isPending: boolean;
+  onClose: () => void;
+  onConfirm: (confirmOrderNumber: string) => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [typedNumber, setTypedNumber] = useState("");
+  const [acknowledged, setAcknowledged] = useState(false);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (order) {
+      setTypedNumber("");
+      setAcknowledged(false);
+      if (!dialog.open) {
+        dialog.returnValue = "";
+        dialog.showModal();
+      }
+    } else if (dialog.open) {
+      dialog.returnValue = "";
+      dialog.close();
+    }
+  }, [order]);
+
+  const expectedCode = String(order?.order_number || order?.id || "").trim();
+  const isReady =
+    Boolean(order) &&
+    acknowledged &&
+    typedNumber.trim().toUpperCase() === expectedCode.toUpperCase();
+
+  return (
+    <dialog
+      ref={dialogRef}
+      {...({ closedby: "closerequest" } as any)}
+      aria-labelledby="perm-delete-order-title"
+      className="riotous-confirm-dialog"
+      onCancel={(e) => {
+        if (isPending) {
+          e.preventDefault();
+          return;
+        }
+        e.preventDefault();
+        onClose();
+      }}
+    >
+      {order && (
+        <div className="rounded-2xl border border-red-500/40 bg-card text-foreground shadow-2xl overflow-hidden">
+          <div className="flex items-center justify-between border-b border-border px-5 py-4 bg-red-500/5">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-red-500/15 text-red-600">
+                <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <h1 id="perm-delete-order-title" className="text-base font-bold tracking-tight text-red-600">
+                Permanent Order Deletion
+              </h1>
+            </div>
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={onClose}
+              aria-label="Close permanent delete modal"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors disabled:opacity-50"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="p-5 space-y-4 text-sm">
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              You are permanently removing unpaid/test order{" "}
+              <strong className="text-foreground font-mono">#{expectedCode}</strong> (
+              {order.shipping_name || "Customer"}). This action cannot be undone. Stock quantities and customer profiles will not be modified.
+            </p>
+
+            <label className="flex items-start gap-2.5 rounded-xl border border-border bg-secondary/40 p-3 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={acknowledged}
+                disabled={isPending}
+                onChange={(e) => setAcknowledged(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                I understand permanent deletion cannot be undone and have verified this is an eligible non-paid/test order.
+              </span>
+            </label>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="perm-delete-confirm-code" className="text-xs font-medium">
+                Type <span className="font-mono font-bold text-foreground">{expectedCode}</span> to confirm:
+              </Label>
+              <Input
+                id="perm-delete-confirm-code"
+                value={typedNumber}
+                disabled={isPending}
+                onChange={(e) => setTypedNumber(e.target.value)}
+                placeholder={expectedCode}
+                className="h-9 font-mono text-xs"
+              />
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                autoFocus
+                disabled={isPending}
+                onClick={onClose}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={!isReady || isPending}
+                onClick={() => onConfirm(typedNumber.trim())}
+                className="gap-1.5"
+              >
+                {isPending && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}
+                {isPending ? "Deleting…" : "Permanently Delete"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </dialog>
   );
 }

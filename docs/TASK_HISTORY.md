@@ -4,6 +4,22 @@ This document tracks completed engineering tasks, the files modified, verificati
 
 ---
 
+## Task 29: Implement Automatic Coupon Code Popup & Individual Order Soft Deletion
+- **Date**: 2026-12-17
+- **Objective**: Add a configurable, session-scoped Automatic Coupon Code Popup (with Admin settings tab and live preview) and an RBAC-protected Individual Order Soft Deletion / Restoration / Paid-Record Protection system in Admin Orders without disrupting inventory, payments, shipments, or customer profiles.
+- **Files Created**:
+  - `migrations/0017_coupon_popup_and_order_soft_delete.sql`
+  - `src/components/coupons/auto-coupon-popup.tsx`
+  - `src/components/admin/coupon-popup-settings-panel.tsx`
+  - `scripts/test-popup-and-order-delete.ts`
+- **Files Modified**:
+  - `src/lib/db.ts`, `src/lib/coupons.functions.ts`, `src/lib/admin.functions.ts`, `src/lib/admin-dashboard.functions.ts`, `src/lib/admin-analytics.functions.ts`, `src/lib/admin-customers.functions.ts`, `src/lib/amazon-export.functions.ts`, `src/lib/orders.functions.ts`
+  - `src/styles.css`, `src/routes/__root.tsx`, `src/routes/_authenticated/admin/coupons.lazy.tsx`, `src/routes/_authenticated/admin/orders.tsx`, `src/routes/_authenticated/admin/orders.lazy.tsx`
+  - `docs/` (`DATABASE_MIGRATIONS.md`, `DATABASE_SCHEMA.md`, `ADMIN_DASHBOARD.md`, `API_REFERENCE.md`, `CHANGELOG.md`, `TASK_HISTORY.md`)
+- **Verification**: Verified with `npx tsc --noEmit`, `npx tsx scripts/test-popup-and-order-delete.ts`, `npx tsx scripts/test-coupons-discovery.ts`, `npx tsx scripts/test-store-settings.ts`, targeted ESLint (0 errors/warnings), `npm run build`, local D1 execution of `0017_coupon_popup_and_order_soft_delete.sql`, and live headless Microsoft Edge CDP E2E tests against built local Cloudflare Worker (`wrangler dev --local`) across desktop (`1440px`) and mobile (`375px`).
+
+---
+
 ## Task 28: Add Meta Pixel Code to Website `<head>` & Authorize CSP
 - **Date**: 2026-12-17
 - **Objective**: Install Meta Pixel (`1254035627085424`, `PageView`) and its `<noscript>` fallback image into the website `<head>`, and update CSP rules so browsers do not block `fbevents.js` or Meta Pixel endpoints.

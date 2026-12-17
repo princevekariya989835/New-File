@@ -46,6 +46,7 @@ export const adminListCustomers = createServerFn({ method: "GET" })
     const orders = await sql`
       SELECT id, user_id, order_number, total_amount, currency, status, payment_status, shipping_email, shipping_name, shipping_phone, shipping_address, created_at
       FROM orders
+      WHERE deleted_at IS NULL
       ORDER BY created_at DESC
     `;
 

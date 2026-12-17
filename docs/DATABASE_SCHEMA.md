@@ -138,6 +138,7 @@ The database access layer is centralized in `src/lib/db.ts`:
     - `courier_name`, `tracking_number`, `tracking_url` (TEXT).
     - `shipped_at`, `delivered_at`, `cancelled_at` (TEXT).
     - `admin_notes` (TEXT).
+    - `deleted_at`, `deleted_by`, `deleted_reason` (TEXT, NULLABLE — non-destructive soft-delete audit metadata).
     - `created_at`, `updated_at` (TEXT).
 12. **`order_items`**: Line items within an order.
     - `id` (TEXT, PK), `order_id` (TEXT, FK -> orders), `product_id` (TEXT, FK -> products), `variant_id` (TEXT, FK -> product_variants), `title` (TEXT), `sku` (TEXT), `size` (TEXT), `color` (TEXT), `quantity` (INTEGER), `unit_price` (NUMERIC), `total_price` (NUMERIC), `image_url` (TEXT).
@@ -205,3 +206,5 @@ The database access layer is centralized in `src/lib/db.ts`:
     - `id` (TEXT, PK), `recipient_email` (TEXT), `template_name` (TEXT), `status` (TEXT: `'SENT'`, `'FAILED'`), `error_message` (TEXT), `sent_at` (TEXT).
 37. **`product_bundles`**: Top + Bottom (Tee + Denim) complete-fit pairing & bundle pricing rules (`migrations/0011_denim_and_bundles.sql`).
     - `id` (TEXT, PK), `title` (TEXT), `top_product_id` (TEXT, FK -> `products.id`), `bottom_product_id` (TEXT, FK -> `products.id`), `discount_type` (TEXT: `'percentage'` | `'fixed_price'`), `discount_value` (NUMERIC), `cover_image_url` (TEXT, NULLABLE), `is_active` (INTEGER/BOOLEAN, DEFAULT 1), `featured_on_home` (INTEGER/BOOLEAN, DEFAULT 1), `display_order` (INTEGER, DEFAULT 0), `created_at`, `updated_at` (TEXT).
+38. **`coupon_popup_settings`**: Storefront Automatic Coupon Code Popup configuration (`migrations/0017_coupon_popup_and_order_soft_delete.sql`).
+    - `id` (TEXT, PK, DEFAULT `'default'`), `is_enabled` (INTEGER, DEFAULT `0`), `coupon_id` (TEXT, NULLABLE), `heading` (TEXT), `description` (TEXT), `display_duration_seconds` (INTEGER, DEFAULT `5`), `updated_at`, `updated_by` (TEXT).

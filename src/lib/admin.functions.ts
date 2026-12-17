@@ -134,6 +134,10 @@ export type AdminOrder = {
   shipping_label_url?: string | null;
   invoice_number?: string | null;
   invoice_date?: string | null;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  deleted_reason?: string | null;
+  is_paid_protected?: boolean;
   items: AdminOrderItem[];
 };
 
@@ -2010,16 +2014,27 @@ export type AdminListOrdersInput = {
   paymentStatus?: string;
   from?: string;
   to?: string;
+  view?: "active" | "deleted";
 };
 
 export type AdminListOrdersResult = {
   orders: AdminOrder[];
   totalCount: number;
+  deletedCount: number;
+  view: "active" | "deleted";
   page: number;
   limit: number;
   totalPages: number;
   totalRevenue: number;
 };
+
+function isPaidOrderRecord(o: any): boolean {
+  const ps = String(o?.payment_status || "").trim();
+  if (ps === "Paid" || ps === "Partially Refunded") return true;
+  if (o?.razorpay_payment_id && String(o.razorpay_payment_id).trim().length > 0) return true;
+  if (o?.paid_at) return true;
+  return false;
+}
 
 export const adminListOrders = createServerFn({ method: "POST" })
   .middleware([requireAuth])
@@ -2031,6 +2046,7 @@ export const adminListOrders = createServerFn({ method: "POST" })
     paymentStatus: typeof d?.paymentStatus === "string" ? d.paymentStatus.trim() : "",
     from: typeof d?.from === "string" ? d.from.trim() : "",
     to: typeof d?.to === "string" ? d.to.trim() : "",
+    view: (d?.view === "deleted" ? "deleted" : "active") as "active" | "deleted",
   }))
   .handler(async ({ data, context }): Promise<AdminListOrdersResult> => {
     try {
@@ -2041,6 +2057,7 @@ export const adminListOrders = createServerFn({ method: "POST" })
       const page = data.page;
       const limit = data.limit;
       const offset = (page - 1) * limit;
+      const view = data.view;
 
       const qFilter = data.q ? `%${data.q.toLowerCase()}%` : null;
       const fromDate = data.from ? new Date(data.from).toISOString() : null;
@@ -2051,48 +2068,97 @@ export const adminListOrders = createServerFn({ method: "POST" })
       let orders: any[] = [];
       let totalCount = 0;
       let totalRevenue = 0;
+      let deletedCount = 0;
 
       try {
-        const [ordersRes, aggregatesRes] = await Promise.all([
-          sql`
-            SELECT *
-            FROM orders
-            WHERE (${data.status} = '' OR status = ${data.status})
-              AND (${data.paymentStatus} = '' OR payment_status = ${data.paymentStatus})
-              AND (${fromDate} IS NULL OR created_at >= ${fromDate})
-              AND (${toDate} IS NULL OR created_at <= ${toDate})
-              AND (
-                ${qFilter} IS NULL OR
-                LOWER(order_number) LIKE ${qFilter} OR
-                LOWER(COALESCE(invoice_number, '')) LIKE ${qFilter} OR
-                LOWER(shipping_name) LIKE ${qFilter} OR
-                LOWER(shipping_email) LIKE ${qFilter} OR
-                LOWER(shipping_phone) LIKE ${qFilter} OR
-                LOWER(COALESCE(tracking_number, '')) LIKE ${qFilter}
-              )
-            ORDER BY created_at DESC
-            LIMIT ${limit}
-            OFFSET ${offset}
-          `,
-          sql`
-            SELECT
-              COUNT(*) as total_count,
-              COALESCE(SUM(CASE WHEN status NOT IN ('Cancelled', 'Returned', 'Refunded') THEN total_amount ELSE 0 END), 0) as net_revenue
-            FROM orders
-            WHERE (${data.status} = '' OR status = ${data.status})
-              AND (${data.paymentStatus} = '' OR payment_status = ${data.paymentStatus})
-              AND (${fromDate} IS NULL OR created_at >= ${fromDate})
-              AND (${toDate} IS NULL OR created_at <= ${toDate})
-              AND (
-                ${qFilter} IS NULL OR
-                LOWER(order_number) LIKE ${qFilter} OR
-                LOWER(COALESCE(invoice_number, '')) LIKE ${qFilter} OR
-                LOWER(shipping_name) LIKE ${qFilter} OR
-                LOWER(shipping_email) LIKE ${qFilter} OR
-                LOWER(shipping_phone) LIKE ${qFilter} OR
-                LOWER(COALESCE(tracking_number, '')) LIKE ${qFilter}
-              )
-          `,
+        const [ordersRes, aggregatesRes, deletedCountRes] = await Promise.all([
+          view === "deleted"
+            ? sql`
+                SELECT *
+                FROM orders
+                WHERE deleted_at IS NOT NULL
+                  AND (${data.status} = '' OR status = ${data.status})
+                  AND (${data.paymentStatus} = '' OR payment_status = ${data.paymentStatus})
+                  AND (${fromDate} IS NULL OR created_at >= ${fromDate})
+                  AND (${toDate} IS NULL OR created_at <= ${toDate})
+                  AND (
+                    ${qFilter} IS NULL OR
+                    LOWER(order_number) LIKE ${qFilter} OR
+                    LOWER(COALESCE(invoice_number, '')) LIKE ${qFilter} OR
+                    LOWER(shipping_name) LIKE ${qFilter} OR
+                    LOWER(shipping_email) LIKE ${qFilter} OR
+                    LOWER(shipping_phone) LIKE ${qFilter} OR
+                    LOWER(COALESCE(tracking_number, '')) LIKE ${qFilter}
+                  )
+                ORDER BY deleted_at DESC, created_at DESC
+                LIMIT ${limit}
+                OFFSET ${offset}
+              `
+            : sql`
+                SELECT *
+                FROM orders
+                WHERE deleted_at IS NULL
+                  AND (${data.status} = '' OR status = ${data.status})
+                  AND (${data.paymentStatus} = '' OR payment_status = ${data.paymentStatus})
+                  AND (${fromDate} IS NULL OR created_at >= ${fromDate})
+                  AND (${toDate} IS NULL OR created_at <= ${toDate})
+                  AND (
+                    ${qFilter} IS NULL OR
+                    LOWER(order_number) LIKE ${qFilter} OR
+                    LOWER(COALESCE(invoice_number, '')) LIKE ${qFilter} OR
+                    LOWER(shipping_name) LIKE ${qFilter} OR
+                    LOWER(shipping_email) LIKE ${qFilter} OR
+                    LOWER(shipping_phone) LIKE ${qFilter} OR
+                    LOWER(COALESCE(tracking_number, '')) LIKE ${qFilter}
+                  )
+                ORDER BY created_at DESC
+                LIMIT ${limit}
+                OFFSET ${offset}
+              `,
+          view === "deleted"
+            ? sql`
+                SELECT
+                  COUNT(*) as total_count,
+                  COALESCE(SUM(CASE WHEN status NOT IN ('Cancelled', 'Returned', 'Refunded') THEN total_amount ELSE 0 END), 0) as net_revenue
+                FROM orders
+                WHERE deleted_at IS NOT NULL
+                  AND (${data.status} = '' OR status = ${data.status})
+                  AND (${data.paymentStatus} = '' OR payment_status = ${data.paymentStatus})
+                  AND (${fromDate} IS NULL OR created_at >= ${fromDate})
+                  AND (${toDate} IS NULL OR created_at <= ${toDate})
+                  AND (
+                    ${qFilter} IS NULL OR
+                    LOWER(order_number) LIKE ${qFilter} OR
+                    LOWER(COALESCE(invoice_number, '')) LIKE ${qFilter} OR
+                    LOWER(shipping_name) LIKE ${qFilter} OR
+                    LOWER(shipping_email) LIKE ${qFilter} OR
+                    LOWER(shipping_phone) LIKE ${qFilter} OR
+                    LOWER(COALESCE(tracking_number, '')) LIKE ${qFilter}
+                  )
+              `
+            : sql`
+                SELECT
+                  COUNT(*) as total_count,
+                  COALESCE(SUM(CASE WHEN status NOT IN ('Cancelled', 'Returned', 'Refunded') THEN total_amount ELSE 0 END), 0) as net_revenue
+                FROM orders
+                WHERE deleted_at IS NULL
+                  AND (${data.status} = '' OR status = ${data.status})
+                  AND (${data.paymentStatus} = '' OR payment_status = ${data.paymentStatus})
+                  AND (${fromDate} IS NULL OR created_at >= ${fromDate})
+                  AND (${toDate} IS NULL OR created_at <= ${toDate})
+                  AND (
+                    ${qFilter} IS NULL OR
+                    LOWER(order_number) LIKE ${qFilter} OR
+                    LOWER(COALESCE(invoice_number, '')) LIKE ${qFilter} OR
+                    LOWER(shipping_name) LIKE ${qFilter} OR
+                    LOWER(shipping_email) LIKE ${qFilter} OR
+                    LOWER(shipping_phone) LIKE ${qFilter} OR
+                    LOWER(COALESCE(tracking_number, '')) LIKE ${qFilter}
+                  )
+              `,
+          sql`SELECT COUNT(*) as count FROM orders WHERE deleted_at IS NOT NULL`.catch(() => [
+            { count: 0 },
+          ]),
         ]);
 
         orders = ordersRes;
@@ -2100,6 +2166,7 @@ export const adminListOrders = createServerFn({ method: "POST" })
           totalCount = Number(aggregatesRes[0].total_count || 0);
           totalRevenue = Number(aggregatesRes[0].net_revenue || 0);
         }
+        deletedCount = Number((deletedCountRes as any)?.[0]?.count || 0);
       } catch (orderErr: any) {
         console.warn(
           "[Admin] Primary orders query warning, falling back to base select:",
@@ -2107,11 +2174,22 @@ export const adminListOrders = createServerFn({ method: "POST" })
         );
         try {
           orders =
-            await sql`SELECT * FROM orders ORDER BY created_at DESC LIMIT ${limit} OFFSET ${offset}`;
+            view === "deleted"
+              ? await sql`SELECT * FROM orders WHERE deleted_at IS NOT NULL ORDER BY created_at DESC LIMIT ${limit} OFFSET ${offset}`
+              : await sql`SELECT * FROM orders WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT ${limit} OFFSET ${offset}`;
           totalCount = orders.length;
         } catch (fbErr) {
           console.error("[Admin] Critical orders query error:", fbErr);
-          return { orders: [], totalCount: 0, page: 1, limit, totalPages: 0, totalRevenue: 0 };
+          return {
+            orders: [],
+            totalCount: 0,
+            deletedCount: 0,
+            view,
+            page: 1,
+            limit,
+            totalPages: 0,
+            totalRevenue: 0,
+          };
         }
       }
 
@@ -2119,6 +2197,8 @@ export const adminListOrders = createServerFn({ method: "POST" })
         return {
           orders: [],
           totalCount,
+          deletedCount,
+          view,
           page,
           limit,
           totalPages: Math.ceil(totalCount / limit) || 1,
@@ -2244,6 +2324,10 @@ export const adminListOrders = createServerFn({ method: "POST" })
           shipping_label_url: o.shipping_label_url || null,
           invoice_number: finalInvoiceNumber,
           invoice_date: finalInvoiceDate ? new Date(finalInvoiceDate).toISOString() : null,
+          deleted_at: o.deleted_at ? new Date(o.deleted_at).toISOString() : null,
+          deleted_by: o.deleted_by || null,
+          deleted_reason: o.deleted_reason || null,
+          is_paid_protected: isPaidOrderRecord(o),
           items: itemsByOrderId.get(String(o.id)) || [],
         };
       });
@@ -2251,6 +2335,8 @@ export const adminListOrders = createServerFn({ method: "POST" })
       return {
         orders: mappedOrders,
         totalCount,
+        deletedCount,
+        view,
         page,
         limit,
         totalPages: Math.ceil(totalCount / limit) || 1,
@@ -2331,7 +2417,8 @@ export const adminExportOrdersCsv = createServerFn({ method: "POST" })
         status, payment_status, payment_method, razorpay_order_id, razorpay_payment_id,
         total_amount, courier_name, tracking_number, shipping_address
       FROM orders
-      WHERE (${data.status}::text = '' OR status = ${data.status})
+      WHERE deleted_at IS NULL
+        AND (${data.status}::text = '' OR status = ${data.status})
         AND (${data.paymentStatus}::text = '' OR payment_status = ${data.paymentStatus})
         AND (${fromDate}::timestamp with time zone IS NULL OR created_at >= ${fromDate}::timestamp with time zone)
         AND (${toDate}::timestamp with time zone IS NULL OR created_at <= ${toDate}::timestamp with time zone)
@@ -2923,4 +3010,305 @@ export const adminDeleteOffer = createServerFn({ method: "POST" })
 
     invalidateCatalogCache();
     return { success: true };
+  });
+
+// ============================================================================
+// ORDER SOFT DELETE, RESTORE & PERMANENT DELETE (PROTECTED AUDIT FLOW)
+// ============================================================================
+
+export async function adminSoftDeleteOrderCore(params: {
+  orderId: string;
+  reason?: string | null;
+  actorEmail: string;
+  context?: any;
+}) {
+  const orderId = String(params.orderId || "").trim();
+  if (!orderId) throw new Error("Order ID is required.");
+  const cleanReason = params.reason ? String(params.reason).trim().slice(0, 300) : null;
+
+  await ensureDbSchema();
+  const sql = getSql();
+
+  const existing = (await sql`
+    SELECT * FROM orders WHERE id::text = ${orderId} LIMIT 1
+  `) as any[];
+
+  if (!existing || existing.length === 0) {
+    throw new Error("Order not found.");
+  }
+
+  const order = existing[0];
+  if (order.deleted_at) {
+    throw new Error(`Order #${order.order_number || order.id} is already in Deleted Orders.`);
+  }
+
+  // Non-destructive soft deletion ONLY:
+  // Never triggers refunds, never cancels shipments, never modifies inventory or customer profiles.
+  await sql`
+    UPDATE orders
+    SET deleted_at = NOW(),
+        deleted_by = ${params.actorEmail},
+        deleted_reason = ${cleanReason},
+        updated_at = NOW()
+    WHERE id::text = ${orderId} AND deleted_at IS NULL
+  `;
+
+  invalidateAdminDashboardCache();
+
+  if (params.context) {
+    await logAudit(
+      params.context as any,
+      "order.soft_delete",
+      "order",
+      String(order.id),
+      {
+        orderNumber: order.order_number,
+        customerName: order.shipping_name,
+        totalAmount: Number(order.total_amount || 0),
+        status: order.status,
+        paymentStatus: order.payment_status,
+        reason: cleanReason,
+      },
+      {
+        module: "Orders",
+        targetName: String(order.order_number || order.id),
+      },
+    ).catch(() => {});
+  }
+
+  return {
+    ok: true as const,
+    id: String(order.id),
+    orderNumber: String(order.order_number || order.id),
+    customerName: String(order.shipping_name || "Customer"),
+  };
+}
+
+export async function adminRestoreOrderCore(params: {
+  orderId: string;
+  actorEmail: string;
+  context?: any;
+}) {
+  const orderId = String(params.orderId || "").trim();
+  if (!orderId) throw new Error("Order ID is required.");
+
+  await ensureDbSchema();
+  const sql = getSql();
+
+  const existing = (await sql`
+    SELECT * FROM orders WHERE id::text = ${orderId} LIMIT 1
+  `) as any[];
+
+  if (!existing || existing.length === 0) {
+    throw new Error("Order not found.");
+  }
+
+  const order = existing[0];
+  if (!order.deleted_at) {
+    throw new Error(`Order #${order.order_number || order.id} is already active.`);
+  }
+
+  await sql`
+    UPDATE orders
+    SET deleted_at = NULL,
+        deleted_by = NULL,
+        deleted_reason = NULL,
+        updated_at = NOW()
+    WHERE id::text = ${orderId} AND deleted_at IS NOT NULL
+  `;
+
+  invalidateAdminDashboardCache();
+
+  if (params.context) {
+    await logAudit(
+      params.context as any,
+      "order.restore",
+      "order",
+      String(order.id),
+      {
+        orderNumber: order.order_number,
+        customerName: order.shipping_name,
+        restoredBy: params.actorEmail,
+      },
+      {
+        module: "Orders",
+        targetName: String(order.order_number || order.id),
+      },
+    ).catch(() => {});
+  }
+
+  return {
+    ok: true as const,
+    id: String(order.id),
+    orderNumber: String(order.order_number || order.id),
+  };
+}
+
+export async function adminPermanentlyDeleteOrderCore(params: {
+  orderId: string;
+  confirmOrderNumber: string;
+  actorEmail: string;
+  context?: any;
+}) {
+  const orderId = String(params.orderId || "").trim();
+  const confirmOrderNumber = String(params.confirmOrderNumber || "").trim();
+  if (!orderId) throw new Error("Order ID is required.");
+  if (!confirmOrderNumber) {
+    throw new Error("Enter the order number to confirm permanent deletion.");
+  }
+
+  await ensureDbSchema();
+  const sql = getSql();
+
+  const existing = (await sql`
+    SELECT * FROM orders WHERE id::text = ${orderId} LIMIT 1
+  `) as any[];
+
+  if (!existing || existing.length === 0) {
+    throw new Error("Order not found.");
+  }
+
+  const order = existing[0];
+  if (!order.deleted_at) {
+    throw new Error("Move this order to Deleted Orders before attempting permanent deletion.");
+  }
+
+  const expectedCode = String(order.order_number || order.id).trim().toUpperCase();
+  if (confirmOrderNumber.toUpperCase() !== expectedCode) {
+    throw new Error(
+      `Confirmation mismatch. Type "${order.order_number || order.id}" exactly to confirm.`,
+    );
+  }
+
+  // Strictly protect paid orders & settled financial records from accidental permanent deletion
+  if (isPaidOrderRecord(order)) {
+    throw new Error(
+      `Order #${order.order_number || order.id} has a Paid financial record and cannot be permanently deleted. Keep it archived or restore it instead.`,
+    );
+  }
+
+  let hasPaidLedgerRecord = false;
+  try {
+    const payRows = (await sql`
+      SELECT id, status, razorpay_payment_id
+      FROM payments
+      WHERE order_id::text = ${orderId}
+    `) as any[];
+    hasPaidLedgerRecord = (payRows || []).some((p) => {
+      const st = String(p?.status || "").trim();
+      return (
+        st === "Paid" ||
+        st === "Partially Refunded" ||
+        (p?.razorpay_payment_id && String(p.razorpay_payment_id).trim().length > 0)
+      );
+    });
+  } catch {
+    /* non-fatal if payments table unavailable in fallback */
+  }
+
+  let hasPaidInvoiceRecord = false;
+  try {
+    const invRows = (await sql`
+      SELECT id, payment_status
+      FROM invoices
+      WHERE order_id::text = ${orderId}
+    `) as any[];
+    hasPaidInvoiceRecord = (invRows || []).some((inv) => {
+      const st = String(inv?.payment_status || "").trim().toLowerCase();
+      return st === "paid" || st === "partially refunded";
+    });
+  } catch {
+    /* non-fatal */
+  }
+
+  if (hasPaidLedgerRecord || hasPaidInvoiceRecord) {
+    throw new Error(
+      `Order #${order.order_number || order.id} is linked to a paid financial or tax invoice record and cannot be permanently deleted.`,
+    );
+  }
+
+  // Remove only line items for eligible unpaid/test soft-deleted order without altering product stock
+  await sql`DELETE FROM order_items WHERE order_id::text = ${orderId}`;
+  await sql`DELETE FROM orders WHERE id::text = ${orderId}`;
+
+  invalidateAdminDashboardCache();
+
+  if (params.context) {
+    await logAudit(
+      params.context as any,
+      "order.permanent_delete",
+      "order",
+      String(order.id),
+      {
+        orderNumber: order.order_number,
+        customerName: order.shipping_name,
+        totalAmount: Number(order.total_amount || 0),
+        paymentStatus: order.payment_status,
+        status: order.status,
+        deletedBy: params.actorEmail,
+      },
+      {
+        module: "Orders",
+        targetName: String(order.order_number || order.id),
+      },
+    ).catch(() => {});
+  }
+
+  return {
+    ok: true as const,
+    id: String(order.id),
+    orderNumber: String(order.order_number || order.id),
+  };
+}
+
+export const adminSoftDeleteOrder = createServerFn({ method: "POST" })
+  .middleware([requireAuth])
+  .inputValidator((d: { orderId: string; reason?: string | null }) => ({
+    orderId: String(d.orderId || "").trim(),
+    reason: typeof d.reason === "string" ? d.reason.trim() : null,
+  }))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as any, "orders", "delete");
+    const authCtx = context as any;
+    const actorEmail = authCtx?.user?.email || authCtx?.userId || "Admin";
+    return adminSoftDeleteOrderCore({
+      orderId: data.orderId,
+      reason: data.reason,
+      actorEmail: String(actorEmail),
+      context,
+    });
+  });
+
+export const adminRestoreOrder = createServerFn({ method: "POST" })
+  .middleware([requireAuth])
+  .inputValidator((d: { orderId: string }) => ({
+    orderId: String(d.orderId || "").trim(),
+  }))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as any, "orders", "edit");
+    const authCtx = context as any;
+    const actorEmail = authCtx?.user?.email || authCtx?.userId || "Admin";
+    return adminRestoreOrderCore({
+      orderId: data.orderId,
+      actorEmail: String(actorEmail),
+      context,
+    });
+  });
+
+export const adminPermanentlyDeleteOrder = createServerFn({ method: "POST" })
+  .middleware([requireAuth])
+  .inputValidator((d: { orderId: string; confirmOrderNumber: string }) => ({
+    orderId: String(d.orderId || "").trim(),
+    confirmOrderNumber: String(d.confirmOrderNumber || "").trim(),
+  }))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as any, "orders", "delete");
+    const authCtx = context as any;
+    const actorEmail = authCtx?.user?.email || authCtx?.userId || "Admin";
+    return adminPermanentlyDeleteOrderCore({
+      orderId: data.orderId,
+      confirmOrderNumber: data.confirmOrderNumber,
+      actorEmail: String(actorEmail),
+      context,
+    });
   });

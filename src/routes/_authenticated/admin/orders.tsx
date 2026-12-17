@@ -8,6 +8,7 @@ type Search = {
   to?: string;
   page?: number;
   limit?: number;
+  view?: "active" | "deleted";
 };
 
 export const Route = createFileRoute("/_authenticated/admin/orders")({
@@ -17,6 +18,7 @@ export const Route = createFileRoute("/_authenticated/admin/orders")({
     payment: typeof s["payment"] === "string" ? s["payment"] : undefined,
     from: typeof s["from"] === "string" ? s["from"] : undefined,
     to: typeof s["to"] === "string" ? s["to"] : undefined,
+    view: s["view"] === "deleted" ? "deleted" : "active",
     page:
       typeof s["page"] === "number"
         ? Math.max(1, s["page"])

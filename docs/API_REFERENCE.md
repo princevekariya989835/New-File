@@ -89,6 +89,8 @@ This reference documents the external HTTP endpoints and core backend server fun
   Updates existing product and variant details. Calls `invalidateCatalogCache()`.
 - **`deleteProductServerFn({ data: { id: string } })`**:
   Deletes or archives a product and its associated variants. Calls `invalidateCatalogCache()`.
+- **`adminSoftDeleteOrder` / `adminRestoreOrder` / `adminPermanentlyDeleteOrder`**:
+  RBAC-protected (`orders:delete` / `orders:edit`) order archival, restoration, and strictly guarded permanent deletion for non-paid soft-deleted orders; preserves inventory, shipments, refunds, customer profiles, and paid financial records, and writes `admin_audit_log` entries.
 
 ### 4.3 Order & Checkout Functions (`src/lib/orders.functions.ts`)
 - **`createOrderServerFn({ data: CreateOrderPayload })`**:
@@ -113,6 +115,7 @@ This reference documents the external HTTP endpoints and core backend server fun
 - **`adminListCoupons` / `adminAuditDuplicateCouponCodes`**: Lists all coupons (including soft-deleted archived records) and detects normalized duplicate code conflicts (`UPPER(TRIM(code))`) without mutating historical data.
 - **`adminCreateCoupon` / `adminUpdateCoupon` / `adminRestoreCoupon`**: Strict `INSERT` vs `UPDATE WHERE id = ...`, `client_request_id` idempotency, atomic conflict capture returning structured HTTP `409` JSON (`COUPON_ALREADY_EXISTS` / `COUPON_ARCHIVED`), and archived coupon restoration.
 - **`adminGetTierCampaign` / `adminSaveTierCampaign` / `getPublicTierCampaign`**: Manages and exposes optional admin-configured tier discount campaigns (`coupon_tier_campaigns`). Calls `invalidateCouponCache()`.
+- **`adminGetCouponPopupSettings` / `adminSaveCouponPopupSettings` / `getPublicCouponPopupData`**: Manages and exposes the storefront Automatic Coupon Code Popup configuration (`coupon_popup_settings`); enforces active, shopper-visible, non-expired, and under-usage-limit eligibility before returning any coupon publicly and invalidates `invalidateCouponCache()` on save.
 
 ### 4.6 Website Configuration Functions (`src/lib/website-config.functions.ts`)
 - **`getPublicWebsiteConfigServerFn()`**:
