@@ -1,4 +1,4 @@
-import { createLazyFileRoute } from "@tanstack/react-router";
+import { createLazyFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useMemo } from "react";
@@ -394,6 +394,14 @@ function AdminMarketingPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <Link
+            to="/admin/coupons"
+            search={{ tab: "popup" } as any}
+            className="inline-flex items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-xs font-semibold hover:bg-accent hover:text-accent-foreground"
+          >
+            <Megaphone className="h-3.5 w-3.5 text-brand-red" />
+            Coupon Popup Settings
+          </Link>
           <Button variant="outline" size="sm" onClick={() => refresh()} className="gap-2">
             <RefreshCw className="h-4 w-4" /> Refresh
           </Button>

@@ -8,7 +8,6 @@ import {
   adminListOrders,
   adminUpdateOrderStatus,
   adminBulkUpdateOrderStatus,
-  adminDispatchZippyyShipment,
   adminGetOrderDesignPreview,
   adminExportOrdersCsv,
   adminSoftDeleteOrder,
@@ -1568,8 +1567,6 @@ function OrderControls({
   busy: boolean;
 }) {
   const qc = useQueryClient();
-  const dispatchZippyyFn = useServerFn(adminDispatchZippyyShipment);
-
   const [status, setStatus] = useState(order.status);
   const [payment, setPayment] = useState(order.payment_status);
   const [courier, setCourier] = useState(order.courier_name ?? "");
@@ -1577,111 +1574,62 @@ function OrderControls({
   const [trackingUrl, setTrackingUrl] = useState(order.tracking_url ?? "");
   const [notes, setNotes] = useState(order.admin_notes ?? "");
 
-  const dispatchMutation = useMutation({
-    mutationFn: async () => {
-      return await dispatchZippyyFn({ data: { orderId: order.id } });
-    },
-    onSuccess: (res) => {
-      toast.success(`Dispatched via ${res.courierName}! AWB: ${res.awbNumber}`);
-      setCourier(res.courierName);
-      setTracking(res.awbNumber);
-      if (res.trackingUrl) {
-        setTrackingUrl(res.trackingUrl);
-      }
-      setStatus("Shipped");
-      qc.invalidateQueries({ queryKey: ["admin", "orders"] });
-      qc.invalidateQueries({ queryKey: ["admin", "dashboard"] });
-    },
-    onError: (err: any) => {
-      toast.error(err?.message || "Failed to dispatch with Zippyy.");
-    },
-  });
-
-  const isZippyyAllocated = Boolean(
-    order.tracking_number || order.zippyy_order_id || dispatchMutation.data?.awbNumber,
-  );
+  const hasTracking = Boolean(order.tracking_number || tracking);
 
   return (
     <div className="space-y-4">
-      {/* 🚀 Zippyy Automated Dispatch Card */}
-      <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Truck className="h-4 w-4 text-primary" />
-            <span className="font-bold text-xs uppercase tracking-wider text-foreground">
-              Zippyy Logistics Fulfillment
-            </span>
-          </div>
-          {isZippyyAllocated ? (
+      {hasTracking && (
+        <div className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Truck className="h-4 w-4 text-foreground" />
+              <span className="font-bold text-xs uppercase tracking-wider text-foreground">
+                Shipment Tracking Summary
+              </span>
+            </div>
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
-              ● AWB Allocated
+              Tracking Added
             </span>
-          ) : (
-            <span className="text-[11px] text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-              Ready for Dispatch
+          </div>
+          <div className="flex justify-between items-center bg-card p-2.5 rounded-lg border text-xs">
+            <span className="text-muted-foreground">
+              Courier:{" "}
+              <strong className="text-foreground">
+                {order.courier_name || courier || "Assigned Carrier"}
+              </strong>
             </span>
-          )}
+            <span className="font-mono font-medium text-foreground">
+              AWB: {order.tracking_number || tracking}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2 pt-1">
+            {order.shipping_label_url ? (
+              <a
+                href={order.shipping_label_url}
+                target="_blank"
+                rel="noreferrer"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-foreground text-background px-3 py-2 text-xs font-semibold hover:opacity-90 transition-opacity"
+              >
+                <Printer className="h-3.5 w-3.5" /> Print Label
+              </a>
+            ) : null}
+            {(order.tracking_url || trackingUrl) && (
+              <a
+                href={order.tracking_url || trackingUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border bg-background px-3 py-2 text-xs font-medium hover:bg-muted transition-colors"
+              >
+                <ExternalLink className="h-3.5 w-3.5" /> Live Tracking
+              </a>
+            )}
+          </div>
         </div>
-
-        {isZippyyAllocated ? (
-          <div className="space-y-2 text-xs">
-            <div className="flex justify-between items-center bg-card p-2.5 rounded-lg border">
-              <span className="text-muted-foreground">
-                Courier:{" "}
-                <strong className="text-foreground">
-                  {order.courier_name || dispatchMutation.data?.courierName || "Assigned Carrier"}
-                </strong>
-              </span>
-              <span className="font-mono font-medium text-foreground">
-                AWB:{" "}
-                {order.tracking_number || dispatchMutation.data?.awbNumber || order.zippyy_order_id}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-2 pt-1">
-              {order.shipping_label_url || dispatchMutation.data?.shippingLabelUrl ? (
-                <a
-                  href={order.shipping_label_url || dispatchMutation.data?.shippingLabelUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-foreground text-background px-3 py-2 text-xs font-semibold hover:opacity-90 transition-opacity"
-                >
-                  <Printer className="h-3.5 w-3.5" /> Print Zippyy Label
-                </a>
-              ) : null}
-              {(order.tracking_url || trackingUrl || dispatchMutation.data?.trackingUrl) && (
-                <a
-                  href={order.tracking_url || trackingUrl || dispatchMutation.data?.trackingUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border bg-background px-3 py-2 text-xs font-medium hover:bg-muted transition-colors"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" /> Live Tracking
-                </a>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-2 pt-1">
-            <p className="text-[11px] text-muted-foreground leading-relaxed">
-              Instantly book forward shipment with Zippyy, assign courier
-              (Delhivery/DTDC/Xpressbees), and generate printable shipping label.
-            </p>
-            <Button
-              size="sm"
-              className="w-full gap-2 bg-primary text-primary-foreground font-semibold shadow-sm hover:opacity-95"
-              disabled={dispatchMutation.isPending || busy}
-              onClick={() => dispatchMutation.mutate()}
-            >
-              <Truck className="h-4 w-4" />
-              {dispatchMutation.isPending ? "Booking with Zippyy..." : "Dispatch via Zippyy"}
-            </Button>
-          </div>
-        )}
-      </div>
+      )}
 
       <div className="border-t pt-3 space-y-3">
         <h3 className="text-xs font-semibold uppercase text-muted-foreground">
-          Manual Override Controls
+          Fulfillment & Status Controls
         </h3>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>

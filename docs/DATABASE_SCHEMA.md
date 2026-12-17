@@ -141,7 +141,7 @@ The database access layer is centralized in `src/lib/db.ts`:
     - `deleted_at`, `deleted_by`, `deleted_reason` (TEXT, NULLABLE — non-destructive soft-delete audit metadata).
     - `created_at`, `updated_at` (TEXT).
 12. **`order_items`**: Line items within an order.
-    - `id` (TEXT, PK), `order_id` (TEXT, FK -> orders), `product_id` (TEXT, FK -> products), `variant_id` (TEXT, FK -> product_variants), `title` (TEXT), `sku` (TEXT), `size` (TEXT), `color` (TEXT), `quantity` (INTEGER), `unit_price` (NUMERIC), `total_price` (NUMERIC), `image_url` (TEXT).
+    - `id` (TEXT, PK), `order_id` (TEXT, FK -> orders), `product_id` (TEXT, FK -> products), `variant_id` (TEXT, FK -> product_variants), `title` (TEXT), `sku` (TEXT), `size` (TEXT), `color` (TEXT), `quantity` (INTEGER), `unit_price` (NUMERIC), `total_price` (NUMERIC), `image_url` (TEXT), `recommended_source` (TEXT, NULLABLE — `migrations/0018` bag recommendation context attribution).
 13. **`invoices`**: Tax invoices generated for completed orders.
     - `id` (TEXT, PK), `order_id` (TEXT, FK -> orders), `invoice_number` (TEXT, UNIQUE, e.g. `'INV-2026-0001'`), `invoice_date` (TEXT), `subtotal`, `discount_amount`, `taxable_amount`, `cgst_amount`, `sgst_amount`, `igst_amount`, `total_amount` (NUMERIC), `customer_gstin` (TEXT), `pdf_url` (TEXT).
 14. **`invoice_sequences`**: Sequence generator for sequential invoice numbering.
@@ -150,7 +150,7 @@ The database access layer is centralized in `src/lib/db.ts`:
     - `id` (TEXT, PK), `order_id` (TEXT, FK -> orders), `gateway` (TEXT, DEFAULT `'razorpay'`), `transaction_id` (TEXT), `amount` (NUMERIC), `currency` (TEXT), `status` (TEXT), `payment_method` (TEXT), `gateway_response` (TEXT/JSON), `created_at` (TEXT).
 
 ### 3.4 Shipping, Logistics & Tracking
-16. **`shipments`**: Logistics shipments created via Zippyy.
+16. **`shipments`**: Internal courier & shipment tracking records.
     - `id` (TEXT, PK), `order_id` (TEXT, FK -> orders), `carrier` (TEXT), `tracking_number` (TEXT), `shipping_label_url` (TEXT), `status` (TEXT), `manifest_id` (TEXT), `shipped_at`, `delivered_at`, `created_at`.
 17. **`shipment_tracking_events`**: Granular tracking history events ingested via webhooks.
     - `id` (TEXT, PK), `shipment_id` (TEXT, FK -> shipments), `status` (TEXT), `location` (TEXT), `description` (TEXT), `occurred_at` (TEXT).
@@ -206,5 +206,13 @@ The database access layer is centralized in `src/lib/db.ts`:
     - `id` (TEXT, PK), `recipient_email` (TEXT), `template_name` (TEXT), `status` (TEXT: `'SENT'`, `'FAILED'`), `error_message` (TEXT), `sent_at` (TEXT).
 37. **`product_bundles`**: Top + Bottom (Tee + Denim) complete-fit pairing & bundle pricing rules (`migrations/0011_denim_and_bundles.sql`).
     - `id` (TEXT, PK), `title` (TEXT), `top_product_id` (TEXT, FK -> `products.id`), `bottom_product_id` (TEXT, FK -> `products.id`), `discount_type` (TEXT: `'percentage'` | `'fixed_price'`), `discount_value` (NUMERIC), `cover_image_url` (TEXT, NULLABLE), `is_active` (INTEGER/BOOLEAN, DEFAULT 1), `featured_on_home` (INTEGER/BOOLEAN, DEFAULT 1), `display_order` (INTEGER, DEFAULT 0), `created_at`, `updated_at` (TEXT).
-38. **`coupon_popup_settings`**: Storefront Automatic Coupon Code Popup configuration (`migrations/0017_coupon_popup_and_order_soft_delete.sql`).
-    - `id` (TEXT, PK, DEFAULT `'default'`), `is_enabled` (INTEGER, DEFAULT `0`), `coupon_id` (TEXT, NULLABLE), `heading` (TEXT), `description` (TEXT), `display_duration_seconds` (INTEGER, DEFAULT `5`), `updated_at`, `updated_by` (TEXT).
+38. **`coupon_popup_settings`**: Storefront Automatic Coupon Code Popup configuration (`migrations/0017`, expanded in `migrations/0018_popup_upgrade_and_bag_recommendations.sql`).
+    - `id` (TEXT, PK, DEFAULT `'default'`), `is_enabled` (INTEGER, DEFAULT `0`), `coupon_id` (TEXT, NULLABLE), `heading`, `subheading`, `description`, `discount_display_text`, `copy_button_text`, `success_notification_text`, `image_url`, `bg_color`, `heading_color`, `description_color`, `button_color`, `button_text_color`, `coupon_box_color`, `popup_position`, `show_progress_bar`, `delay_seconds`, `display_duration_seconds`, `frequency`, `starts_at`, `expires_at`, `page_visibility_mode`, `allowed_pages`, `show_on_mobile`, `show_on_desktop`, `updated_at`, `updated_by`.
+39. **`coupon_popup_events`**: Real popup impression and copy tracking (`migrations/0018_popup_upgrade_and_bag_recommendations.sql`).
+    - `id` (TEXT, PK), `coupon_id` (TEXT), `coupon_code` (TEXT), `event_type` (`'impression'` | `'copy'`), `session_id` (TEXT), `page_path` (TEXT), `device_type` (TEXT), `created_at` (TEXT).
+40. **`bag_recommendation_settings`**: Admin controls for empty-bag and cross-sell smart bag recommendations (`migrations/0018_popup_upgrade_and_bag_recommendations.sql`).
+    - `id` (TEXT, PK, DEFAULT `'default'`), `enable_empty_bag_recommendations`, `enable_cross_selling`, `empty_bag_heading`, `empty_bag_subheading`, `empty_bag_mode` (`'auto'` | `'manual'`), `empty_bag_priority` (`'balanced'` | `'featured'` | `'best_sellers'` | `'new_arrivals'`), `manual_empty_product_ids` (TEXT/JSON), `max_products` (INTEGER), `enable_quick_add` (INTEGER), `cross_sell_tee_heading`, `cross_sell_tee_subheading`, `cross_sell_denim_heading`, `cross_sell_denim_subheading`, `cross_sell_both_heading`, `cross_sell_both_subheading`, `updated_at`, `updated_by`.
+41. **`bag_category_rules`**: Dynamic category-to-category cross-sell mapping rules (`migrations/0018_popup_upgrade_and_bag_recommendations.sql`).
+    - `id` (TEXT, PK), `name` (TEXT), `trigger_category_slugs`, `trigger_keywords`, `target_category_slugs`, `target_keywords` (TEXT/JSON), `heading` (TEXT), `subheading` (TEXT), `priority` (INTEGER), `is_active` (INTEGER), `created_at`, `updated_at`, `updated_by`.
+42. **`recommendation_events`**: Smart bag recommendation analytics events (`migrations/0018_popup_upgrade_and_bag_recommendations.sql`).
+    - `id` (TEXT, PK), `event_type` (`'impression'` | `'click'` | `'quick_add_click'` | `'added_to_cart'` | `'purchased'`), `context_type`, `product_id`, `variant_id`, `order_id`, `session_id`, `revenue_amount`, `quantity`, `device_type`, `created_at`.

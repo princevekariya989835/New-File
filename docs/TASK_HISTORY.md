@@ -4,6 +4,28 @@ This document tracks completed engineering tasks, the files modified, verificati
 
 ---
 
+## Task 30: Complete Zippy Removal, Premium Coupon Popup Customizer, Smart Bag Recommendations & Analytics
+- **Date**: 2026-12-17
+- **Objective**: Remove all Zippyy shipping integrations/secrets/UI across the codebase, upgrade the Automatic Coupon Code Popup with full Admin Content/Appearance/Display customization & real analytics, implement database-backed Smart Shopping Bag Recommendations across `CartDrawer` + dedicated `/bag` page + `/admin/recommendations` with Quick Add & order revenue attribution, and re-verify individual Order Soft Deletion.
+- **Files Created**:
+  - `migrations/0018_popup_upgrade_and_bag_recommendations.sql`
+  - `src/lib/recommendations.functions.ts`
+  - `src/lib/rec-attribution.ts`
+  - `src/components/bag/smart-bag-recommendations.tsx`
+  - `src/routes/bag.tsx`
+  - `src/routes/_authenticated/admin/recommendations.tsx`
+  - `src/routes/_authenticated/admin/recommendations.lazy.tsx`
+  - `scripts/test-zippy-popup-recommendations.ts`
+- **Files Removed**:
+  - `src/lib/zippyy/*`, `src/routes/api/zippyy.auth-test.ts`, `src/routes/api/zippyy.webhook.ts`, `scripts/test-zippyy-live.mjs`
+- **Files Modified**:
+  - `src/lib/shipping.functions.ts`, `src/routes/tracking.webhook.ts`, `src/lib/orders.functions.ts`, `src/routes/api/razorpay.webhook.ts`, `src/lib/admin.functions.ts`, `src/lib/admin-shipping.functions.ts`, `src/routes/_authenticated/admin/orders.lazy.tsx`, `src/routes/checkout.tsx`, `src/components/product/product-info-sections.tsx`, `src/server.ts`, `src/env.d.ts`, `wrangler.json`, `.env.example`, `.env`
+  - `src/lib/db.ts`, `src/lib/catalog.ts`, `src/lib/coupons.functions.ts`, `src/components/coupons/auto-coupon-popup.tsx`, `src/components/admin/coupon-popup-settings-panel.tsx`, `src/components/cart-drawer.tsx`, `src/routes/_authenticated/admin/route.tsx`, `src/routes/_authenticated/admin/coupons.tsx`, `src/routes/_authenticated/admin/coupons.lazy.tsx`, `src/routes/_authenticated/admin/marketing.lazy.tsx`, `src/styles.css`
+  - `docs/` (`ENVIRONMENT_CONFIGURATION.md`, `PERFORMANCE_AND_SECURITY.md`, `ROUTES_AND_PAGES.md`, `DATABASE_MIGRATIONS.md`, `DATABASE_SCHEMA.md`, `ADMIN_DASHBOARD.md`, `API_REFERENCE.md`, `CHANGELOG.md`, `TASK_HISTORY.md`)
+- **Verification**: Ran strict ESLint (`--max-warnings=0`), `npx tsc --noEmit`, `npm run build`, all 5 automated `scripts/test-*.ts` verification suites (`test-zippy-popup-recommendations.ts`, `test-popup-and-order-delete.ts`, `test-coupons-discovery.ts`, `test-store-settings.ts`, `test-denim-and-bundles.ts`), local D1 migration `0018`, and live Microsoft Edge CDP E2E tests (`wrangler dev --local`) at `1440x900` and `375x812`.
+
+---
+
 ## Task 29: Implement Automatic Coupon Code Popup & Individual Order Soft Deletion
 - **Date**: 2026-12-17
 - **Objective**: Add a configurable, session-scoped Automatic Coupon Code Popup (with Admin settings tab and live preview) and an RBAC-protected Individual Order Soft Deletion / Restoration / Paid-Record Protection system in Admin Orders without disrupting inventory, payments, shipments, or customer profiles.

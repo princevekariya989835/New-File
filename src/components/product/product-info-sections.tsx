@@ -338,7 +338,7 @@ export function ProductInfoSections({
               <ul className="space-y-2 text-xs sm:text-sm text-muted-foreground leading-relaxed">
                 <li>• <strong>Dispatch:</strong> Orders are processed and dispatched within 24–48 business hours.</li>
                 <li>• <strong>Delivery Time:</strong> 5 to 7 business days across all serviceable Indian pincodes.</li>
-                <li>• <strong>Couriers:</strong> Shipped via Zippyy logistics partners including Blue Dart, Delhivery, and DTDC.</li>
+                <li>• <strong>Couriers:</strong> Shipped via trusted Indian courier partners including Blue Dart, Delhivery, and DTDC.</li>
                 <li>• <strong>Free Shipping:</strong> Automatically applied to all orders over ₹1499.</li>
               </ul>
             </div>
@@ -510,7 +510,7 @@ export function ProductInfoSections({
           </button>
           {openAccordions["shipping"] && (
             <div className="border-t border-border/60 p-4 text-xs text-muted-foreground space-y-2">
-              <p>• Dispatched within 24–48 hours via Zippyy courier partners.</p>
+              <p>• Dispatched within 24–48 hours via trusted courier partners.</p>
               <p>• Delivery timeline: 5–7 business days across India.</p>
               <p>• 7-day hassle-free return and exchange policy.</p>
             </div>

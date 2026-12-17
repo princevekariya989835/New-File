@@ -20,7 +20,7 @@ style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
 font-src 'self' https://fonts.gstatic.com data:;
 img-src 'self' data: blob: https: http:;
 media-src 'self' data: blob: https:;
-connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://api.zippyy.in https://sellingpartnerapi-in.zippyy.ai https://api.brevo.com https://*.neon.tech https://*.workers.dev https://www.google-analytics.com https://analytics.google.com https://www.facebook.com https://connect.facebook.net data: blob:;
+connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://api.brevo.com https://*.neon.tech https://*.workers.dev https://www.google-analytics.com https://analytics.google.com https://www.facebook.com https://connect.facebook.net data: blob:;
 frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com;
 object-src 'none';
 base-uri 'self';
@@ -36,7 +36,7 @@ form-action 'self' https://www.facebook.com;
 - **`X-Content-Type-Options`**: `nosniff` (Prevents MIME-sniffing attacks).
 - **`Referrer-Policy`**: `strict-origin-when-cross-origin` (Protects sensitive path info when navigating off-site).
 - **`Permissions-Policy`**: `camera=(), microphone=(), geolocation=(), payment=(self 'https://checkout.razorpay.com')` (Disables unused device hardware while authorizing payment frames).
-- **`X-Robots-Tag`**: `noindex, nofollow` automatically attached to all responses under `/admin`, `/account`, `/checkout`, `/auth`, `/reset-password`, and private `/api/*`.
+- **`X-Robots-Tag`**: `noindex, nofollow` automatically attached to all responses under `/admin`, `/account`, `/checkout`, `/bag`, `/auth`, `/reset-password`, and private `/api/*`.
 
 ---
 

@@ -22,19 +22,20 @@ The admin interface uses a responsive dual-tone dashboard:
 | # | Module | Route Path | Implementation Files | Operational Responsibility |
 | :---: | :--- | :--- | :--- | :--- |
 | **1** | **Dashboard** | `/admin` | `index.tsx`, `index.lazy.tsx`, `admin-dashboard.functions.ts` | Executive KPIs: Total Revenue, Total Orders, Active Customers, Low Stock Alerts, and Recent Order Stream. |
-| **2** | **Orders** | `/admin/orders` | `orders.tsx`, `orders.lazy.tsx`, `orders.functions.ts`, `admin.functions.ts` | Order lifecycle manager: Status filtering, line item inspection, Zippyy courier dispatch, soft-delete confirmation modal (`Active Orders` & `Deleted Orders` views), order restoration, paid-record protection against permanent deletion, and audit logging. |
+| **2** | **Orders** | `/admin/orders` | `orders.tsx`, `orders.lazy.tsx`, `orders.functions.ts`, `admin.functions.ts` | Order lifecycle manager: Status filtering, line item inspection, manual tracking/courier assignment, soft-delete confirmation modal (`Active Orders` & `Deleted Orders` views), order restoration, paid-record protection against permanent deletion, and audit logging. |
 | **3** | **Products** | `/admin/products` | `products.tsx`, `product-details-editor.tsx`, `admin.functions.ts` | Full catalog management: Multi-image uploads, Denim fit & waist (28–36) matrices, Best Seller & Limited Edition toggles, variant stock, highlights, and specifications. |
 | **3b** | **Pairs & Bundles** | `/admin/bundles` | `bundles.tsx`, `bundles.lazy.tsx`, `bundles.functions.ts` | Complete-fit bundle CRUD pairing Top/Tee + Bottom/Denim products with percentage or fixed-price savings, lookbook cover upload, and homepage toggles. |
 | **4** | **Inventory** | `/admin/inventory` | `inventory.tsx`, `inventory.lazy.tsx`, `inventory.service.ts` | Live stock levels per variant, low-stock threshold triggers, reserved stock releases, and audit-logged manual adjustments. |
 | **5** | **Returns** | `/admin/returns` | `returns.tsx`, `returns.lazy.tsx`, `admin-returns.functions.ts` | Customer return review workflow: Inspection status, photo evidence verification, and refund approvals. |
 | **6** | **Reviews** | `/admin/reviews` | `reviews.tsx`, `reviews.lazy.tsx`, `admin-reviews.functions.ts` | Store review moderation: Star rating approval toggles, spam deletion, and verified buyer badge checks. |
 | **7** | **Customers** | `/admin/customers` | `customers.tsx`, `customers.lazy.tsx`, `admin-customers.functions.ts` | Customer directory: Spend history, order frequency, profile data, and address book lookups. |
-| **8** | **Coupons** | `/admin/coupons` | `coupons.tsx`, `coupons.lazy.tsx`, `coupon-tier-campaign-panel.tsx`, `coupon-popup-settings-panel.tsx`, `coupons.functions.ts` | Promo code, automatic popup & tier campaign manager: Integer-paise discounts, visibility & eligibility rules, ticket UI customization + preview, D1 conflict handling (`409`), archived restore, duplicate audit, optional **Tier Discount Campaign** builder, and **Coupon Popup Settings** (enable toggle, active coupon selection, custom copy, configurable duration, and live storefront preview). |
+| **8** | **Coupons** | `/admin/coupons` | `coupons.tsx`, `coupons.lazy.tsx`, `coupon-tier-campaign-panel.tsx`, `coupon-popup-settings-panel.tsx`, `coupons.functions.ts` | Promo code, automatic popup customizer & tier campaign manager: Integer-paise discounts, visibility & eligibility rules, ticket UI customization + preview, D1 conflict handling (`409`), archived restore, duplicate audit, optional **Tier Discount Campaign** builder, **Coupon Popup Customizer** (Content/Image Upload/Appearance/Position/Schedule/Frequency/Mobile & Desktop preview, Publish/Unpublish, Reset to Default), and real popup analytics (`Impressions`, `Copies`, `Copy Conversion Rate`, `Orders`). |
+| **8b** | **Bag Recommendations** | `/admin/recommendations` | `recommendations.tsx`, `recommendations.lazy.tsx`, `recommendations.functions.ts` | Smart shopping bag recommendation manager: Enable/disable empty-bag and cross-sell sections, auto ranking vs curated picks, configurable headings, dynamic category cross-sell rules CRUD (`bag_category_rules`), live scenario previewer, and attributed order/revenue analytics. |
 | **9** | **Offers** | `/admin/offers` | `offers.tsx`, `offers.lazy.tsx` | Product-level promotional deal cards, bundle savings tags, and festival banner badges. |
 | **10** | **Design Studio** | `/admin/designs` | `designs.tsx`, `design-submissions.functions.ts` | Custom apparel queue: Inspection of front/back artwork submitted via `/design`, print coordination, and customer outreach. |
 | **11** | **Storefront** | `/admin/storefront` | `storefront.tsx`, `storefront.lazy.tsx`, `website-config.functions.ts` | Visual homepage customizer: Hero banners, announcement bars, curated collection carousels, and navigation links. |
 | **12** | **Marketing** | `/admin/marketing` | `marketing.tsx`, `marketing.lazy.tsx`, `admin-marketing.functions.ts` | Marketing campaign schedules, email blasts, and banner coordination. |
-| **13** | **Shipping** | `/admin/shipping` | `shipping.tsx`, `shipping.lazy.tsx`, `admin-shipping.functions.ts` | Logistics settings: Zippyy API credentials, warehouse pickup pincodes, and courier serviceability. |
+| **13** | **Shipping** | `/admin/shipping` | `shipping.tsx`, `shipping.lazy.tsx`, `admin-shipping.functions.ts` | Internal logistics & tracking settings: Pincode zone estimation backed by `store_settings`, manual shipment/AWB status management, NDR tracking updates, and shipping webhook ingestion. |
 | **14** | **Payments** | `/admin/payments` | `payments.tsx`, `payments.lazy.tsx`, `admin-payments.functions.ts` | Payment gateway reconciliation: Razorpay payment IDs, captured amounts, and refund records. |
 | **15** | **Sales Reports** | `/admin/sales-analytics` | `sales-analytics.tsx`, `sales-analytics.lazy.tsx`, `admin-analytics.functions.ts` | Order revenue performance graphs (Recharts), category revenue distribution, and financial cohort insights. |
 | **15b** | **Visitor Analytics** | `/admin/analytics` | `analytics.tsx`, `analytics.lazy.tsx`, `src/components/admin/analytics/*`, `visitor-analytics.functions.ts` | Isolated Account 2 D1 visitor analytics (9 tabs: Overview, Live Visitors, History, Customer Journey side panel, Product Analytics, Traffic Sources, Abandoned Carts, Conversion Funnel, Storage & Settings with live pipeline diagnostics & synthetic Send Test Event). |
@@ -73,6 +74,10 @@ invalidateCouponCache();
 // 4. When updating orders, tracking, or shipment statuses:
 import { invalidateOrderCache } from "@/lib/orders.functions";
 invalidateOrderCache();
+
+// 5. When updating smart bag recommendation rules or catalog/sales inventory:
+import { invalidateRecommendationCache } from "@/lib/recommendations.functions";
+invalidateRecommendationCache();
 ```
 
 ### 3.3 Client-Side TanStack Query Invalidation

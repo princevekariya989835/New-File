@@ -1,35 +1,58 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ensureDbSchema, getSql } from "@/lib/db";
-import { getZippyyConfig } from "@/lib/zippyy/client";
+import { ensureDbSchema, getSql, getCloudflareEnv } from "@/lib/db";
 import { sendOrderShipped, sendOutForDelivery, sendOrderDelivered } from "@/lib/email";
-import type { ZippyyWebhookPayload } from "@/lib/zippyy/types";
+
+interface ShippingTrackingWebhookPayload {
+  event?: string;
+  data?: {
+    orderId?: string;
+    order_id?: string;
+    awbNumber?: string;
+    awb_number?: string;
+    courierName?: string;
+    status?: string;
+    location?: string;
+    activity?: string;
+    status_description?: string;
+    eventTime?: string;
+    ndrReason?: string;
+    reason?: string;
+  };
+}
 
 export const Route = createFileRoute("/tracking/webhook")({
   server: {
     handlers: {
       POST: async ({ request }: { request: Request }) => {
         try {
-          const config = getZippyyConfig();
+          const cfEnv = getCloudflareEnv();
+          const webhookSecret = String(
+            (cfEnv as any)?.TRACKING_WEBHOOK_SECRET ||
+              (typeof process !== "undefined" ? process.env?.TRACKING_WEBHOOK_SECRET : "") ||
+              "",
+          ).trim();
           const rawBody = await request.text();
 
-          // Optional secret/signature verification if secret is configured
-          if (config.webhookSecret) {
+          if (webhookSecret) {
             const authHeader =
-              request.headers.get("x-zippyy-signature") ||
+              request.headers.get("x-webhook-signature") ||
               request.headers.get("x-webhook-secret") ||
               request.headers.get("authorization") ||
               "";
 
-            if (!authHeader.includes(config.webhookSecret)) {
-              console.warn("[Zippyy Webhook] Unauthorized webhook attempt rejected");
-              return new Response(JSON.stringify({ error: "Invalid webhook signature or secret" }), {
-                status: 401,
-                headers: { "Content-Type": "application/json" },
-              });
+            if (!authHeader.includes(webhookSecret)) {
+              console.warn("[Tracking Webhook] Unauthorized webhook attempt rejected");
+              return new Response(
+                JSON.stringify({ error: "Invalid webhook signature or secret" }),
+                {
+                  status: 401,
+                  headers: { "Content-Type": "application/json" },
+                },
+              );
             }
           }
 
-          let payload: ZippyyWebhookPayload;
+          let payload: ShippingTrackingWebhookPayload;
           try {
             payload = JSON.parse(rawBody);
           } catch {
@@ -39,18 +62,15 @@ export const Route = createFileRoute("/tracking/webhook")({
             });
           }
 
-          const event = payload.event;
+          const event = payload.event || "";
           const data = payload.data || (payload as any);
           const awb = data.awbNumber || (data as any).awb_number || "";
           const orderId = data.orderId || (data as any).order_id || "";
-          const status = (data.status || event || "").toUpperCase();
-
-          console.log(`[Zippyy Tracking Webhook] Received ${event} for Order: ${orderId}, AWB: ${awb}, Status: ${status}`);
+          const status = String(data.status || event || "").toUpperCase();
 
           await ensureDbSchema();
           const sql = getSql();
 
-          // 1. Map Zippyy status to our internal Shipment Status
           let internalStatus = "In Transit";
           let isDelivered = false;
           let isNdr = false;
@@ -62,19 +82,32 @@ export const Route = createFileRoute("/tracking/webhook")({
             isDelivered = true;
           } else if (event === "OUT_FOR_DELIVERY" || status === "OUT_FOR_DELIVERY") {
             internalStatus = "Out for Delivery";
-          } else if (event === "PICKED_UP" || event === "IN_TRANSIT" || status === "IN_TRANSIT" || status === "PICKED_UP") {
+          } else if (
+            event === "PICKED_UP" ||
+            event === "IN_TRANSIT" ||
+            status === "IN_TRANSIT" ||
+            status === "PICKED_UP"
+          ) {
             internalStatus = "In Transit";
-          } else if (event === "NDR_RAISED" || event === "NDR_REATTEMPT" || status.includes("NDR") || status.includes("UNDELIVERED")) {
+          } else if (
+            event === "NDR_RAISED" ||
+            event === "NDR_REATTEMPT" ||
+            status.includes("NDR") ||
+            status.includes("UNDELIVERED")
+          ) {
             internalStatus = "Failed";
             isNdr = true;
-          } else if (event === "RTO_INITIATED" || event === "RTO_DELIVERED" || status.includes("RTO")) {
+          } else if (
+            event === "RTO_INITIATED" ||
+            event === "RTO_DELIVERED" ||
+            status.includes("RTO")
+          ) {
             internalStatus = "Returned";
             isRto = true;
           } else if (event === "CANCELLED" || status === "CANCELLED") {
             internalStatus = "Cancelled";
           }
 
-          // 2. Update shipments table if record exists
           if (awb || orderId) {
             const ndrStatusVal = isNdr ? "Action_Required" : isRto ? "RTO_Initiated" : "None";
             const nowIso = new Date().toISOString();
@@ -96,7 +129,6 @@ export const Route = createFileRoute("/tracking/webhook")({
                 `;
               }
 
-              // Update main orders table status
               if (orderId) {
                 await sql`
                   UPDATE orders
@@ -104,8 +136,8 @@ export const Route = createFileRoute("/tracking/webhook")({
                     status = CASE 
                       WHEN ${isDelivered} THEN 'Delivered'
                       WHEN ${isRto} THEN 'Returned'
-                      WHEN ${internalStatus === 'In Transit'} THEN 'In Transit'
-                      WHEN ${internalStatus === 'Out for Delivery'} THEN 'Out for Delivery'
+                      WHEN ${internalStatus === "In Transit"} THEN 'In Transit'
+                      WHEN ${internalStatus === "Out for Delivery"} THEN 'Out for Delivery'
                       ELSE status
                     END,
                     delivered_at = CASE WHEN ${isDelivered} THEN ${nowIso}::timestamptz ELSE delivered_at END,
@@ -113,7 +145,6 @@ export const Route = createFileRoute("/tracking/webhook")({
                   WHERE id = ${orderId} OR order_number = ${orderId}
                 `;
 
-                // Dispatch customer notification email on tracking status update (idempotent)
                 try {
                   const orderRows = await sql`
                     SELECT id, order_number, shipping_name, shipping_email, user_id FROM orders
@@ -148,7 +179,6 @@ export const Route = createFileRoute("/tracking/webhook")({
                 }
               }
 
-              // 3. Log event to shipment_tracking_events
               const eventId = `trk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
               await sql`
                 INSERT INTO shipment_tracking_events (
@@ -166,7 +196,7 @@ export const Route = createFileRoute("/tracking/webhook")({
                 )
               `;
             } catch (dbErr) {
-              console.error("[Zippyy Tracking Webhook] Database update error:", dbErr);
+              console.error("[Tracking Webhook] Database update error:", dbErr);
             }
           }
 
@@ -182,9 +212,12 @@ export const Route = createFileRoute("/tracking/webhook")({
             },
           );
         } catch (err: any) {
-          console.error("[Zippyy Tracking Webhook] Unhandled exception:", err);
+          console.error("[Tracking Webhook] Unhandled exception:", err);
           return new Response(
-            JSON.stringify({ error: "Internal server error processing webhook", details: err?.message }),
+            JSON.stringify({
+              error: "Internal server error processing webhook",
+              details: err?.message,
+            }),
             {
               status: 500,
               headers: { "Content-Type": "application/json" },

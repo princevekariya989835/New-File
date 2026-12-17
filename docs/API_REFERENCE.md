@@ -58,10 +58,10 @@ This reference documents the external HTTP endpoints and core backend server fun
   - `payment.failed`: Marks order `payment_status = 'Failed'` and releases reserved stock.
 - **Response**: HTTP 200 `{ status: "ok" }`.
 
-### 3.2 Zippyy Logistics Webhook: `POST /api/zippyy/webhook` & `POST /tracking/webhook`
-- **Files**: `src/routes/api/zippyy.webhook.ts`, `src/routes/tracking.webhook.ts`
-- **Auth**: Secret verification via `ZIPPYY_WEBHOOK_SECRET`.
-- **Handled Events**: Ingests status transitions (`PICKED_UP`, `IN_TRANSIT`, `OUT_FOR_DELIVERY`, `DELIVERED`, `RTO`). Logs event into `shipment_tracking_events` and syncs order status.
+### 3.2 Shipment Tracking Webhook: `POST /tracking/webhook`
+- **File**: `src/routes/tracking.webhook.ts`
+- **Auth**: Optional webhook signature/secret verification via `TRACKING_WEBHOOK_SECRET` (`x-webhook-signature`, `x-webhook-secret`, or `Authorization`).
+- **Handled Events**: Ingests internal/generic courier status transitions (`PICKED_UP`, `IN_TRANSIT`, `OUT_FOR_DELIVERY`, `DELIVERED`, `RTO`). Logs event into `shipment_tracking_events` and syncs order status.
 
 ### 3.3 Visitor Analytics First-Party Bridge (`src/routes/api/analytics.*`, `src/lib/visitor-analytics.functions.ts`)
 - **`POST /api/analytics/track`**: Non-blocking consent-gated ingestion proxy (`ANALYTICS_ENABLED=true`, `riotous_cookie_consent=all`, excludes bots & admin staff, derives pseudonymous `customerRef` on server, forwards signed HMAC-SHA256 batch to Account 2 `riotous-analytics` via request-scoped `ctx.waitUntil`). Also supports verified admin-only synthetic verification via `x-analytics-diagnostic: 1` + `{ diagnostic: true }` which tests real Account 2 D1 writes without counting toward visitor stats.
@@ -115,9 +115,17 @@ This reference documents the external HTTP endpoints and core backend server fun
 - **`adminListCoupons` / `adminAuditDuplicateCouponCodes`**: Lists all coupons (including soft-deleted archived records) and detects normalized duplicate code conflicts (`UPPER(TRIM(code))`) without mutating historical data.
 - **`adminCreateCoupon` / `adminUpdateCoupon` / `adminRestoreCoupon`**: Strict `INSERT` vs `UPDATE WHERE id = ...`, `client_request_id` idempotency, atomic conflict capture returning structured HTTP `409` JSON (`COUPON_ALREADY_EXISTS` / `COUPON_ARCHIVED`), and archived coupon restoration.
 - **`adminGetTierCampaign` / `adminSaveTierCampaign` / `getPublicTierCampaign`**: Manages and exposes optional admin-configured tier discount campaigns (`coupon_tier_campaigns`). Calls `invalidateCouponCache()`.
-- **`adminGetCouponPopupSettings` / `adminSaveCouponPopupSettings` / `getPublicCouponPopupData`**: Manages and exposes the storefront Automatic Coupon Code Popup configuration (`coupon_popup_settings`); enforces active, shopper-visible, non-expired, and under-usage-limit eligibility before returning any coupon publicly and invalidates `invalidateCouponCache()` on save.
+- **`adminGetCouponPopupSettings` / `adminSaveCouponPopupSettings` / `adminResetCouponPopupSettings` / `getPublicCouponPopupData` / `trackCouponPopupEvent` / `adminGetCouponPopupAnalytics`**: Manages, resets, tracks, and exposes the upgraded storefront Coupon Popup Customizer (`coupon_popup_settings` & `coupon_popup_events`); enforces active, shopper-visible, campaign-window, non-expired, and under-usage-limit eligibility before returning any coupon publicly and invalidates `invalidateCouponCache()` on save.
 
-### 4.6 Website Configuration Functions (`src/lib/website-config.functions.ts`)
+### 4.6 Smart Shopping Bag Recommendations & Attribution (`src/lib/recommendations.functions.ts`)
+- **`getSmartBagRecommendations` (`POST`)**: Evaluates live shopping bag contents against real in-stock published catalog products, active sales counts, and admin `bag_category_rules`, returning `"You Might Like"` for empty bags, complementary Denim (`"Complete Your Look"`) for Tees, complementary Tees (`"Style It With"`) for Denim, and cross-category recommendations when both are present.
+- **`trackRecommendationEvent`**: Records real `impression`, `click`, `quick_add_click`, and `added_to_cart` telemetry in `recommendation_events`.
+- **`adminGetRecommendationSettings` / `adminSaveRecommendationSettings` / `adminListCategoryRules` / `adminSaveCategoryRule` / `adminDeleteCategoryRule` / `adminListAvailableCategoriesForRules` / `adminGetRecommendationAnalytics`**: RBAC-guarded management for recommendation rules and real line-item revenue attribution across active non-deleted, non-cancelled orders.
+
+### 4.7 Shipping Estimation (`src/lib/shipping.functions.ts`)
+- **`getShippingEstimate`**: Computes deterministic Indian pincode zone and weight delivery estimates from internal `store_settings` thresholds without external third-party aggregator calls.
+
+### 4.8 Website Configuration Functions (`src/lib/website-config.functions.ts`)
 - **`getPublicWebsiteConfigServerFn()`**:
   Returns active homepage visual configuration, announcement bar text, and curated banners. Uses 60s memory micro-cache.
 - **`publishWebsiteConfigServerFn({ data: { config: WebsiteConfig } })`**:

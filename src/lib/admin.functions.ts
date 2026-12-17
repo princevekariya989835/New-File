@@ -130,7 +130,6 @@ export type AdminOrder = {
   razorpay_order_id?: string | null;
   razorpay_payment_id?: string | null;
   paid_at?: string | null;
-  zippyy_order_id?: string | null;
   shipping_label_url?: string | null;
   invoice_number?: string | null;
   invoice_date?: string | null;
@@ -2320,7 +2319,6 @@ export const adminListOrders = createServerFn({ method: "POST" })
           razorpay_order_id: o.razorpay_order_id || null,
           razorpay_payment_id: o.razorpay_payment_id || null,
           paid_at: o.paid_at ? new Date(o.paid_at).toISOString() : null,
-          zippyy_order_id: o.zippyy_order_id || null,
           shipping_label_url: o.shipping_label_url || null,
           invoice_number: finalInvoiceNumber,
           invoice_date: finalInvoiceDate ? new Date(finalInvoiceDate).toISOString() : null,
@@ -2671,48 +2669,6 @@ export const adminUpdateOrderStatus = createServerFn({ method: "POST" })
 
     invalidateAdminDashboardCache();
     return { ok: true };
-  });
-
-export const adminDispatchZippyyShipment = createServerFn({ method: "POST" })
-  .middleware([requireAuth])
-  .inputValidator((d: { orderId: string; preferredCourierName?: string }) => ({
-    orderId: String(d.orderId ?? "").trim(),
-    preferredCourierName: d.preferredCourierName
-      ? String(d.preferredCourierName).trim()
-      : undefined,
-  }))
-  .handler(async ({ data, context }) => {
-    await assertAdmin(context as any);
-    const { syncOrderToZippyy } = await import("@/lib/zippyy/order-sync");
-    const result = await syncOrderToZippyy(data.orderId);
-    if (!result || !result.success) {
-      throw new Error(result?.message || "Failed to dispatch shipment with Zippyy.");
-    }
-
-    await executeOrderShippedTransition(data.orderId, context, {
-      courierName: result.courierName,
-      trackingNumber: result.awbNumber,
-      trackingUrl: result.awbNumber ? `https://zippyy.in/track/${result.awbNumber}` : null,
-    });
-
-    logServerSyncEvent("ADMIN_MUTATION", {
-      operation: "adminDispatchZippyyShipment",
-      status: "SUCCESS",
-      details: {
-        orderId: data.orderId,
-        awb: result.awbNumber,
-        carrier: result.courierName,
-      },
-    });
-
-    return {
-      success: true,
-      awbNumber: result.awbNumber,
-      courierName: result.courierName,
-      shippingLabelUrl: result.shippingLabelUrl,
-      trackingUrl: result.awbNumber ? `https://zippyy.in/track/${result.awbNumber}` : undefined,
-      status: "Shipped",
-    };
   });
 
 export const adminBulkUpdateOrderStatus = createServerFn({ method: "POST" })

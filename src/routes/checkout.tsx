@@ -32,6 +32,10 @@ import {
   type PublicCheckoutOffersResponse,
 } from "@/lib/coupons.functions";
 import { formatInrAmount, fromPaise, normalizeCouponCode, toPaise } from "@/lib/coupon-engine";
+import {
+  clearClickedRecommendationAttribution,
+  getClickedRecommendationSource,
+} from "@/lib/rec-attribution";
 import { TierProgressBar } from "@/components/coupons/tier-progress-bar";
 import { OffersDrawerModal } from "@/components/coupons/offers-drawer-modal";
 import {
@@ -394,7 +398,7 @@ function CheckoutPage() {
     bundleDiscount,
   ]);
 
-  // Check live Zippyy courier serviceability & calculate dynamic shipping rates
+  // Check delivery serviceability & calculate dynamic shipping rates
   useEffect(() => {
     const pin = pincode.trim() || (address.match(/\b([1-9][0-9]{5})\b/)?.[1] ?? "");
     if (!/^[1-9][0-9]{5}$/.test(pin)) {
@@ -617,20 +621,30 @@ function CheckoutPage() {
       shipping: shippingAmount,
       taxAmount: taxAmount,
       finalAmount: finalAmount,
-      items: displayItems.map((i) => ({
-        productId: i.productId,
-        productHandle: i.productHandle || null,
-        designSubmissionId: i.designSubmissionId ?? null,
-        productName: i.productTitle,
-        productImage: i.imageUrl,
-        quantity: i.quantity,
-        price: parseFloat(i.price.amount),
-        selectedSize:
-          i.selectedOptions.find((o) => o.name.toLowerCase() === "size")?.value ?? null,
-        selectedColor:
-          i.selectedOptions.find((o) => o.name.toLowerCase() === "color")?.value ?? null,
-        attributes: i.attributes || [],
-      })),
+      items: displayItems.map((i) => {
+        const existingAttrs = Array.isArray(i.attributes) ? i.attributes : [];
+        const hasRecAttr = existingAttrs.some((a) => a.key === "rec_source");
+        const clickedSource = !hasRecAttr
+          ? getClickedRecommendationSource(i.productId, i.productHandle)
+          : null;
+        const attrs = clickedSource
+          ? [...existingAttrs, { key: "rec_source", value: clickedSource }]
+          : existingAttrs;
+        return {
+          productId: i.productId,
+          productHandle: i.productHandle || null,
+          designSubmissionId: i.designSubmissionId ?? null,
+          productName: i.productTitle,
+          productImage: i.imageUrl,
+          quantity: i.quantity,
+          price: parseFloat(i.price.amount),
+          selectedSize:
+            i.selectedOptions.find((o) => o.name.toLowerCase() === "size")?.value ?? null,
+          selectedColor:
+            i.selectedOptions.find((o) => o.name.toLowerCase() === "color")?.value ?? null,
+          attributes: attrs,
+        };
+      }),
     };
 
     setPlacing(true);
@@ -645,6 +659,7 @@ function CheckoutPage() {
       // Cash on Delivery flow
       try {
         const res = await placeOrderFn({ data: orderPayload });
+        clearClickedRecommendationAttribution();
         clearCart();
         toast.success(`Order ${res.orderNumber} placed successfully via Cash on Delivery!`);
         navigate({ to: "/account/orders" });
@@ -729,6 +744,7 @@ function CheckoutPage() {
                 razorpaySignature: response.razorpay_signature,
               },
             });
+            clearClickedRecommendationAttribution();
             clearCart();
             toast.success(`Payment verified! Order ${verifyRes.orderNumber} placed.`);
             navigate({ to: "/account/orders" });
@@ -1049,14 +1065,14 @@ function CheckoutPage() {
                 </div>
               </div>
 
-              {/* Dynamic Zippyy Serviceability & Courier Rate Indicator */}
+              {/* Dynamic Serviceability & Courier Rate Indicator */}
               {shippingQuote && shippingQuote.isServiceable && (
                 <div className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-300">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 font-semibold">
                     <span className="flex items-center gap-1.5 min-w-0">
                       <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                       <span className="break-words">
-                        Delivery Serviceable via {shippingQuote.recommendedCourier?.courierName || "Zippyy Express"}
+                        Delivery Serviceable via {shippingQuote.recommendedCourier?.courierName || "Standard Express"}
                       </span>
                     </span>
                     <span className="self-start sm:self-auto shrink-0 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-300">

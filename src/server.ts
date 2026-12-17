@@ -114,6 +114,7 @@ function applySecurityHeaders(response: Response, request: Request): Response {
     path.startsWith("/admin") ||
     path.startsWith("/account") ||
     path.startsWith("/checkout") ||
+    path.startsWith("/bag") ||
     path.startsWith("/auth") ||
     path.startsWith("/reset-password") ||
     path.startsWith("/api")
@@ -133,7 +134,7 @@ function applySecurityHeaders(response: Response, request: Request): Response {
       "font-src 'self' https://fonts.gstatic.com data:",
       "img-src 'self' data: blob: https: http:",
       "media-src 'self' data: blob: https:",
-      "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://api.zippyy.in https://sellingpartnerapi-in.zippyy.ai https://api.brevo.com https://*.neon.tech https://*.workers.dev https://www.google-analytics.com https://analytics.google.com https://www.facebook.com https://connect.facebook.net data: blob:",
+      "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://api.brevo.com https://*.neon.tech https://*.workers.dev https://www.google-analytics.com https://analytics.google.com https://www.facebook.com https://connect.facebook.net data: blob:",
       "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
       "object-src 'none'",
       "base-uri 'self'",

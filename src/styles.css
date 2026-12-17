@@ -1182,9 +1182,19 @@
 
 @media (prefers-reduced-motion: reduce) {
   .riotous-auto-popup-enter,
-  .riotous-auto-popup-exit {
+  .riotous-auto-popup-exit,
+  .riotous-popup-progress-bar {
     animation: none;
   }
+}
+
+.riotous-rec-track {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.riotous-rec-track::-webkit-scrollbar {
+  display: none;
 }
 
 dialog.riotous-confirm-dialog {

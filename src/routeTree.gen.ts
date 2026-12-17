@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as BagRouteImport } from './routes/bag'
 import { Route as CheckoutRouteImport } from './routes/checkout'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as DenimRouteImport } from './routes/denim'
@@ -67,6 +68,7 @@ import { Route as AuthenticatedAdminOffersRouteImport } from './routes/_authenti
 import { Route as AuthenticatedAdminOrdersRouteImport } from './routes/_authenticated/admin/orders'
 import { Route as AuthenticatedAdminPaymentsRouteImport } from './routes/_authenticated/admin/payments'
 import { Route as AuthenticatedAdminProductsRouteImport } from './routes/_authenticated/admin/products'
+import { Route as AuthenticatedAdminRecommendationsRouteImport } from './routes/_authenticated/admin/recommendations'
 import { Route as AuthenticatedAdminReturnsRouteImport } from './routes/_authenticated/admin/returns'
 import { Route as AuthenticatedAdminReviewsRouteImport } from './routes/_authenticated/admin/reviews'
 import { Route as AuthenticatedAdminSalesAnalyticsRouteImport } from './routes/_authenticated/admin/sales-analytics'
@@ -87,8 +89,6 @@ import { Route as ApiRazorpayWebhookRouteImport } from './routes/api/razorpay.we
 import { Route as ApiStorefrontContentRouteImport } from './routes/api/storefront/content'
 import { Route as ApiStorefrontNavigationRouteImport } from './routes/api/storefront/navigation'
 import { Route as ApiStorefrontSettingsRouteImport } from './routes/api/storefront/settings'
-import { Route as ApiZippyyAuthTestRouteImport } from './routes/api/zippyy.auth-test'
-import { Route as ApiZippyyWebhookRouteImport } from './routes/api/zippyy.webhook'
 import { Route as CollectionsDenimBestSellersRouteImport } from './routes/collections.denim_.best-sellers'
 import { Route as CollectionsMenLatestEditionRouteImport } from './routes/collections.men.latest-edition'
 import { Route as CollectionsMenBestSellersRouteImport } from './routes/collections.men_.best-sellers'
@@ -114,6 +114,11 @@ const AuthRoute = AuthRouteImport.update({
   path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any).lazy(() => import('./routes/auth.lazy').then((d) => d.Route))
+const BagRoute = BagRouteImport.update({
+  id: '/bag',
+  path: '/bag',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CheckoutRoute = CheckoutRouteImport.update({
   id: '/checkout',
   path: '/checkout',
@@ -441,6 +446,16 @@ const AuthenticatedAdminProductsRoute =
   } as any).lazy(() =>
     import('./routes/_authenticated/admin/products.lazy').then((d) => d.Route),
   )
+const AuthenticatedAdminRecommendationsRoute =
+  AuthenticatedAdminRecommendationsRouteImport.update({
+    id: '/recommendations',
+    path: '/recommendations',
+    getParentRoute: () => AuthenticatedAdminRouteRoute,
+  } as any).lazy(() =>
+    import('./routes/_authenticated/admin/recommendations.lazy').then(
+      (d) => d.Route,
+    ),
+  )
 const AuthenticatedAdminReturnsRoute =
   AuthenticatedAdminReturnsRouteImport.update({
     id: '/returns',
@@ -566,16 +581,6 @@ const ApiStorefrontSettingsRoute = ApiStorefrontSettingsRouteImport.update({
   path: '/api/storefront/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiZippyyAuthTestRoute = ApiZippyyAuthTestRouteImport.update({
-  id: '/api/zippyy/auth-test',
-  path: '/api/zippyy/auth-test',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiZippyyWebhookRoute = ApiZippyyWebhookRouteImport.update({
-  id: '/api/zippyy/webhook',
-  path: '/api/zippyy/webhook',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const CollectionsDenimBestSellersRoute =
   CollectionsDenimBestSellersRouteImport.update({
     id: '/collections/denim_/best-sellers',
@@ -611,6 +616,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/auth': typeof AuthRoute
+  '/bag': typeof BagRoute
   '/checkout': typeof CheckoutRoute
   '/contact': typeof ContactRoute
   '/denim': typeof DenimRoute
@@ -664,6 +670,7 @@ export interface FileRoutesByFullPath {
   '/admin/orders': typeof AuthenticatedAdminOrdersRoute
   '/admin/payments': typeof AuthenticatedAdminPaymentsRoute
   '/admin/products': typeof AuthenticatedAdminProductsRoute
+  '/admin/recommendations': typeof AuthenticatedAdminRecommendationsRoute
   '/admin/returns': typeof AuthenticatedAdminReturnsRoute
   '/admin/reviews': typeof AuthenticatedAdminReviewsRoute
   '/admin/sales-analytics': typeof AuthenticatedAdminSalesAnalyticsRoute
@@ -684,8 +691,6 @@ export interface FileRoutesByFullPath {
   '/api/storefront/content': typeof ApiStorefrontContentRoute
   '/api/storefront/navigation': typeof ApiStorefrontNavigationRoute
   '/api/storefront/settings': typeof ApiStorefrontSettingsRoute
-  '/api/zippyy/auth-test': typeof ApiZippyyAuthTestRoute
-  '/api/zippyy/webhook': typeof ApiZippyyWebhookRoute
   '/collections/denim/best-sellers': typeof CollectionsDenimBestSellersRoute
   '/collections/men/latest-edition': typeof CollectionsMenLatestEditionRoute
   '/collections/men/best-sellers': typeof CollectionsMenBestSellersRoute
@@ -697,6 +702,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/auth': typeof AuthRoute
+  '/bag': typeof BagRoute
   '/checkout': typeof CheckoutRoute
   '/contact': typeof ContactRoute
   '/denim': typeof DenimRoute
@@ -749,6 +755,7 @@ export interface FileRoutesByTo {
   '/admin/orders': typeof AuthenticatedAdminOrdersRoute
   '/admin/payments': typeof AuthenticatedAdminPaymentsRoute
   '/admin/products': typeof AuthenticatedAdminProductsRoute
+  '/admin/recommendations': typeof AuthenticatedAdminRecommendationsRoute
   '/admin/returns': typeof AuthenticatedAdminReturnsRoute
   '/admin/reviews': typeof AuthenticatedAdminReviewsRoute
   '/admin/sales-analytics': typeof AuthenticatedAdminSalesAnalyticsRoute
@@ -769,8 +776,6 @@ export interface FileRoutesByTo {
   '/api/storefront/content': typeof ApiStorefrontContentRoute
   '/api/storefront/navigation': typeof ApiStorefrontNavigationRoute
   '/api/storefront/settings': typeof ApiStorefrontSettingsRoute
-  '/api/zippyy/auth-test': typeof ApiZippyyAuthTestRoute
-  '/api/zippyy/webhook': typeof ApiZippyyWebhookRoute
   '/collections/denim/best-sellers': typeof CollectionsDenimBestSellersRoute
   '/collections/men/latest-edition': typeof CollectionsMenLatestEditionRoute
   '/collections/men/best-sellers': typeof CollectionsMenBestSellersRoute
@@ -784,6 +789,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/about': typeof AboutRoute
   '/auth': typeof AuthRoute
+  '/bag': typeof BagRoute
   '/checkout': typeof CheckoutRoute
   '/contact': typeof ContactRoute
   '/denim': typeof DenimRoute
@@ -837,6 +843,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/orders': typeof AuthenticatedAdminOrdersRoute
   '/_authenticated/admin/payments': typeof AuthenticatedAdminPaymentsRoute
   '/_authenticated/admin/products': typeof AuthenticatedAdminProductsRoute
+  '/_authenticated/admin/recommendations': typeof AuthenticatedAdminRecommendationsRoute
   '/_authenticated/admin/returns': typeof AuthenticatedAdminReturnsRoute
   '/_authenticated/admin/reviews': typeof AuthenticatedAdminReviewsRoute
   '/_authenticated/admin/sales-analytics': typeof AuthenticatedAdminSalesAnalyticsRoute
@@ -857,8 +864,6 @@ export interface FileRoutesById {
   '/api/storefront/content': typeof ApiStorefrontContentRoute
   '/api/storefront/navigation': typeof ApiStorefrontNavigationRoute
   '/api/storefront/settings': typeof ApiStorefrontSettingsRoute
-  '/api/zippyy/auth-test': typeof ApiZippyyAuthTestRoute
-  '/api/zippyy/webhook': typeof ApiZippyyWebhookRoute
   '/collections/denim_/best-sellers': typeof CollectionsDenimBestSellersRoute
   '/collections/men/latest-edition': typeof CollectionsMenLatestEditionRoute
   '/collections/men_/best-sellers': typeof CollectionsMenBestSellersRoute
@@ -872,6 +877,7 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/auth'
+    | '/bag'
     | '/checkout'
     | '/contact'
     | '/denim'
@@ -925,6 +931,7 @@ export interface FileRouteTypes {
     | '/admin/orders'
     | '/admin/payments'
     | '/admin/products'
+    | '/admin/recommendations'
     | '/admin/returns'
     | '/admin/reviews'
     | '/admin/sales-analytics'
@@ -945,8 +952,6 @@ export interface FileRouteTypes {
     | '/api/storefront/content'
     | '/api/storefront/navigation'
     | '/api/storefront/settings'
-    | '/api/zippyy/auth-test'
-    | '/api/zippyy/webhook'
     | '/collections/denim/best-sellers'
     | '/collections/men/latest-edition'
     | '/collections/men/best-sellers'
@@ -958,6 +963,7 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/auth'
+    | '/bag'
     | '/checkout'
     | '/contact'
     | '/denim'
@@ -1010,6 +1016,7 @@ export interface FileRouteTypes {
     | '/admin/orders'
     | '/admin/payments'
     | '/admin/products'
+    | '/admin/recommendations'
     | '/admin/returns'
     | '/admin/reviews'
     | '/admin/sales-analytics'
@@ -1030,8 +1037,6 @@ export interface FileRouteTypes {
     | '/api/storefront/content'
     | '/api/storefront/navigation'
     | '/api/storefront/settings'
-    | '/api/zippyy/auth-test'
-    | '/api/zippyy/webhook'
     | '/collections/denim/best-sellers'
     | '/collections/men/latest-edition'
     | '/collections/men/best-sellers'
@@ -1044,6 +1049,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/about'
     | '/auth'
+    | '/bag'
     | '/checkout'
     | '/contact'
     | '/denim'
@@ -1097,6 +1103,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/orders'
     | '/_authenticated/admin/payments'
     | '/_authenticated/admin/products'
+    | '/_authenticated/admin/recommendations'
     | '/_authenticated/admin/returns'
     | '/_authenticated/admin/reviews'
     | '/_authenticated/admin/sales-analytics'
@@ -1117,8 +1124,6 @@ export interface FileRouteTypes {
     | '/api/storefront/content'
     | '/api/storefront/navigation'
     | '/api/storefront/settings'
-    | '/api/zippyy/auth-test'
-    | '/api/zippyy/webhook'
     | '/collections/denim_/best-sellers'
     | '/collections/men/latest-edition'
     | '/collections/men_/best-sellers'
@@ -1132,6 +1137,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AboutRoute: typeof AboutRoute
   AuthRoute: typeof AuthRoute
+  BagRoute: typeof BagRoute
   CheckoutRoute: typeof CheckoutRoute
   ContactRoute: typeof ContactRoute
   DenimRoute: typeof DenimRoute
@@ -1172,8 +1178,6 @@ export interface RootRouteChildren {
   ApiStorefrontContentRoute: typeof ApiStorefrontContentRoute
   ApiStorefrontNavigationRoute: typeof ApiStorefrontNavigationRoute
   ApiStorefrontSettingsRoute: typeof ApiStorefrontSettingsRoute
-  ApiZippyyAuthTestRoute: typeof ApiZippyyAuthTestRoute
-  ApiZippyyWebhookRoute: typeof ApiZippyyWebhookRoute
   CollectionsDenimBestSellersRoute: typeof CollectionsDenimBestSellersRoute
   CollectionsMenBestSellersRoute: typeof CollectionsMenBestSellersRoute
   CollectionsWomenBestSellersRoute: typeof CollectionsWomenBestSellersRoute
@@ -1207,6 +1211,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bag': {
+      id: '/bag'
+      path: '/bag'
+      fullPath: '/bag'
+      preLoaderRoute: typeof BagRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/checkout': {
@@ -1587,6 +1598,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminProductsRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
+    '/_authenticated/admin/recommendations': {
+      id: '/_authenticated/admin/recommendations'
+      path: '/recommendations'
+      fullPath: '/admin/recommendations'
+      preLoaderRoute: typeof AuthenticatedAdminRecommendationsRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
     '/_authenticated/admin/returns': {
       id: '/_authenticated/admin/returns'
       path: '/returns'
@@ -1727,20 +1745,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStorefrontSettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/zippyy/auth-test': {
-      id: '/api/zippyy/auth-test'
-      path: '/api/zippyy/auth-test'
-      fullPath: '/api/zippyy/auth-test'
-      preLoaderRoute: typeof ApiZippyyAuthTestRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/zippyy/webhook': {
-      id: '/api/zippyy/webhook'
-      path: '/api/zippyy/webhook'
-      fullPath: '/api/zippyy/webhook'
-      preLoaderRoute: typeof ApiZippyyWebhookRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/collections/denim_/best-sellers': {
       id: '/collections/denim_/best-sellers'
       path: '/collections/denim/best-sellers'
@@ -1796,6 +1800,7 @@ interface AuthenticatedAdminRouteRouteChildren {
   AuthenticatedAdminOrdersRoute: typeof AuthenticatedAdminOrdersRoute
   AuthenticatedAdminPaymentsRoute: typeof AuthenticatedAdminPaymentsRoute
   AuthenticatedAdminProductsRoute: typeof AuthenticatedAdminProductsRoute
+  AuthenticatedAdminRecommendationsRoute: typeof AuthenticatedAdminRecommendationsRoute
   AuthenticatedAdminReturnsRoute: typeof AuthenticatedAdminReturnsRoute
   AuthenticatedAdminReviewsRoute: typeof AuthenticatedAdminReviewsRoute
   AuthenticatedAdminSalesAnalyticsRoute: typeof AuthenticatedAdminSalesAnalyticsRoute
@@ -1826,6 +1831,8 @@ const AuthenticatedAdminRouteRouteChildren: AuthenticatedAdminRouteRouteChildren
     AuthenticatedAdminOrdersRoute: AuthenticatedAdminOrdersRoute,
     AuthenticatedAdminPaymentsRoute: AuthenticatedAdminPaymentsRoute,
     AuthenticatedAdminProductsRoute: AuthenticatedAdminProductsRoute,
+    AuthenticatedAdminRecommendationsRoute:
+      AuthenticatedAdminRecommendationsRoute,
     AuthenticatedAdminReturnsRoute: AuthenticatedAdminReturnsRoute,
     AuthenticatedAdminReviewsRoute: AuthenticatedAdminReviewsRoute,
     AuthenticatedAdminSalesAnalyticsRoute:
@@ -1914,6 +1921,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AboutRoute: AboutRoute,
   AuthRoute: AuthRoute,
+  BagRoute: BagRoute,
   CheckoutRoute: CheckoutRoute,
   ContactRoute: ContactRoute,
   DenimRoute: DenimRoute,
@@ -1954,8 +1962,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiStorefrontContentRoute: ApiStorefrontContentRoute,
   ApiStorefrontNavigationRoute: ApiStorefrontNavigationRoute,
   ApiStorefrontSettingsRoute: ApiStorefrontSettingsRoute,
-  ApiZippyyAuthTestRoute: ApiZippyyAuthTestRoute,
-  ApiZippyyWebhookRoute: ApiZippyyWebhookRoute,
   CollectionsDenimBestSellersRoute: CollectionsDenimBestSellersRoute,
   CollectionsMenBestSellersRoute: CollectionsMenBestSellersRoute,
   CollectionsWomenBestSellersRoute: CollectionsWomenBestSellersRoute,

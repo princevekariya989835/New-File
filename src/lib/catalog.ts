@@ -521,6 +521,13 @@ export function invalidateCatalogCache() {
   } catch {
     /* non-fatal */
   }
+  try {
+    import("./recommendations.functions")
+      .then((m) => m.invalidateRecommendationCache())
+      .catch(() => {});
+  } catch {
+    /* non-fatal */
+  }
 }
 
 export async function seedInitialProductsIfNeeded() {

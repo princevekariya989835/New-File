@@ -17,6 +17,7 @@ All public storefront routes are server-side rendered (SSR) and configured with 
 | `/shop` | `src/routes/shop.tsx` | N/A (Direct) | No | `index, follow` (Canonical: `https://riotous.store/shop`) | `products`, `product_variants`, `categories` | `product-card.tsx`, `search-dialog.tsx` |
 | `/product/$handle` | `src/routes/product.$handle.tsx` | N/A (Direct) | No | `index, follow` (Canonical: `https://riotous.store/product/:handle`) | `products`, `product_variants`, `product_highlights`, `product_specifications`, `product_offers`, `reviews` | `product-details-unified.tsx`, `product-offers-section.tsx`, `product-size-guide-modal.tsx` |
 | `/design` | `src/routes/design.tsx` | `src/routes/design.lazy.tsx` | No | `index, follow` (Canonical: `https://riotous.store/design`) | `design_submissions` | Fabric.js canvas editor, 3D t-shirt mockup preview |
+| `/bag` | `src/routes/bag.tsx` | N/A (Direct) | No (Guest/User) | `noindex, nofollow` | `bag_recommendation_settings`, `bag_category_rules`, `products`, `coupons`, `product_bundles` | `SmartBagRecommendations`, `useCartStore` |
 | `/checkout` | `src/routes/checkout.tsx` | N/A (Direct) | No (Guest/User) | `noindex, nofollow` | `orders`, `order_items`, `coupons`, `profiles`, Razorpay API | `cart-store.ts`, Razorpay modal launcher |
 | `/about` | `src/routes/about.tsx` | `src/routes/about.lazy.tsx` | No | `index, follow` (Canonical: `https://riotous.store/about`) | Static Content | Brand mission statement, craftsmanship details |
 | `/contact` | `src/routes/contact.tsx` | `src/routes/contact.lazy.tsx` | No | `index, follow` (Canonical: `https://riotous.store/contact`) | Support email / `email_logs` | Contact form, customer support channels |
@@ -78,20 +79,21 @@ Protected by `src/routes/_authenticated/admin/route.tsx`. Requires staff role (`
 | URL Pattern | Route File | Lazy Component | Main Module Functionality |
 | :--- | :--- | :--- | :--- |
 | `/admin` | `src/routes/_authenticated/admin/index.tsx` | `index.lazy.tsx` | Executive dashboard, revenue statistics, live order feed |
-| `/admin/orders` | `src/routes/_authenticated/admin/orders.tsx` | `orders.lazy.tsx` | Order dispatch, Zippyy shipping labels, order status updates |
+| `/admin/orders` | `src/routes/_authenticated/admin/orders.tsx` | `orders.lazy.tsx` | Order dispatch, manual tracking labels, order status updates, soft-delete archival & restore |
 | `/admin/products` | `src/routes/_authenticated/admin/products.tsx` | N/A (Direct) | Product creation/editing, Denim fit/waist matrix, variant matrices, highlights, offers |
 | `/admin/bundles` | `src/routes/_authenticated/admin/bundles.tsx` | `bundles.lazy.tsx` | Pairs & Bundles complete-fit CRUD (Top Tee + Denim, % / ₹ rules, homepage showcase toggles) |
 | `/admin/inventory` | `src/routes/_authenticated/admin/inventory.tsx` | `inventory.lazy.tsx` | Real-time stock counts, reservation release, restocking |
 | `/admin/returns` | `src/routes/_authenticated/admin/returns.tsx` | `returns.lazy.tsx` | Return request inspection, refund approvals |
 | `/admin/reviews` | `src/routes/_authenticated/admin/reviews.tsx` | `reviews.lazy.tsx` | Product review moderation, verified badges |
 | `/admin/customers` | `src/routes/_authenticated/admin/customers.tsx` | `customers.lazy.tsx` | Customer spend analytics, user profiles |
-| `/admin/coupons` | `src/routes/_authenticated/admin/coupons.tsx` | `coupons.lazy.tsx` | Promo code creation, usage caps, discount validation |
+| `/admin/coupons` | `src/routes/_authenticated/admin/coupons.tsx` | `coupons.lazy.tsx` | Promo code creation, usage caps, discount validation, tier campaigns & Coupon Popup Customizer |
+| `/admin/recommendations` | `src/routes/_authenticated/admin/recommendations.tsx` | `recommendations.lazy.tsx` | Smart shopping bag recommendations settings, category cross-sell rules CRUD, live scenario preview, and attribution analytics |
 | `/admin/offers` | `src/routes/_authenticated/admin/offers.tsx` | `offers.lazy.tsx` | Product-level promotional deal cards |
 | `/admin/featured-collections` | `src/routes/_authenticated/admin/featured-collections.tsx` | `featured-collections.lazy.tsx` | Dynamic Best Sellers & Latest Edition collection curator (Men & Women) |
 | `/admin/designs` | `src/routes/_authenticated/admin/designs.tsx` | N/A (Direct) | Inspection of custom design submissions from `/design` |
 | `/admin/storefront`| `src/routes/_authenticated/admin/storefront.tsx` | `storefront.lazy.tsx` | Homepage content, hero banners, curated collections |
 | `/admin/marketing` | `src/routes/_authenticated/admin/marketing.tsx` | `marketing.lazy.tsx` | Marketing campaigns, banner schedules |
-| `/admin/shipping` | `src/routes/_authenticated/admin/shipping.tsx` | `shipping.lazy.tsx` | Zippyy courier credentials, warehouse pickup configurations |
+| `/admin/shipping` | `src/routes/_authenticated/admin/shipping.tsx` | `shipping.lazy.tsx` | Internal courier tracking, warehouse pincode & rate configurations |
 | `/admin/payments` | `src/routes/_authenticated/admin/payments.tsx` | `payments.lazy.tsx` | Razorpay payment reconciliation, transaction history |
 | `/admin/analytics` | `src/routes/_authenticated/admin/analytics.tsx` | `analytics.lazy.tsx` | Consented first-party visitor analytics (9 tabs: Overview, Live Visitors, History, Customer Journey, Product Analytics, Sources, Abandoned Carts, Funnel, Storage & Settings) |
 | `/admin/sales-analytics` | `src/routes/_authenticated/admin/sales-analytics.tsx` | `sales-analytics.lazy.tsx` | Store order revenue charts, category sales, and financial reports |
@@ -113,8 +115,7 @@ Protected by `src/routes/_authenticated/admin/route.tsx`. Requires staff role (`
 | `/api/analytics/track` | `src/routes/api/analytics.track.ts` | `POST` | Consent + Server | First-party consented telemetry proxy signing HMAC requests to Account 2 `riotous-analytics` (excludes bots, admins & unconsented visitors) |
 | `/api/analytics/privacy` | `src/routes/api/analytics.privacy.ts` | `POST` | Cookie / Session | Self-service visitor analytics erasure & tracking cookie removal |
 | `/api/razorpay/webhook` | `src/routes/api/razorpay.webhook.ts` | `POST` | Signature | Ingests Razorpay webhook events (`payment.captured`, `payment.failed`) |
-| `/api/zippyy/webhook` | `src/routes/api/zippyy.webhook.ts` | `POST` | Signature | Ingests Zippyy logistics courier status updates |
-| `/tracking/webhook` | `src/routes/tracking.webhook.ts` | `POST` | Signature | Fallback webhook endpoint for shipment tracking events |
+| `/tracking/webhook` | `src/routes/tracking.webhook.ts` | `POST` | Signature | Generic webhook endpoint for internal shipment tracking events (`TRACKING_WEBHOOK_SECRET`) |
 | `/api/products` | `src/routes/api/products.ts` | `GET` | No | Public JSON catalog feed |
 
 ---

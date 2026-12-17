@@ -52,14 +52,6 @@ export interface Env {
   RAZORPAY_KEY_ID?: string;
   RAZORPAY_KEY_SECRET?: string;
   RAZORPAY_WEBHOOK_SECRET?: string;
-  ZIPPYY_BASE_URL?: string;
-  ZIPPYY_EMAIL?: string;
-  ZIPPYY_PASSWORD?: string;
-  ZIPPYY_PICKUP_PINCODE?: string;
-  ZIPPYY_LOCATION_ID?: string;
-  ZIPPYY_DEFAULT_WAREHOUSE_ID?: string;
-  ZIPPYY_WEBHOOK_URL?: string;
-  ZIPPYY_WEBHOOK_SECRET?: string;
-  ZIPPYY_SANDBOX_MODE?: string;
+  TRACKING_WEBHOOK_SECRET?: string;
   [key: string]: unknown;
 }

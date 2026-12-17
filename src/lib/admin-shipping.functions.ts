@@ -3,7 +3,6 @@ import { requireAuth } from "@/lib/auth-middleware";
 import { assertAdmin, logAudit } from "@/lib/admin-utils";
 import { ensureDbSchema, getSql } from "@/lib/db";
 import { sendOrderShipped, sendOutForDelivery, sendOrderDelivered } from "@/lib/email";
-import { syncOrderToZippyy, actionZippyyNdr } from "@/lib/zippyy";
 
 export type ShipmentStatus =
   | "Pending"
@@ -46,8 +45,6 @@ export type AdminShipment = {
   updatedAt: string;
   adminNote: string | null;
   updatedBy: string | null;
-  zippyyOrderId?: string | null;
-  zippyyShipmentId?: string | null;
   shippingLabelUrl?: string | null;
   manifestUrl?: string | null;
   ndrStatus?: string | null;
@@ -379,22 +376,6 @@ export const adminCreateShipment = createServerFn({ method: "POST" })
     return { ok: true as const, shipmentId: sId };
   });
 
-export const adminSyncZippyyShipment = createServerFn({ method: "POST" })
-  .middleware([requireAuth])
-  .inputValidator((d: { orderId: string }) => d)
-  .handler(async ({ data, context }) => {
-    await assertAdmin(context as any);
-    const result = await syncOrderToZippyy(data.orderId);
-    if (!result) {
-      throw new Error("Failed to sync shipment with Zippyy.");
-    }
-    await logAudit(context as any, "shipment.zippyy_sync", "order", data.orderId, {
-      awbNumber: result.awbNumber,
-      courier: result.courierName,
-    });
-    return { ok: true as const, shipment: result };
-  });
-
 export const adminResolveNdr = createServerFn({ method: "POST" })
   .middleware([requireAuth])
   .inputValidator(
@@ -413,16 +394,6 @@ export const adminResolveNdr = createServerFn({ method: "POST" })
     const sql = getSql();
     const authCtx = context as any;
 
-    const res = await actionZippyyNdr({
-      shipmentId: data.shipmentId,
-      awbNumber: data.awbNumber,
-      action: data.action,
-      remarks: data.remarks,
-      deferredDate: data.deferredDate,
-      updatedPhone: data.updatedPhone,
-      updatedAddress: data.updatedAddress,
-    });
-
     const newNdrStatus = data.action === "REATTEMPT" ? "Reattempt_Requested" : "RTO_Initiated";
     await sql`
       UPDATE shipments
@@ -438,7 +409,7 @@ export const adminResolveNdr = createServerFn({ method: "POST" })
       remarks: data.remarks,
     });
 
-    return { ok: true as const, result: res };
+    return { ok: true as const, status: newNdrStatus };
   });
 
 export const adminGetTrackingEvents = createServerFn({ method: "GET" })
@@ -459,12 +430,4 @@ export const adminGetTrackingEvents = createServerFn({ method: "GET" })
     `;
 
     return events as any[];
-  });
-
-export const adminTestZippyyAuth = createServerFn({ method: "POST" })
-  .middleware([requireAuth])
-  .handler(async ({ context }) => {
-    await assertAdmin(context as any);
-    const { testZippyyAuthentication } = await import("@/lib/zippyy");
-    return await testZippyyAuthentication();
   });

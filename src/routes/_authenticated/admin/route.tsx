@@ -53,6 +53,7 @@ import {
   Sparkles,
   Flame,
   ChevronDown,
+  ShoppingBag,
 } from "lucide-react";
 
 function AdminPendingShell() {
@@ -129,6 +130,7 @@ const NAV: NavItem[] = [
   { to: "/admin/reviews", label: "Reviews", icon: Star },
   { to: "/admin/customers", label: "Customers", icon: Users },
   { to: "/admin/coupons", label: "Coupons", icon: Ticket },
+  { to: "/admin/recommendations", label: "Bag Recommendations", icon: ShoppingBag },
   { to: "/admin/offers", label: "Offers", icon: Tag },
   { to: "/admin/designs", label: "Design Studio", icon: Palette },
   { to: "/admin/storefront", label: "Storefront", icon: Store, isExternalIcon: true },

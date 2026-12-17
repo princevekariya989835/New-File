@@ -167,7 +167,13 @@ function AdminCouponsPage() {
   }, [products, coupons]);
 
   // UI state
-  const [activeTab, setActiveTab] = useState<"coupons" | "tiers" | "popup">("coupons");
+  const [activeTab, setActiveTab] = useState<"coupons" | "tiers" | "popup">(() => {
+    if (typeof window !== "undefined") {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      if (tab === "popup" || tab === "tiers") return tab;
+    }
+    return "coupons";
+  });
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("active_list");
   const [typeFilter, setTypeFilter] = useState<string>("all");

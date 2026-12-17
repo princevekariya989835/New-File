@@ -26,15 +26,7 @@ This document catalogs every environment variable and Cloudflare binding used in
 | **`EMAIL_FROM`** | `src/lib/email/*` | Plain text (`wrangler.json` / `.env`) | Standard sender name and email (`RIOTOUS <order@riotous.store>`). |
 | **`EMAIL_MODE`** | `src/lib/email/*` | Plain text (`wrangler.json` / `.env`) | Email execution mode: `'production'` (sends real emails via Brevo) or `'development'`. |
 | **`RETURN_EMAIL_FROM`** | `src/lib/email/*` | Plain text (Optional) | Dedicated sender email for return and exchange correspondence. |
-| **`ZIPPYY_BASE_URL`** | `src/lib/zippyy/client.ts` | Plain text (`wrangler.json` / `.env`) | Zippyy logistics API endpoint (`https://sellingpartnerapi-in.zippyy.ai` in prod, `https://api.zippyy.in` in sandbox). |
-| **`ZIPPYY_EMAIL`** | `src/lib/zippyy/client.ts` | Secret (Local / Prod) | Account email for Zippyy logistics OAuth authentication. |
-| **`ZIPPYY_PASSWORD`** | `src/lib/zippyy/client.ts` | Secret (Local / Prod) | Account password for Zippyy logistics OAuth authentication. |
-| **`ZIPPYY_PICKUP_PINCODE`**| `src/lib/zippyy/*` | Plain text (`wrangler.json` / `.env`) | Origin warehouse postal pincode (`395006` for Surat, Gujarat facility). |
-| **`ZIPPYY_LOCATION_ID`** | `src/lib/zippyy/*` | Plain text (`wrangler.json` / `.env`) | Warehouse location identifier UUID in Zippyy system. |
-| **`ZIPPYY_DEFAULT_WAREHOUSE_ID`**| `src/lib/zippyy/*` | Plain text (`wrangler.json` / `.env`) | Default warehouse ID assigned for pickup dispatch. |
-| **`ZIPPYY_WEBHOOK_URL`** | `src/lib/zippyy/*` | Plain text (`.env`) | Public webhook endpoint URL (`https://riotous.store/api/zippyy/webhook`). |
-| **`ZIPPYY_WEBHOOK_SECRET`**| `src/routes/api/zippyy.webhook.ts` | Secret (Local / Prod) | Cryptographic secret verifying inbound Zippyy tracking status webhooks. |
-| **`ZIPPYY_SANDBOX_MODE`**| `src/lib/zippyy/*` | Plain text (`wrangler.json` / `.env`) | Boolean string: `'false'` for live dispatch, `'true'` for sandbox mocking. |
+| **`TRACKING_WEBHOOK_SECRET`** | `src/routes/tracking.webhook.ts` | Secret (Optional) | Optional shared webhook secret verifying inbound generic tracking webhook requests (`x-webhook-signature` / `x-webhook-secret`). |
 | **`ANALYTICS_ENABLED`** | `src/lib/visitor-analytics.server.ts` | Plain text (`wrangler.json` / `.env`) | Emergency kill-switch defaulting to `'false'`; set to `'true'` only when consented tracking is enabled. |
 | **`ANALYTICS_API_URL`** | `src/lib/visitor-analytics.server.ts` | Plain text / Env | Account 2 Cloudflare Worker HTTPS base URL (e.g. `https://riotous-analytics.princevekariya989835.workers.dev`). |
 | **`ANALYTICS_SECRET`** | `src/lib/visitor-analytics.server.ts`, `analytics-worker/src/auth.ts` | Secret (Account 1 & Account 2) | Shared HMAC-SHA256 secret authenticating worker-to-worker telemetry and admin analytics queries. Never exposed to browser JS. |

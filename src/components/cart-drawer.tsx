@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ShoppingBag, Minus, Plus, Trash2, Loader2, ArrowUpRight, Layers, Tag } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
@@ -17,10 +17,14 @@ import { formatPrice } from "@/lib/catalog";
 import { usePublishedWebsiteConfig } from "@/hooks/use-website-config";
 import { getPublicBundles } from "@/lib/bundles.functions";
 import { calculateBundleDiscounts } from "@/lib/promotions";
-import { getPublicCheckoutOffers, type PublicCheckoutOffersResponse } from "@/lib/coupons.functions";
+import {
+  getPublicCheckoutOffers,
+  type PublicCheckoutOffersResponse,
+} from "@/lib/coupons.functions";
 import { formatInrAmount, fromPaise, toPaise } from "@/lib/coupon-engine";
 import { TierProgressBar } from "@/components/coupons/tier-progress-bar";
 import { OffersDrawerModal } from "@/components/coupons/offers-drawer-modal";
+import { SmartBagRecommendations } from "@/components/bag/smart-bag-recommendations";
 
 export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
   const [open, setOpen] = useState(false);
@@ -64,7 +68,10 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
   const remainingSubtotal = fromPaise(remainingSubtotalPaise);
 
   const cartSig = displayItems
-    .map((i) => `${i.productId || ""}:${i.productHandle || ""}:${i.quantity}:${i.price?.amount || "0"}`)
+    .map(
+      (i) =>
+        `${i.productId || ""}:${i.productHandle || ""}:${i.quantity}:${i.price?.amount || "0"}`,
+    )
     .join("|");
 
   const { data: cartOffersData } = useQuery<PublicCheckoutOffersResponse>({
@@ -95,7 +102,9 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
     cartOffersData?.tierProgress?.activeDiscount > 0
       ? Math.min(remainingSubtotal, cartOffersData.tierProgress.activeDiscount)
       : 0;
-  const finalCartTotal = fromPaise(Math.max(0, remainingSubtotalPaise - toPaise(activeTierDiscount)));
+  const finalCartTotal = fromPaise(
+    Math.max(0, remainingSubtotalPaise - toPaise(activeTierDiscount)),
+  );
 
   useEffect(() => {
     if (open) syncCart();
@@ -128,21 +137,53 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
       </SheetTrigger>
       <SheetContent className="flex h-full w-full flex-col sm:max-w-lg">
         <SheetHeader className="flex-shrink-0">
-          <SheetTitle className="text-2xl tracking-tight">{cartHeading}</SheetTitle>
+          <div className="flex items-center justify-between gap-2 pr-6">
+            <SheetTitle className="text-2xl tracking-tight">{cartHeading}</SheetTitle>
+            <Link
+              to="/bag"
+              onClick={() => setOpen(false)}
+              className="text-xs font-semibold uppercase tracking-wider text-muted-foreground underline underline-offset-4 hover:text-foreground"
+            >
+              View Bag
+            </Link>
+          </div>
           <SheetDescription>
-            {totalItems === 0
-              ? emptyMsg
-              : `${totalItems} item${totalItems !== 1 ? "s" : ""}`}
+            {totalItems === 0 ? emptyMsg : `${totalItems} item${totalItems !== 1 ? "s" : ""}`}
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col pt-6">
+        <div className="flex min-h-0 flex-1 flex-col pt-4">
           {displayItems.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center">
-              <div className="text-center">
-                <ShoppingBag className="mx-auto mb-4 h-10 w-10 text-muted-foreground" />
-                <p className="text-sm text-muted-foreground">{emptySub}</p>
+            <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+              <div className="rounded-2xl border border-border/80 bg-secondary/20 px-4 py-8 text-center">
+                <ShoppingBag className="mx-auto mb-3 h-9 w-9 text-muted-foreground" />
+                <h3
+                  data-testid="bag-drawer-empty-heading"
+                  className="font-display text-lg font-black uppercase tracking-tight"
+                >
+                  Your bag is empty
+                </h3>
+                <p className="mt-1 text-xs text-muted-foreground">Find your next favourite fit.</p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      setOpen(false);
+                      navigate({ to: "/shop" });
+                    }}
+                    className="rounded-full px-5 text-xs font-bold uppercase tracking-wider"
+                  >
+                    Continue Shopping
+                  </Button>
+                </div>
               </div>
+
+              <SmartBagRecommendations
+                mode="drawer"
+                enabled={mounted && open}
+                onNavigate={() => setOpen(false)}
+              />
             </div>
           ) : (
             <>
@@ -166,7 +207,9 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
                         <div className="flex min-w-0 flex-1 flex-col">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0 flex-1">
-                              <p className="line-clamp-2 text-sm font-medium leading-snug">{item.productTitle}</p>
+                              <p className="line-clamp-2 text-sm font-medium leading-snug">
+                                {item.productTitle}
+                              </p>
                               <p className="truncate text-xs text-muted-foreground">
                                 {item.selectedOptions.map((o) => o.value).join(" · ")}
                               </p>
@@ -219,12 +262,19 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
                     );
                   })}
                 </div>
+
+                <SmartBagRecommendations
+                  mode="drawer"
+                  enabled={mounted && open}
+                  onNavigate={() => setOpen(false)}
+                />
               </div>
 
               <div className="flex-shrink-0 space-y-3 border-t border-border pt-4">
-                {cartOffersData?.tierProgress?.enabled && cartOffersData.tierProgress.showProgressBar && (
-                  <TierProgressBar evaluation={cartOffersData.tierProgress} compact />
-                )}
+                {cartOffersData?.tierProgress?.enabled &&
+                  cartOffersData.tierProgress.showProgressBar && (
+                    <TierProgressBar evaluation={cartOffersData.tierProgress} compact />
+                  )}
 
                 {cartOffersData && cartOffersData.coupons.length > 0 && (
                   <div className="flex items-center justify-between gap-2 rounded-xl border border-[#16A34A]/40 bg-[#F0FDF4] px-3 py-2 text-xs text-[#14532D]">
@@ -250,9 +300,7 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
 
                 <div className="flex items-baseline justify-between text-sm">
                   <span className="text-muted-foreground">{subtotalLabel}</span>
-                  <span className="font-medium">
-                    {formatPrice(totalPrice, currency)}
-                  </span>
+                  <span className="font-medium">{formatPrice(totalPrice, currency)}</span>
                 </div>
 
                 {bundleDiscount > 0 && (
@@ -269,7 +317,8 @@ export function CartDrawer({ trigger }: { trigger?: React.ReactNode } = {}) {
                   <div className="flex items-baseline justify-between text-sm font-semibold text-[#14532D]">
                     <span className="flex items-center gap-1.5">
                       <Tag className="h-3.5 w-3.5 text-[#16A34A]" />
-                      Tier Offer ({cartOffersData?.tierProgress?.activeTier?.discountPercentage}% OFF)
+                      Tier Offer ({cartOffersData?.tierProgress?.activeTier?.discountPercentage}%
+                      OFF)
                     </span>
                     <span>-{formatInrAmount(activeTierDiscount)}</span>
                   </div>

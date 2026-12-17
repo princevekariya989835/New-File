@@ -1,12 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ensureDbSchema, getSql } from "@/lib/db";
 import { deductOrderInventory } from "@/lib/inventory.service";
+import { recordOrderRecommendationPurchases } from "@/lib/recommendations.functions";
 import {
   sendOrderConfirmation,
   sendAdminNewOrderNotification,
   sendAdminPaymentEventNotification,
 } from "@/lib/email";
-import { syncOrderToZippyy } from "@/lib/zippyy";
 
 export const Route = createFileRoute("/api/razorpay/webhook")({
   server: {
@@ -136,6 +136,12 @@ export const Route = createFileRoute("/api/razorpay/webhook")({
                         updated_at = NOW()
                     WHERE id::text = ${order.id}
                   `;
+
+                  // Verified recommendation attribution (idempotent across client verify + webhook)
+                  await recordOrderRecommendationPurchases({
+                    orderId: String(order.id),
+                    sqlInstance: sql,
+                  }).catch(() => {});
 
                   // Verified webhook purchase attribution (deduplicated by order.id across Account 2 D1)
                   try {
@@ -281,11 +287,6 @@ export const Route = createFileRoute("/api/razorpay/webhook")({
                   } catch (err) {
                     console.warn("[Razorpay Webhook] Email notice error:", err);
                   }
-
-                  // Automated Forward Shipment fulfillment via Zippyy
-                  syncOrderToZippyy(String(order.id)).catch((err) =>
-                    console.warn("[Zippyy Webhook Auto-Dispatch] Error:", err),
-                  );
                 }
               }
             }

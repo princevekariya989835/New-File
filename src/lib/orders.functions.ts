@@ -25,11 +25,21 @@ import {
   type PromotionItemInput,
 } from "@/lib/promotions";
 import { getPublicWebsiteConfig } from "@/lib/website-config.functions";
-import { syncOrderToZippyy } from "@/lib/zippyy";
 import { FALLBACK_PRODUCTS } from "@/lib/fallback-products";
 import { getSql, ensureDbSchema } from "@/lib/db";
 import { invalidateAdminDashboardCache } from "@/lib/admin-dashboard.functions";
 import { invalidateCatalogCache } from "@/lib/catalog";
+import {
+  invalidateRecommendationCache,
+  recordOrderRecommendationPurchases,
+} from "@/lib/recommendations.functions";
+
+function extractRecommendedSource(attrs?: Array<{ key: string; value: string }>): string | null {
+  if (!Array.isArray(attrs)) return null;
+  const hit = attrs.find((a) => a?.key === "rec_source" && typeof a?.value === "string");
+  const val = hit?.value ? hit.value.trim().slice(0, 60) : "";
+  return val || null;
+}
 
 export function extractPrimaryImage(images: unknown): string | null {
   if (!images) return null;
@@ -830,6 +840,7 @@ export const placeOrder = createServerFn({ method: "POST" })
         price,
         subtotal: price * i.quantity,
         resolvedProductImage: finalSnapshot,
+        recommendedSource: extractRecommendedSource(i.attributes),
       };
     });
 
@@ -928,13 +939,15 @@ export const placeOrder = createServerFn({ method: "POST" })
       const itemId = `item_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
       await sql`
         INSERT INTO order_items (
-          id, order_id, product_id, design_submission_id, product_name, product_image, quantity, price, selected_size, selected_color, subtotal
+          id, order_id, product_id, design_submission_id, product_name, product_image, quantity, price, selected_size, selected_color, subtotal, recommended_source
         ) VALUES (
           ${itemId}, ${orderId}, ${i.productId}, ${i.designSubmissionId}, ${i.productName}, ${i.resolvedProductImage},
-          ${i.quantity}, ${i.price}, ${i.selectedSize}, ${i.selectedColor}, ${i.subtotal}
+          ${i.quantity}, ${i.price}, ${i.selectedSize}, ${i.selectedColor}, ${i.subtotal}, ${i.recommendedSource}
         );
       `;
     }
+
+    await recordOrderRecommendationPurchases({ orderId, sqlInstance: sql }).catch(() => {});
 
     // Correlate consented analytics session strictly in isolate memory for verified webhook completion fallback
     try {
@@ -1110,13 +1123,9 @@ export const placeOrder = createServerFn({ method: "POST" })
       console.warn("[Order Service] Order email notice:", err);
     }
 
-    // Automated Forward Shipment fulfillment via Zippyy
-    syncOrderToZippyy(orderId).catch((err) =>
-      console.warn("[Zippyy Auto-Dispatch] Error for COD order:", err),
-    );
-
     invalidateAdminDashboardCache();
     invalidateCatalogCache();
+    invalidateRecommendationCache();
 
     return {
       ok: true,
@@ -1269,6 +1278,7 @@ export const createOnlineOrder = createServerFn({ method: "POST" })
         price,
         subtotal: price * i.quantity,
         resolvedProductImage: finalSnapshot,
+        recommendedSource: extractRecommendedSource(i.attributes),
       };
     });
 
@@ -1394,10 +1404,10 @@ export const createOnlineOrder = createServerFn({ method: "POST" })
       const itemId = `item_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
       await sql`
         INSERT INTO order_items (
-          id, order_id, product_id, design_submission_id, product_name, product_image, quantity, price, selected_size, selected_color, subtotal
+          id, order_id, product_id, design_submission_id, product_name, product_image, quantity, price, selected_size, selected_color, subtotal, recommended_source
         ) VALUES (
           ${itemId}, ${orderId}, ${i.productId}, ${i.designSubmissionId}, ${i.productName}, ${i.resolvedProductImage},
-          ${i.quantity}, ${i.price}, ${i.selectedSize}, ${i.selectedColor}, ${i.subtotal}
+          ${i.quantity}, ${i.price}, ${i.selectedSize}, ${i.selectedColor}, ${i.subtotal}, ${i.recommendedSource}
         );
       `;
     }
@@ -1632,6 +1642,12 @@ export const verifyOnlineOrderPayment = createServerFn({ method: "POST" })
       console.warn("[Orders] Payment log insertion warning:", payErr);
     }
 
+    // Record Smart Bag Recommendation purchase attribution cleanly
+    await recordOrderRecommendationPurchases({
+      orderId: String(order.id),
+      sqlInstance: sql,
+    }).catch(() => {});
+
     // Clear cart in Neon DB
     await sql`
       INSERT INTO carts (user_id, items, updated_at)
@@ -1745,13 +1761,9 @@ export const verifyOnlineOrderPayment = createServerFn({ method: "POST" })
       console.warn("[Order Service] Online payment emails notice:", err);
     }
 
-    // Automated Forward Shipment fulfillment via Zippyy
-    syncOrderToZippyy(String(order.id)).catch((err) =>
-      console.warn("[Zippyy Auto-Dispatch] Error for online order:", err),
-    );
-
     invalidateAdminDashboardCache();
     invalidateCatalogCache();
+    invalidateRecommendationCache();
 
     return {
       ok: true,
