@@ -1,5 +1,11 @@
 import { getSql } from "@/lib/db";
-import type { ProductColorVariant } from "./fallback-products";
+import {
+  OVERSIZED_TEE_SIZE_CHART,
+  getSleeveMeasurement,
+  isOversizedTeeProduct,
+  sortGarmentMeasurements,
+  type ProductColorVariant,
+} from "./fallback-products";
 
 export type AdminCtx = {
   userId?: string;
@@ -299,9 +305,10 @@ export type ProductInput = {
   sizeMeasurements?: Array<{
     size: string;
     chest: string | number;
-    shoulder: string | number;
     length: string | number;
-    sleeve: string | number;
+    shoulder: string | number;
+    sleeveLength?: string | number;
+    sleeve?: string | number;
     toFitChest?: string | number;
   }>;
   frontShowcaseImage?: string | null;
@@ -454,21 +461,55 @@ export function normalizeProductInput(d: ProductInput) {
     customer_care: customerCare ? String(customerCare).trim() : undefined,
   };
 
-  // Sanitize size measurements
-  const rawMeasurements = Array.isArray(d.sizeMeasurements) ? d.sizeMeasurements : [];
-  const sizeMeasurements = rawMeasurements
-    .filter((m) => m && typeof m === "object" && String(m.size ?? "").trim().length > 0)
-    .map((m) => {
-      const toFit = m.toFitChest !== undefined && m.toFitChest !== null ? String(m.toFitChest).trim() : "";
-      return {
-        size: String(m.size).trim().toUpperCase(),
-        chest: m.chest !== undefined && m.chest !== null ? String(m.chest).trim() : "",
-        shoulder: m.shoulder !== undefined && m.shoulder !== null ? String(m.shoulder).trim() : "",
-        length: m.length !== undefined && m.length !== null ? String(m.length).trim() : "",
-        sleeve: m.sleeve !== undefined && m.sleeve !== null ? String(m.sleeve).trim() : "",
-        ...(toFit ? { toFitChest: toFit } : {}),
-      };
-    });
+  // Sanitize size measurements (preserve decimals accurately without rounding)
+  const parseMeasurementScalar = (val: unknown): number | string => {
+    const raw = val !== undefined && val !== null ? String(val).trim() : "";
+    if (!raw) return "";
+    if (/^-?\d+(?:\.\d+)?$/.test(raw)) {
+      const n = Number(raw);
+      if (Number.isFinite(n)) return n;
+    }
+    return raw;
+  };
+
+  const categoryVal = d.category?.trim() ? d.category.trim() : "Oversized Tees";
+  const fitVal = d.fit?.trim() ? d.fit.trim() : null;
+  const specFitVal = Array.isArray(d.specifications)
+    ? d.specifications.find((s) => String(s?.label || "").toLowerCase().trim() === "fit")?.value
+    : undefined;
+  const isOversizedPayload = isOversizedTeeProduct({
+    category: categoryVal,
+    subcategory: d.subcategory?.trim() ? d.subcategory.trim() : null,
+    collection: d.collection?.trim() ? d.collection.trim() : null,
+    fit: fitVal || specFitVal || null,
+    name: title,
+    tags: cleanList(d.tags),
+    specifications: Array.isArray(d.specifications) ? d.specifications : [],
+  });
+
+  const hasExplicitMeasurements = Array.isArray(d.sizeMeasurements);
+  const rawMeasurements = hasExplicitMeasurements
+    ? d.sizeMeasurements!
+    : isOversizedPayload
+      ? OVERSIZED_TEE_SIZE_CHART
+      : [];
+
+  const sizeMeasurements = sortGarmentMeasurements(
+    rawMeasurements
+      .filter((m) => m && typeof m === "object" && String(m.size ?? "").trim().length > 0)
+      .map((m) => {
+        const toFit = m.toFitChest !== undefined && m.toFitChest !== null ? String(m.toFitChest).trim() : "";
+        const sleeveRaw = getSleeveMeasurement(m);
+        return {
+          size: String(m.size).trim().toUpperCase(),
+          chest: parseMeasurementScalar(m.chest),
+          length: parseMeasurementScalar(m.length),
+          shoulder: parseMeasurementScalar(m.shoulder),
+          sleeveLength: parseMeasurementScalar(sleeveRaw),
+          ...(toFit ? { toFitChest: parseMeasurementScalar(toFit) } : {}),
+        };
+      }),
+  );
 
   // Sanitize color variants
   const rawColorVariants = Array.isArray(d.colorVariants) ? d.colorVariants : [];

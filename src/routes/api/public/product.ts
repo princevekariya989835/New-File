@@ -31,7 +31,8 @@ export const Route = createFileRoute("/api/public/product")({
             });
           }
 
-          const etag = `W/"prod-${String(product.id).replace(/[^a-zA-Z0-9_-]/g, "_")}-${String(product.updatedAt || "1").replace(/[^a-zA-Z0-9_-]/g, "")}"`;
+          const measLen = Array.isArray(product.sizeMeasurements) ? product.sizeMeasurements.length : 0;
+          const etag = `W/"prod-sc2-${String(product.id).replace(/[^a-zA-Z0-9_-]/g, "_")}-${String(product.updatedAt || "1").replace(/[^a-zA-Z0-9_-]/g, "")}-m${measLen}"`;
           const ifNoneMatch = request.headers.get("if-none-match");
           if (ifNoneMatch && (ifNoneMatch === etag || ifNoneMatch.includes(etag))) {
             return new Response(null, {

@@ -6,12 +6,14 @@ All notable architecture, database, and system modifications are recorded in thi
 
 ## [Current Release] — 2026-12-23
 
-### Storefront & Admin Garment Size Chart Upgrade (`XS–XXL` Inches, `migrations/0020`)
-- **Shared XS–XXL Size Chart Table (`src/components/product/garment-size-chart-table.tsx`, `src/components/product/product-size-guide-modal.tsx`, `src/components/product/product-info-sections.tsx`, `src/lib/fallback-products.ts`, `src/lib/catalog.ts`)**:
-  - Defined canonical `STANDARD_TEE_SIZE_CHART` covering `XS`–`XXL` (`Chest` 40–50, `Length` 27–29.5, `Shoulder` 19–24, `Sleeve Length` 8–10.5 inches).
-  - Created reusable responsive `<GarmentSizeChartTable />` matching the `SIZE CHART (IN INCHES)` horizontal layout (with sticky left metric column with chest/length/shoulder/sleeve icons and `in`/`cm` unit switching) used in both `ProductSizeGuideModal` and `ProductInfoSections` (desktop tab + mobile accordion) for non-denim apparel while keeping `DenimSizeGuideModal` intact for denim items.
-- **Admin Presets & Database Migration (`src/components/admin/product-details-editor.tsx`, `src/lib/admin-utils.ts`, `migrations/0020_update_tee_size_chart.sql`)**:
-  - Updated `ProductMeasurementsEditor` preset fill (`Fill XS–XXL Presets`), default new-row measurements, and column ordering; added `migrations/0020_update_tee_size_chart.sql` to update legacy/seeded non-denim rows in D1.
+### Oversized T-Shirt Size Chart Data & Admin Integration (`XS–XXL` Inches, `migrations/0020`)
+- **Scoped Oversized Size Chart Data (`src/lib/fallback-products.ts`, `src/lib/catalog.ts`, `src/routes/product.$handle.tsx`, `src/routes/api/public/product.ts`)**:
+  - Defined `OVERSIZED_TEE_SIZE_CHART` covering `XS`–`XXL` (`Chest` 40–50, `Length` 27–29.5, `Shoulder` 19–24, `Sleeve Length` 8–10.5 inches), `isOversizedTeeProduct`, `isLegacyStandardOversizedMeasurements`, and `resolveProductSizeMeasurements` so oversized T-shirts (`240 GSM`, `210 GSM`, `Acid Wash`, Men's/Women's Oversized) use the updated chart without altering denim, regular/classic-fit tees, hoodies, or custom product charts.
+  - Updated `/api/public/product` ETag namespace (`prod-sc2-...`) to prevent stale cached measurements on existing handles.
+- **Preserved Existing Storefront Tables (`src/components/product/product-size-guide-modal.tsx`, `src/components/product/product-info-sections.tsx`)**:
+  - Kept the existing design, layout, animations, fonts, colors, and Inches/CM toggle intact; added `Sleeve Length` column support, exact decimal preservation (`1 inch = 2.54 cm` without rounding), `XS`–`XXL` size ordering, and the tolerance note (`"All measurements are in inches. Actual measurements may vary by ±1 inch."`).
+- **Admin Integration & D1 Migration (`src/components/admin/product-details-editor.tsx`, `src/components/admin/product-ui.tsx`, `src/lib/admin-utils.ts`, `src/lib/admin.functions.ts`, `migrations/0020_update_tee_size_chart.sql`)**:
+  - Added `XS` support in Admin size suggestions (without auto-enabling XS stock for purchase), set `OVERSIZED_TEE_SIZE_CHART` defaults on new oversized products, fixed D1 JSON string parsing in `getAdminProductsServerFn` (`sizeMeasurements`, `sizes`, `colors`, `tags`, `features`, `careInstructions`), and added non-destructive D1 migration `migrations/0020_update_tee_size_chart.sql`.
 
 ## [Previous Release] — 2026-12-18
 

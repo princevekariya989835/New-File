@@ -33,7 +33,8 @@ import {
 } from "lucide-react";
 import type { ProductOfferInput } from "@/lib/admin-utils";
 import {
-  STANDARD_TEE_SIZE_CHART,
+  OVERSIZED_TEE_SIZE_CHART,
+  getSleeveMeasurement,
   type GarmentMeasurement,
   type ManufacturingInfo,
 } from "@/lib/fallback-products";
@@ -1125,20 +1126,26 @@ export function ProductOffersEditor({
 export function ProductMeasurementsEditor({
   measurements = [],
   onChange,
+  isOversized = true,
 }: {
   measurements: GarmentMeasurement[];
   onChange: (items: GarmentMeasurement[]) => void;
+  isOversized?: boolean;
 }) {
   const addRow = (customSize?: string) => {
+    const existing = new Set(measurements.map((m) => String(m.size || "").trim().toUpperCase()));
+    const nextPreset = OVERSIZED_TEE_SIZE_CHART.find((r) => !existing.has(r.size));
     onChange([
       ...measurements,
-      {
-        size: customSize || "M",
-        chest: 44,
-        length: 28,
-        shoulder: 21,
-        sleeve: 9,
-      },
+      nextPreset
+        ? { ...nextPreset, ...(customSize ? { size: customSize } : {}) }
+        : {
+            size: customSize || "M",
+            chest: 44,
+            length: 28,
+            shoulder: 21,
+            sleeveLength: 9,
+          },
     ]);
   };
 
@@ -1153,7 +1160,7 @@ export function ProductMeasurementsEditor({
   };
 
   const fillStandardPresets = () => {
-    onChange(STANDARD_TEE_SIZE_CHART.map((row) => ({ ...row })));
+    onChange(OVERSIZED_TEE_SIZE_CHART.map((row) => ({ ...row })));
   };
 
   return (
@@ -1195,7 +1202,9 @@ export function ProductMeasurementsEditor({
       {measurements.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 p-6 text-center bg-muted/10">
           <p className="text-xs text-muted-foreground mb-3">
-            No custom measurements set — the storefront automatically displays the standard XS–XXL RIOTOUS Size Chart. Click "Fill XS–XXL Presets" to customize values for this product.
+            {isOversized
+              ? 'No custom measurements defined — standard Oversized T-Shirts default to the XS–XXL RIOTOUS Size Chart. Click "Fill XS–XXL Presets" to customize per-size values.'
+              : 'No product-specific measurements defined. Click "Fill XS–XXL Presets" or "Add Size Row" to add flat garment dimensions.'}
           </p>
           <Button type="button" size="sm" variant="outline" onClick={fillStandardPresets}>
             Fill XS–XXL Presets
@@ -1227,29 +1236,31 @@ export function ProductMeasurementsEditor({
                   </td>
                   <td className="p-2">
                     <Input
-                      value={row.chest}
+                      value={row.chest ?? ""}
                       onChange={(e) => updateRow(idx, { chest: e.target.value })}
                       className="h-8 w-20 text-xs"
                     />
                   </td>
                   <td className="p-2">
                     <Input
-                      value={row.length}
+                      value={row.length ?? ""}
                       onChange={(e) => updateRow(idx, { length: e.target.value })}
                       className="h-8 w-20 text-xs"
                     />
                   </td>
                   <td className="p-2">
                     <Input
-                      value={row.shoulder}
+                      value={row.shoulder ?? ""}
                       onChange={(e) => updateRow(idx, { shoulder: e.target.value })}
                       className="h-8 w-20 text-xs"
                     />
                   </td>
                   <td className="p-2">
                     <Input
-                      value={row.sleeve}
-                      onChange={(e) => updateRow(idx, { sleeve: e.target.value })}
+                      value={getSleeveMeasurement(row) ?? ""}
+                      onChange={(e) =>
+                        updateRow(idx, { sleeveLength: e.target.value, sleeve: undefined })
+                      }
                       className="h-8 w-20 text-xs"
                     />
                   </td>

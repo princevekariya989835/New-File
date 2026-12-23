@@ -3,7 +3,13 @@ import { createServerFn } from "@tanstack/react-start";
 import { logServerSyncEvent } from "@/lib/server-logger";
 import {
   FALLBACK_PRODUCTS,
+  OVERSIZED_TEE_SIZE_CHART,
   STANDARD_TEE_SIZE_CHART,
+  getSleeveMeasurement,
+  isLegacyStandardOversizedMeasurements,
+  isOversizedTeeProduct,
+  resolveProductSizeMeasurements,
+  sortGarmentMeasurements,
   type ProductRow,
   type VariantRow,
   type ProductHighlightRow,
@@ -16,7 +22,13 @@ import {
 
 export {
   FALLBACK_PRODUCTS,
+  OVERSIZED_TEE_SIZE_CHART,
   STANDARD_TEE_SIZE_CHART,
+  getSleeveMeasurement,
+  isLegacyStandardOversizedMeasurements,
+  isOversizedTeeProduct,
+  resolveProductSizeMeasurements,
+  sortGarmentMeasurements,
   type ProductRow,
   type VariantRow,
   type ProductHighlightRow,
@@ -378,7 +390,20 @@ export function toCatalogProduct(row: ProductRow, isListing = false): CatalogPro
   const features = isListing ? undefined : (Array.isArray(row.features) ? row.features.filter(Boolean) : []);
   const careInstructions = isListing ? undefined : (Array.isArray(row.care_instructions) ? row.care_instructions.filter(Boolean) : []);
   const manufacturingInfo = isListing ? undefined : (row.manufacturing_info || null);
-  const sizeMeasurements = isListing ? undefined : (Array.isArray(row.size_measurements) ? row.size_measurements : []);
+  const sizeMeasurements = isListing
+    ? undefined
+    : resolveProductSizeMeasurements(
+        {
+          category: row.category,
+          subcategory: row.subcategory,
+          collection: row.collection,
+          fit: row.fit,
+          name: row.name,
+          tags: row.tags,
+          specifications,
+        },
+        row.size_measurements,
+      );
 
   const rawName = String(row.name || "").trim();
   const isNumericSkuName = /^\d{6,}$/.test(rawName);

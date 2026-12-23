@@ -4,17 +4,17 @@ This document tracks completed engineering tasks, the files modified, verificati
 
 ---
 
-## Task 32: Update Storefront & Admin Garment Size Chart (`XS–XXL`)
+## Task 32: Update Oversized T-Shirt Size Chart Data (`XS–XXL`) & Admin Integration
 - **Date**: 2026-12-23
-- **Objective**: Update the RIOTOUS garment size chart across product pages, modals, fallback data, Admin measurement presets, and D1 database records to the new `XS–XXL` (`Chest`, `Length`, `Shoulder`, `Sleeve Length` in inches) specification matching the uploaded chart while preserving Denim waist/inseam guides.
+- **Objective**: Update the existing Oversized T-Shirt size chart measurements (`XS`–`XXL`: `Chest`, `Length`, `Shoulder`, `Sleeve Length` in inches, exact decimals & `1 in = 2.54 cm` conversion, tolerance note) across storefront, Admin Add/Edit Product forms, and D1 migration while strictly preserving existing UI styling/layout, customized charts, regular-fit tees, and denim.
 - **Files Created**:
-  - `src/components/product/garment-size-chart-table.tsx`
   - `migrations/0020_update_tee_size_chart.sql`
 - **Files Modified**:
-  - `src/lib/fallback-products.ts`, `src/lib/catalog.ts`, `src/lib/admin-utils.ts`
-  - `src/components/product/product-size-guide-modal.tsx`, `src/components/product/product-info-sections.tsx`, `src/components/admin/product-details-editor.tsx`
+  - `src/lib/fallback-products.ts`, `src/lib/catalog.ts`, `src/lib/admin-utils.ts`, `src/lib/admin.functions.ts`
+  - `src/routes/product.$handle.tsx`, `src/routes/api/public/product.ts`
+  - `src/components/product/product-size-guide-modal.tsx`, `src/components/product/product-info-sections.tsx`, `src/components/admin/product-details-editor.tsx`, `src/components/admin/product-ui.tsx`
   - `docs/DATABASE_MIGRATIONS.md`, `docs/CHANGELOG.md`, `docs/TASK_HISTORY.md`
-- **Verification**: Executed `migrations/0020_update_tee_size_chart.sql` against local persisted D1, ran `npx tsc --noEmit`, ESLint (`--rule 'prettier/prettier: off'`), and `npm run build`, and verified rendered size chart desktop/mobile presentation in headless Microsoft Edge against `wrangler dev --local`.
+- **Verification**: Executed D1 restoration + `migrations/0020_update_tee_size_chart.sql` against local persisted D1, ran `npx tsc --noEmit`, ESLint (`--rule 'prettier/prettier: off'`), and `npm run build`, and verified storefront PDP + Admin Add/Edit/Purchase/Add-to-Bag E2E behavior in headless Microsoft Edge against `wrangler dev --local`.
 
 ---
 

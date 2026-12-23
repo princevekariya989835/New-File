@@ -10,7 +10,10 @@ import {
   type ProductInput,
 } from "@/lib/admin-utils";
 import { ensureDbSchema, getSql } from "@/lib/db";
-import { invalidateCatalogCache } from "@/lib/catalog";
+import {
+  invalidateCatalogCache,
+  resolveProductSizeMeasurements,
+} from "@/lib/catalog";
 import { invalidateAdminDashboardCache } from "@/lib/admin-dashboard.functions";
 import { logServerSyncEvent } from "@/lib/server-logger";
 import {
@@ -169,6 +172,11 @@ const ADMIN_PRODUCTS_CACHE_TTL = 30_000;
 
 export function invalidateAdminProductsCache() {
   _adminProductsCache = null;
+}
+
+function invalidateAllProductCaches() {
+  invalidateAdminProductsCache();
+  invalidateCatalogCache();
 }
 
 export const adminListProducts = createServerFn({ method: "GET" })
@@ -407,6 +415,52 @@ export const adminListProducts = createServerFn({ method: "GET" })
         termsAndConditions: o.termsAndConditions || o.terms_and_conditions || null,
       }));
 
+      const parseJsonArray = (val: any): any[] => {
+        if (Array.isArray(val)) return val;
+        if (typeof val === "string") {
+          try {
+            const parsed = JSON.parse(val);
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return [];
+          }
+        }
+        return [];
+      };
+
+      const parseJsonObj = (val: any): Record<string, any> => {
+        if (val && typeof val === "object" && !Array.isArray(val)) return val;
+        if (typeof val === "string") {
+          try {
+            const parsed = JSON.parse(val);
+            return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+          } catch {
+            return {};
+          }
+        }
+        return {};
+      };
+
+      const parsedTags = parseJsonArray(p.tags);
+      const parsedSizes = parseJsonArray(p.sizes);
+      const parsedColors = parseJsonArray(p.colors);
+      const parsedFeatures = parseJsonArray(p.features);
+      const parsedCare = parseJsonArray(p.care_instructions);
+      const parsedManufacturing = parseJsonObj(p.manufacturing_info);
+      const rawMeasurements = parseJsonArray(p.size_measurements);
+      const resolvedMeasurements = resolveProductSizeMeasurements(
+        {
+          category: p.category ?? null,
+          subcategory: p.subcategory ?? null,
+          collection: p.collection ?? null,
+          fit: p.fit ?? null,
+          name: p.name ?? null,
+          tags: parsedTags,
+          specifications,
+        },
+        rawMeasurements,
+      );
+
       const mrpVal =
         p.mrp != null
           ? String(p.mrp)
@@ -436,18 +490,14 @@ export const adminListProducts = createServerFn({ method: "GET" })
         highlights,
         specifications,
         offers,
-        features: Array.isArray(p.features) ? p.features : [],
-        careInstructions: Array.isArray(p.care_instructions) ? p.care_instructions : [],
-        manufacturingInfo: p.manufacturing_info || {},
-        sizeMeasurements: Array.isArray(p.size_measurements) ? p.size_measurements : [],
-        sizes: Array.isArray(p.sizes) ? p.sizes : [],
-        colors: Array.isArray(p.colors) ? p.colors : [],
+        features: parsedFeatures,
+        careInstructions: parsedCare,
+        manufacturingInfo: parsedManufacturing,
+        sizeMeasurements: resolvedMeasurements,
+        sizes: parsedSizes,
+        colors: parsedColors,
         colorVariants: (() => {
-          const raw = Array.isArray(p.color_variants)
-            ? p.color_variants
-            : typeof p.color_variants === "string"
-              ? JSON.parse(p.color_variants)
-              : [];
+          const raw = parseJsonArray(p.color_variants);
           return raw.map((cv: any) => {
             const rawImgs =
               Array.isArray(cv.images) && cv.images.length > 0
@@ -467,7 +517,7 @@ export const adminListProducts = createServerFn({ method: "GET" })
             };
           });
         })(),
-        tags: Array.isArray(p.tags) ? p.tags : [],
+        tags: parsedTags,
         category: p.category ?? null,
         subcategory: p.subcategory ?? null,
         collection: p.collection ?? null,
@@ -515,7 +565,7 @@ export const adminAddInventory = createServerFn({ method: "POST" })
       quantity: data.quantity,
       reason: data.reason,
     });
-    invalidateCatalogCache();
+    invalidateAllProductCaches();
     return res;
   });
 
@@ -532,7 +582,7 @@ export const adminRemoveInventory = createServerFn({ method: "POST" })
       quantity: data.quantity,
       reason: data.reason,
     });
-    invalidateCatalogCache();
+    invalidateAllProductCaches();
     return res;
   });
 
@@ -549,7 +599,7 @@ export const adminSetInventory = createServerFn({ method: "POST" })
       quantity: data.quantity,
       reason: data.reason,
     });
-    invalidateCatalogCache();
+    invalidateAllProductCaches();
     return res;
   });
 
@@ -726,7 +776,7 @@ export const adminDeleteProduct = createServerFn({ method: "POST" })
       /* non-fatal */
     }
 
-    invalidateCatalogCache();
+    invalidateAllProductCaches();
 
     try {
       // Clean up featured products reference in website configs
@@ -799,7 +849,7 @@ export const adminSetProductStatus = createServerFn({ method: "POST" })
         /* non-fatal */
       }
 
-      invalidateCatalogCache();
+      invalidateAllProductCaches();
 
       logServerSyncEvent("PRODUCT_PUBLISH", {
         operation: data.status === "ACTIVE" ? "publishProduct" : "unpublishProduct",
@@ -1025,7 +1075,7 @@ export const adminCreateProduct = createServerFn({ method: "POST" })
       name: values.name,
       stock: values.stock_quantity,
     });
-    invalidateCatalogCache();
+    invalidateAllProductCaches();
 
     logServerSyncEvent("PRODUCT_CREATE", {
       operation: "adminCreateProduct",
@@ -1263,7 +1313,7 @@ export const adminUpdateProduct = createServerFn({ method: "POST" })
       name: values.name,
       stock: values.stock_quantity,
     });
-    invalidateCatalogCache();
+    invalidateAllProductCaches();
 
     logServerSyncEvent("PRODUCT_UPDATE", {
       operation: "adminUpdateProduct",
@@ -1358,7 +1408,7 @@ export const adminBulkUpdateDepartment = createServerFn({ method: "POST" })
         /* non-fatal */
       }
 
-      invalidateCatalogCache();
+      invalidateAllProductCaches();
 
       await logAudit(context as any, "product.bulk_department_transfer", "products", data.department, {
         count: allUpdatedRows.length,
@@ -1905,7 +1955,7 @@ export const adminAddVariantInventory = createServerFn({ method: "POST" })
       } catch {
         /* non-fatal */
       }
-      invalidateCatalogCache();
+      invalidateAllProductCaches();
       logServerSyncEvent("INVENTORY_UPDATE", {
         operation: "adminAddVariantInventory",
         variantId: data.variantId,
@@ -1945,7 +1995,7 @@ export const adminRemoveVariantInventory = createServerFn({ method: "POST" })
       } catch {
         /* non-fatal */
       }
-      invalidateCatalogCache();
+      invalidateAllProductCaches();
       logServerSyncEvent("INVENTORY_UPDATE", {
         operation: "adminRemoveVariantInventory",
         variantId: data.variantId,
@@ -1985,7 +2035,7 @@ export const adminSetVariantInventory = createServerFn({ method: "POST" })
       } catch {
         /* non-fatal */
       }
-      invalidateCatalogCache();
+      invalidateAllProductCaches();
       logServerSyncEvent("INVENTORY_UPDATE", {
         operation: "adminSetVariantInventory",
         variantId: data.variantId,

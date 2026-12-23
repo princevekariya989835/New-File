@@ -65,21 +65,160 @@ export interface ProductOfferRow {
 export interface GarmentMeasurement {
   size: string;
   chest: string | number;
-  shoulder: string | number;
   length: string | number;
-  sleeve: string | number;
+  shoulder: string | number;
+  sleeveLength?: string | number;
+  sleeve?: string | number;
   toFitChest?: string | number;
 }
 
-/** Canonical XS–XXL garment size chart (inches) for RIOTOUS T-shirts & tops. */
-export const STANDARD_TEE_SIZE_CHART: GarmentMeasurement[] = [
-  { size: "XS", chest: 40, length: 27, shoulder: 19, sleeve: 8 },
-  { size: "S", chest: 42, length: 27.5, shoulder: 20, sleeve: 8.5 },
-  { size: "M", chest: 44, length: 28, shoulder: 21, sleeve: 9 },
-  { size: "L", chest: 46, length: 28.5, shoulder: 22, sleeve: 9.5 },
-  { size: "XL", chest: 48, length: 29, shoulder: 23, sleeve: 10 },
-  { size: "XXL", chest: 50, length: 29.5, shoulder: 24, sleeve: 10.5 },
+/** Canonical XS–XXL garment size chart (inches) for RIOTOUS Oversized T-Shirts. */
+export const OVERSIZED_TEE_SIZE_CHART: GarmentMeasurement[] = [
+  { size: "XS", chest: 40, length: 27, shoulder: 19, sleeveLength: 8 },
+  { size: "S", chest: 42, length: 27.5, shoulder: 20, sleeveLength: 8.5 },
+  { size: "M", chest: 44, length: 28, shoulder: 21, sleeveLength: 9 },
+  { size: "L", chest: 46, length: 28.5, shoulder: 22, sleeveLength: 9.5 },
+  { size: "XL", chest: 48, length: 29, shoulder: 23, sleeveLength: 10 },
+  { size: "XXL", chest: 50, length: 29.5, shoulder: 24, sleeveLength: 10.5 },
 ];
+
+export const STANDARD_TEE_SIZE_CHART = OVERSIZED_TEE_SIZE_CHART;
+
+const CANONICAL_SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "XXXL"] as const;
+
+export function getSleeveMeasurement(row: Partial<GarmentMeasurement>): string | number | undefined {
+  if (row.sleeveLength !== undefined && row.sleeveLength !== null && String(row.sleeveLength).trim() !== "") {
+    return row.sleeveLength;
+  }
+  return row.sleeve;
+}
+
+export function sortGarmentMeasurements(rows: GarmentMeasurement[]): GarmentMeasurement[] {
+  return [...rows]
+    .map((r, idx) => ({ r, idx }))
+    .sort((a, b) => {
+      const sa = String(a.r.size || "").trim().toUpperCase();
+      const sb = String(b.r.size || "").trim().toUpperCase();
+      const ia = CANONICAL_SIZE_ORDER.indexOf(sa as (typeof CANONICAL_SIZE_ORDER)[number]);
+      const ib = CANONICAL_SIZE_ORDER.indexOf(sb as (typeof CANONICAL_SIZE_ORDER)[number]);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.idx - b.idx;
+    })
+    .map(({ r }) => r);
+}
+
+export function isOversizedTeeProduct(info?: {
+  category?: string | null;
+  productType?: string | null;
+  subcategory?: string | null;
+  collection?: string | null;
+  fit?: string | null;
+  name?: string | null;
+  title?: string | null;
+  tags?: string[] | null;
+  specifications?: Array<{ label?: string; value?: string }> | null;
+} | null): boolean {
+  if (!info) return false;
+  const specFit = Array.isArray(info.specifications)
+    ? info.specifications.find((s) => String(s?.label || "").toLowerCase().trim() === "fit")?.value || ""
+    : "";
+  const category = String(info.category || info.productType || "").toLowerCase().trim();
+  const subcategory = String(info.subcategory || "").toLowerCase().trim();
+  const collection = String(info.collection || "").toLowerCase().trim();
+  const fit = String(info.fit || specFit || "").toLowerCase().trim();
+  const title = String(info.name || info.title || "").toLowerCase().trim();
+  const tags = Array.isArray(info.tags) ? info.tags.map((t) => String(t).toLowerCase().trim()) : [];
+
+  if (
+    category === "denim" ||
+    collection === "denim" ||
+    tags.includes("denim") ||
+    /\b(denim|jeans|cargo|trousers|pants|joggers|shorts|hoodie|hoodies|sweatshirt|baby tee|baby tees|accessories)\b/.test(
+      `${category} ${subcategory} ${collection}`,
+    )
+  ) {
+    return false;
+  }
+
+  if (
+    !category.includes("oversized") &&
+    !fit.includes("oversized") &&
+    /\b(regular fit|classic fit|slim fit|tailored fit)\b/.test(`${category} ${subcategory} ${fit}`)
+  ) {
+    return false;
+  }
+
+  return (
+    category.includes("oversized") ||
+    subcategory.includes("oversized") ||
+    collection.includes("oversized") ||
+    fit.includes("oversized") ||
+    fit.includes("drop shoulder") ||
+    fit.includes("drop-shoulder") ||
+    title.includes("oversized") ||
+    tags.some((t) => t === "oversized" || t.includes("oversized"))
+  );
+}
+
+const LEGACY_STANDARD_OVERSIZED_ROWS: Array<{
+  size: string;
+  chest: number;
+  shoulder: number;
+  length: number;
+  sleeve: number;
+}> = [
+  { size: "S", chest: 40, shoulder: 18.5, length: 28, sleeve: 8.5 },
+  { size: "M", chest: 42, shoulder: 19.5, length: 29, sleeve: 9 },
+  { size: "L", chest: 44, shoulder: 20.5, length: 30, sleeve: 9.5 },
+  { size: "XL", chest: 46, shoulder: 21.5, length: 31, sleeve: 10 },
+  { size: "XXL", chest: 48, shoulder: 22.5, length: 32, sleeve: 10.5 },
+];
+
+export function isLegacyStandardOversizedMeasurements(
+  rows?: GarmentMeasurement[] | null,
+): boolean {
+  if (!Array.isArray(rows) || rows.length !== LEGACY_STANDARD_OVERSIZED_ROWS.length) {
+    return false;
+  }
+  const bySize = new Map<string, GarmentMeasurement>();
+  for (const r of rows) {
+    if (!r || !r.size) return false;
+    bySize.set(String(r.size).trim().toUpperCase(), r);
+  }
+  return LEGACY_STANDARD_OVERSIZED_ROWS.every((leg) => {
+    const match = bySize.get(leg.size);
+    if (!match) return false;
+    const chest = parseFloat(String(match.chest ?? ""));
+    const shoulder = parseFloat(String(match.shoulder ?? ""));
+    const length = parseFloat(String(match.length ?? ""));
+    const sleeve = parseFloat(String(getSleeveMeasurement(match) ?? ""));
+    return (
+      chest === leg.chest &&
+      shoulder === leg.shoulder &&
+      length === leg.length &&
+      sleeve === leg.sleeve
+    );
+  });
+}
+
+export function resolveProductSizeMeasurements(
+  productInfo: Parameters<typeof isOversizedTeeProduct>[0],
+  rawMeasurements?: GarmentMeasurement[] | null,
+): GarmentMeasurement[] {
+  const validRows = Array.isArray(rawMeasurements)
+    ? rawMeasurements.filter((m) => m && typeof m === "object" && String(m.size ?? "").trim())
+    : [];
+
+  if (isOversizedTeeProduct(productInfo)) {
+    if (validRows.length === 0 || isLegacyStandardOversizedMeasurements(validRows)) {
+      return OVERSIZED_TEE_SIZE_CHART.map((r) => ({ ...r }));
+    }
+  }
+
+  return sortGarmentMeasurements(validRows);
+}
 
 export interface ManufacturingInfo {
   country_of_origin?: string;
@@ -226,7 +365,7 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
       marketed_by: "RIOTOUS Brandworks LLP, Ahmedabad, Gujarat - 380015",
       customer_care: "care@riotous.in | +91 90998 66791 (Mon-Sat 10am-7pm)",
     },
-    size_measurements: STANDARD_TEE_SIZE_CHART,
+    size_measurements: OVERSIZED_TEE_SIZE_CHART,
     product_variants: [
       {
         id: "var-obts-blk-s",
@@ -366,7 +505,13 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
       marketed_by: "RIOTOUS Brandworks LLP, Ahmedabad, Gujarat - 380015",
       customer_care: "support@riotous.in | +91 90998 66791 (Mon-Sat 10am-7pm)",
     },
-    size_measurements: STANDARD_TEE_SIZE_CHART,
+    size_measurements: [
+      { size: "S", chest: 38, shoulder: 17, length: 27, sleeve: 7.5, toFitChest: 36 },
+      { size: "M", chest: 40, shoulder: 18, length: 28, sleeve: 8, toFitChest: 38 },
+      { size: "L", chest: 42, shoulder: 19, length: 29, sleeve: 8.5, toFitChest: 40 },
+      { size: "XL", chest: 44, shoulder: 20, length: 30, sleeve: 9, toFitChest: 42 },
+      { size: "XXL", chest: 46, shoulder: 21, length: 31, sleeve: 9.5, toFitChest: 44 },
+    ],
     product_variants: [
       {
         id: "var-pwt-wht-s",
@@ -492,7 +637,13 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
       marketed_by: "RIOTOUS Brandworks LLP, Ahmedabad, Gujarat - 380015",
       customer_care: "care@riotous.in | +91 90998 66791",
     },
-    size_measurements: STANDARD_TEE_SIZE_CHART,
+    size_measurements: [
+      { size: "S", chest: 39, shoulder: 17.5, length: 27.5, sleeve: 8, toFitChest: 36 },
+      { size: "M", chest: 41, shoulder: 18.5, length: 28.5, sleeve: 8.5, toFitChest: 38 },
+      { size: "L", chest: 43, shoulder: 19.5, length: 29.5, sleeve: 9, toFitChest: 40 },
+      { size: "XL", chest: 45, shoulder: 20.5, length: 30.5, sleeve: 9.5, toFitChest: 42 },
+      { size: "XXL", chest: 47, shoulder: 21.5, length: 31.5, sleeve: 10, toFitChest: 44 },
+    ],
     product_variants: [
       {
         id: "var-crts-red-s",
@@ -618,7 +769,13 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
       marketed_by: "RIOTOUS Brandworks LLP, Ahmedabad, Gujarat - 380015",
       customer_care: "care@riotous.in | 1800-123-RIOT",
     },
-    size_measurements: STANDARD_TEE_SIZE_CHART,
+    size_measurements: [
+      { size: "S", chest: 42, shoulder: 19, length: 28.5, sleeve: 9, toFitChest: 36 },
+      { size: "M", chest: 44, shoulder: 20, length: 29.5, sleeve: 9.5, toFitChest: 38 },
+      { size: "L", chest: 46, shoulder: 21, length: 30.5, sleeve: 10, toFitChest: 40 },
+      { size: "XL", chest: 48, shoulder: 22, length: 31.5, sleeve: 10.5, toFitChest: 42 },
+      { size: "XXL", chest: 50, shoulder: 23, length: 32.5, sleeve: 11, toFitChest: 44 },
+    ],
     product_variants: [
       {
         id: "var-hwg-gry-s",
@@ -745,7 +902,13 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
       marketed_by: "RIOTOUS Brandworks LLP, Ahmedabad, Gujarat - 380015",
       customer_care: "support@riotous.in | +91 90998 66791",
     },
-    size_measurements: STANDARD_TEE_SIZE_CHART,
+    size_measurements: [
+      { size: "S", chest: 41, shoulder: 18.5, length: 28, sleeve: 8.5, toFitChest: 36 },
+      { size: "M", chest: 43, shoulder: 19.5, length: 29, sleeve: 9, toFitChest: 38 },
+      { size: "L", chest: 45, shoulder: 20.5, length: 30, sleeve: 9.5, toFitChest: 40 },
+      { size: "XL", chest: 47, shoulder: 21.5, length: 31, sleeve: 10, toFitChest: 42 },
+      { size: "XXL", chest: 49, shoulder: 22.5, length: 32, sleeve: 10.5, toFitChest: 44 },
+    ],
     product_variants: [
       {
         id: "var-stb-blu-s",
@@ -859,7 +1022,13 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
       marketed_by: "RIOTOUS Brandworks LLP, Ahmedabad, Gujarat - 380015",
       customer_care: "support@riotous.store | +91 90998 66791",
     },
-    size_measurements: STANDARD_TEE_SIZE_CHART,
+    size_measurements: [
+      { size: "S", chest: 42, shoulder: 20.5, length: 28, sleeve: 9, toFitChest: 36 },
+      { size: "M", chest: 44, shoulder: 21.5, length: 29, sleeve: 9.5, toFitChest: 38 },
+      { size: "L", chest: 46, shoulder: 22.5, length: 30, sleeve: 10, toFitChest: 40 },
+      { size: "XL", chest: 48, shoulder: 23.5, length: 31, sleeve: 10.5, toFitChest: 42 },
+      { size: "XXL", chest: 50, shoulder: 24.5, length: 32, sleeve: 11, toFitChest: 44 },
+    ],
     product_variants: [
       {
         id: "var-baki-blk-s",
@@ -977,7 +1146,13 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
       marketed_by: "RIOTOUS Brandworks LLP, Ahmedabad, Gujarat - 380015",
       customer_care: "support@riotous.store | +91 90998 66791",
     },
-    size_measurements: STANDARD_TEE_SIZE_CHART,
+    size_measurements: [
+      { size: "S", chest: 40, shoulder: 19.5, length: 27.5, sleeve: 8.5, toFitChest: 36 },
+      { size: "M", chest: 42, shoulder: 20.5, length: 28.5, sleeve: 9, toFitChest: 38 },
+      { size: "L", chest: 44, shoulder: 21.5, length: 29.5, sleeve: 9.5, toFitChest: 40 },
+      { size: "XL", chest: 46, shoulder: 22.5, length: 30.5, sleeve: 10, toFitChest: 42 },
+      { size: "XXL", chest: 48, shoulder: 23.5, length: 31.5, sleeve: 10.5, toFitChest: 44 },
+    ],
     product_variants: [
       {
         id: "var-gojo-whi-s",
@@ -1101,7 +1276,6 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
     manufacturing_info: {
       country_of_origin: "India",
     },
-    size_measurements: STANDARD_TEE_SIZE_CHART,
     product_variants: [
       {
         id: "var-swordsman-bei-s",

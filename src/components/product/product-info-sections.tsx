@@ -12,9 +12,9 @@ import {
   Sparkles,
 } from "lucide-react";
 import { renderMarkdownToHtml } from "@/components/product/product-details-unified";
-import { GarmentSizeChartTable } from "@/components/product/garment-size-chart-table";
 import {
-  STANDARD_TEE_SIZE_CHART,
+  getSleeveMeasurement,
+  resolveProductSizeMeasurements,
   type ProductSpecification,
   type ManufacturingInfo,
   type GarmentMeasurement,
@@ -30,6 +30,8 @@ export interface ProductInfoSectionsProps {
   sizeMeasurements?: GarmentMeasurement[];
   productTitle?: string;
   category?: string;
+  fit?: string | null;
+  isOversized?: boolean;
   onOpenSizeGuide?: () => void;
   detailImageUrl?: string | null;
   reviewCount?: number;
@@ -47,12 +49,13 @@ export function ProductInfoSections({
   sizeMeasurements = [],
   productTitle = "Product",
   category = "T-Shirts",
+  fit = null,
+  isOversized,
   onOpenSizeGuide,
   detailImageUrl,
   reviewCount = 124,
 }: ProductInfoSectionsProps) {
   const [activeTab, setActiveTab] = useState<TabKey>("details");
-  const [sizeUnit, setSizeUnit] = useState<"in" | "cm">("in");
   const [openAccordions, setOpenAccordions] = useState<Record<string, boolean>>({
     details: true,
     fit: false,
@@ -76,11 +79,15 @@ export function ProductInfoSections({
 
   // Derive authoritative specs
   const catLower = (category || "").toLowerCase();
-  const isDenimCategory = catLower === "denim" || catLower.includes("denim");
-  const effectiveMeasurements =
-    sizeMeasurements && sizeMeasurements.length > 0
-      ? sizeMeasurements
-      : STANDARD_TEE_SIZE_CHART;
+  const effectiveMeasurements = resolveProductSizeMeasurements(
+    {
+      category: isOversized ? "Oversized Tees" : category,
+      fit,
+      title: productTitle,
+      specifications,
+    },
+    sizeMeasurements,
+  );
   const specFabric = specifications.find(
     (s) => s.label.toLowerCase() === "fabric" || s.label.toLowerCase() === "material",
   )?.value;
@@ -230,44 +237,52 @@ export function ProductInfoSections({
             </div>
 
             {/* Measurements Preview or CTA */}
-            {!isDenimCategory ? (
-              <div className="space-y-3 max-w-2xl">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex rounded-lg border border-border bg-secondary/40 p-0.5 text-xs font-bold">
-                    <button
-                      type="button"
-                      onClick={() => setSizeUnit("in")}
-                      className={`rounded-md px-2.5 py-1 transition-all cursor-pointer ${
-                        sizeUnit === "in"
-                          ? "bg-foreground text-background shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      Inches (in)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSizeUnit("cm")}
-                      className={`rounded-md px-2.5 py-1 transition-all cursor-pointer ${
-                        sizeUnit === "cm"
-                          ? "bg-foreground text-background shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      CM
-                    </button>
+            {effectiveMeasurements.length > 0 ? (
+              <div className="space-y-2 max-w-2xl">
+                <div className="rounded-2xl border border-border/80 bg-card overflow-hidden">
+                  <div className="flex items-center justify-between p-4 bg-secondary/40 border-b border-border/70">
+                    <span className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                      <Ruler className="h-4 w-4 text-brand-red" />
+                      <span>Garment Dimensions (Inches)</span>
+                    </span>
+                    {onOpenSizeGuide && (
+                      <button
+                        type="button"
+                        onClick={onOpenSizeGuide}
+                        className="text-xs font-semibold text-brand-red hover:underline cursor-pointer"
+                      >
+                        Open Full Size Chart
+                      </button>
+                    )}
                   </div>
-                  {onOpenSizeGuide && (
-                    <button
-                      type="button"
-                      onClick={onOpenSizeGuide}
-                      className="text-xs font-semibold text-brand-red hover:underline cursor-pointer"
-                    >
-                      Open Full Size Chart
-                    </button>
-                  )}
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-secondary/20 text-muted-foreground font-semibold">
+                        <tr>
+                          <th className="px-4 py-2.5 whitespace-nowrap">Size</th>
+                          <th className="px-4 py-2.5 whitespace-nowrap">Chest</th>
+                          <th className="px-4 py-2.5 whitespace-nowrap">Length</th>
+                          <th className="px-4 py-2.5 whitespace-nowrap">Shoulder</th>
+                          <th className="px-4 py-2.5 whitespace-nowrap">Sleeve Length</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/60">
+                        {effectiveMeasurements.map((m, i) => (
+                          <tr key={m.size || i} className="hover:bg-secondary/20">
+                            <td className="px-4 py-2.5 font-bold text-foreground whitespace-nowrap">{m.size}</td>
+                            <td className="px-4 py-2.5 whitespace-nowrap">{m.chest}&quot;</td>
+                            <td className="px-4 py-2.5 whitespace-nowrap">{m.length}&quot;</td>
+                            <td className="px-4 py-2.5 whitespace-nowrap">{m.shoulder}&quot;</td>
+                            <td className="px-4 py-2.5 whitespace-nowrap">{getSleeveMeasurement(m)}&quot;</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-                <GarmentSizeChartTable measurements={effectiveMeasurements} unit={sizeUnit} />
+                <p className="text-xs text-muted-foreground">
+                  All measurements are in inches. Actual measurements may vary by ±1 inch.
+                </p>
               </div>
             ) : onOpenSizeGuide ? (
               <button
@@ -276,7 +291,7 @@ export function ProductInfoSections({
                 className="inline-flex items-center gap-2 rounded-xl border border-border/80 bg-secondary/50 px-4 py-2.5 text-xs sm:text-sm font-semibold hover:bg-secondary transition-colors cursor-pointer"
               >
                 <Ruler className="h-4 w-4 text-brand-red" />
-                <span>View Denim Waist &amp; Inseam Chart</span>
+                <span>View Comprehensive Garment Sizing Chart</span>
               </button>
             ) : null}
           </div>
@@ -423,12 +438,38 @@ export function ProductInfoSections({
           {openAccordions["fit"] && (
             <div className="border-t border-border/60 p-4 text-xs sm:text-sm text-muted-foreground space-y-3">
               <p>
-                {isDenimCategory
-                  ? "Relaxed streetwear denim fit. Pick your true waist size for an intended stacked drape."
-                  : "Oversized drop-shoulder streetwear cut. Order true to size for a relaxed drape, or size down for regular fit."}
+                Oversized drop-shoulder streetwear cut. Order true to size for a relaxed drape, or size down for regular fit.
               </p>
-              {!isDenimCategory && (
-                <GarmentSizeChartTable measurements={effectiveMeasurements} unit={sizeUnit} />
+              {effectiveMeasurements.length > 0 && (
+                <>
+                  <div className="overflow-x-auto rounded-xl border border-border/80 bg-card/60">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-secondary/40 text-muted-foreground font-semibold border-b border-border/60">
+                        <tr>
+                          <th className="px-3 py-2 whitespace-nowrap">Size</th>
+                          <th className="px-3 py-2 whitespace-nowrap">Chest</th>
+                          <th className="px-3 py-2 whitespace-nowrap">Length</th>
+                          <th className="px-3 py-2 whitespace-nowrap">Shoulder</th>
+                          <th className="px-3 py-2 whitespace-nowrap">Sleeve Length</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/60">
+                        {effectiveMeasurements.map((m, i) => (
+                          <tr key={m.size || i}>
+                            <td className="px-3 py-2 font-bold text-foreground whitespace-nowrap">{m.size}</td>
+                            <td className="px-3 py-2 whitespace-nowrap">{m.chest}&quot;</td>
+                            <td className="px-3 py-2 whitespace-nowrap">{m.length}&quot;</td>
+                            <td className="px-3 py-2 whitespace-nowrap">{m.shoulder}&quot;</td>
+                            <td className="px-3 py-2 whitespace-nowrap">{getSleeveMeasurement(m)}&quot;</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    All measurements are in inches. Actual measurements may vary by ±1 inch.
+                  </p>
+                </>
               )}
               {onOpenSizeGuide && (
                 <button
@@ -437,11 +478,7 @@ export function ProductInfoSections({
                   className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-red underline py-1 cursor-pointer"
                 >
                   <Ruler className="h-3.5 w-3.5" />
-                  <span>
-                    {isDenimCategory
-                      ? "Open Denim Waist & Inseam Chart"
-                      : "Open Full Garment Measurement Chart"}
-                  </span>
+                  <span>Open Garment Measurement Chart</span>
                 </button>
               )}
             </div>

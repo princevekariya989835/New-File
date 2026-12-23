@@ -20,6 +20,8 @@ import {
   fetchProductByHandle,
   formatPrice,
   isDenimProductNode,
+  isOversizedTeeProduct,
+  resolveProductSizeMeasurements,
   type CatalogProductNode,
 } from "@/lib/catalog";
 import { productQueryOptions } from "@/lib/product-navigation";
@@ -491,6 +493,33 @@ function ProductPageContent({
     "";
 
   const isDenim = isDenimProductNode(p);
+  const isOversized =
+    !isDenim &&
+    isOversizedTeeProduct({
+      category: p.productType,
+      collection: p.collection,
+      fit: p.fit,
+      title: p.title,
+      tags: p.tags,
+      specifications: p.specifications,
+    });
+  const displayMeasurements = useMemo(
+    () =>
+      isDenim
+        ? p.sizeMeasurements
+        : resolveProductSizeMeasurements(
+            {
+              category: isOversized ? "Oversized Tees" : p.productType,
+              collection: p.collection,
+              fit: p.fit,
+              title: p.title,
+              tags: p.tags,
+              specifications: p.specifications,
+            },
+            p.sizeMeasurements,
+          ),
+    [isDenim, isOversized, p],
+  );
 
   // Derive title matching variant color if color explicitly varies
   const displayTitle = useMemo(() => {
@@ -1197,9 +1226,11 @@ function ProductPageContent({
           careInstructions={p.careInstructions}
           manufacturingInfo={p.manufacturingInfo}
           specifications={p.specifications}
-          sizeMeasurements={p.sizeMeasurements}
+          sizeMeasurements={displayMeasurements}
           productTitle={p.title}
           category={p.productType}
+          fit={p.fit}
+          isOversized={isOversized}
           detailImageUrl={galleryImages[2]?.node.url || galleryImages[1]?.node.url || galleryImages[0]?.node.url}
           reviewCount={totalReviews}
           onOpenSizeGuide={() => setIsSizeGuideOpen(true)}
@@ -1238,8 +1269,11 @@ function ProductPageContent({
             <ProductSizeGuideModal
               isOpen={isSizeGuideOpen}
               onClose={() => setIsSizeGuideOpen(false)}
-              measurements={p.sizeMeasurements}
+              measurements={displayMeasurements}
               productTitle={p.title}
+              category={p.productType}
+              fit={p.fit}
+              isOversized={isOversized}
             />
           )}
         </Suspense>

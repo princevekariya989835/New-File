@@ -32,7 +32,14 @@ import {
   type ProductSpecificationItem,
 } from "./product-details-editor";
 import type { ProductOfferInput } from "@/lib/admin-utils";
-import type { GarmentMeasurement, ManufacturingInfo, ProductColorVariant } from "@/lib/fallback-products";
+import {
+  OVERSIZED_TEE_SIZE_CHART,
+  getSleeveMeasurement,
+  isOversizedTeeProduct,
+  type GarmentMeasurement,
+  type ManufacturingInfo,
+  type ProductColorVariant,
+} from "@/lib/fallback-products";
 
 export {
   KeyHighlightsEditor,
@@ -1701,7 +1708,7 @@ const EMPTY_FORM: ProductFormValues = {
   features: [],
   careInstructions: [],
   manufacturingInfo: { country_of_origin: "India", manufacturer: "", marketed_by: "", customer_care: "" },
-  sizeMeasurements: [],
+  sizeMeasurements: OVERSIZED_TEE_SIZE_CHART.map((r) => ({ ...r })),
   sku: "",
   slug: "",
   frontShowcaseImage: "",
@@ -1749,7 +1756,9 @@ export function ProductForm({
       marketed_by: "",
       customer_care: "",
     },
-    sizeMeasurements: initial?.sizeMeasurements ?? [],
+    sizeMeasurements:
+      initial?.sizeMeasurements ??
+      (EMPTY_FORM.sizeMeasurements ?? []).map((r) => ({ ...r })),
     detailsHtml: initial?.detailsHtml ?? "",
     sku: initial?.sku ?? "",
     slug: initial?.slug ?? "",
@@ -1777,12 +1786,46 @@ export function ProductForm({
   const set = <K extends keyof ProductFormValues>(key: K, value: ProductFormValues[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
 
+  const isOversized = isOversizedTeeProduct({
+    category: values.category,
+    subcategory: values.subcategory,
+    collection: values.collection,
+    fit: values.fit,
+    title: values.title,
+    tags: values.tags,
+    specifications: values.specifications,
+  });
+
   const isDenim =
     values.category.trim().toLowerCase() === "denim" ||
     (values.collection || "").trim().toLowerCase() === "denim";
 
+  const isExactOversizedDefault = (items?: GarmentMeasurement[]) => {
+    if (!Array.isArray(items) || items.length !== OVERSIZED_TEE_SIZE_CHART.length) return false;
+    return OVERSIZED_TEE_SIZE_CHART.every((dRow, idx) => {
+      const r = items[idx];
+      if (!r) return false;
+      return (
+        String(r.size || "").trim().toUpperCase() === dRow.size &&
+        String(r.chest ?? "") === String(dRow.chest) &&
+        String(r.length ?? "") === String(dRow.length) &&
+        String(r.shoulder ?? "") === String(dRow.shoulder) &&
+        String(getSleeveMeasurement(r) ?? "") === String(dRow.sleeveLength)
+      );
+    });
+  };
+
   const handleCategorySelectChange = (nextCategory: string) => {
     const nextIsDenim = nextCategory.trim().toLowerCase() === "denim";
+    const nextIsOversized = isOversizedTeeProduct({
+      category: nextCategory,
+      subcategory: values.subcategory,
+      collection: nextIsDenim ? "denim" : values.collection,
+      fit: values.fit,
+      title: values.title,
+      tags: values.tags,
+      specifications: values.specifications,
+    });
     setValues((prev) => {
       const next: ProductFormValues = {
         ...prev,
@@ -1790,6 +1833,13 @@ export function ProductForm({
         collection: nextIsDenim ? "denim" : prev.collection,
         fit: nextIsDenim ? prev.fit || "Baggy" : prev.fit,
       };
+      if (!initial) {
+        if (nextIsOversized && (!prev.sizeMeasurements || prev.sizeMeasurements.length === 0)) {
+          next.sizeMeasurements = OVERSIZED_TEE_SIZE_CHART.map((r) => ({ ...r }));
+        } else if (!nextIsOversized && isExactOversizedDefault(prev.sizeMeasurements)) {
+          next.sizeMeasurements = [];
+        }
+      }
       const hasTeeDefaults =
         prev.sizes.length === 5 &&
         ["S", "M", "L", "XL", "XXL"].every((s) => prev.sizes.includes(s));
@@ -2042,7 +2092,7 @@ export function ProductForm({
               ].includes(values.category.trim().toLowerCase()) && (
                 <Input
                   value={values.category}
-                  onChange={(e) => set("category", e.target.value)}
+                  onChange={(e) => handleCategorySelectChange(e.target.value)}
                   placeholder="Enter custom category name"
                   className="h-8 text-xs"
                 />
@@ -2308,8 +2358,8 @@ export function ProductForm({
               label={isDenim ? "Available Waist Sizes (28–36)" : "Available sizes"}
               values={values.sizes}
               onChange={handleSizesChange}
-              placeholder={isDenim ? "28, 30, 32, 34, 36…" : "S, M, L, XL, XXL…"}
-              suggestions={isDenim ? ["28", "30", "32", "34", "36"] : ["S", "M", "L", "XL", "XXL"]}
+              placeholder={isDenim ? "28, 30, 32, 34, 36…" : "XS, S, M, L, XL, XXL…"}
+              suggestions={isDenim ? ["28", "30", "32", "34", "36"] : ["XS", "S", "M", "L", "XL", "XXL"]}
             />
           </div>
 
@@ -2376,6 +2426,7 @@ export function ProductForm({
       <ProductMeasurementsEditor
         measurements={values.sizeMeasurements ?? []}
         onChange={(next) => set("sizeMeasurements", next)}
+        isOversized={isOversized}
       />
 
       {/* 10. KEY HIGHLIGHTS */}
