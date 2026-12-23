@@ -523,12 +523,36 @@ export async function ensureCouponsSchema() {
   }
 
   try {
-    const check = await sql`
-      SELECT 
-        to_regclass('public.coupons') IS NOT NULL AS has_coupons,
-        to_regclass('public.coupon_usage') IS NOT NULL AS has_coupon_usage
-    `;
-    const row = check?.[0];
+    let hasCouponsTable = true;
+    let hasCouponUsageTable = true;
+    if (isD1Active()) {
+      const [tablesRes, couponColsRes] = await Promise.all([
+        sql`
+          SELECT name FROM sqlite_master
+          WHERE type = 'table' AND name IN ('coupons', 'coupon_usage', 'coupon_tier_campaigns', 'coupon_popup_settings')
+        `.catch(() => []),
+        sql`
+          SELECT name FROM pragma_table_info('coupons') WHERE name = 'client_request_id' LIMIT 1
+        `.catch(() => []),
+      ]);
+      const tableSet = new Set((tablesRes || []).map((t: any) => String(t.name)));
+      hasCouponsTable = tableSet.has("coupons");
+      hasCouponUsageTable = tableSet.has("coupon_usage");
+      if (tableSet.size >= 4 && (couponColsRes || []).length >= 1) {
+        _couponSchemaEnsured = true;
+        return;
+      }
+    }
+
+    const row = !isD1Active()
+      ? (
+          await sql`
+            SELECT 
+              to_regclass('public.coupons') IS NOT NULL AS has_coupons,
+              to_regclass('public.coupon_usage') IS NOT NULL AS has_coupon_usage
+          `
+        )?.[0]
+      : { has_coupons: hasCouponsTable, has_coupon_usage: hasCouponUsageTable };
     const statements: string[] = [];
     if (!row?.has_coupons) {
       statements.push(

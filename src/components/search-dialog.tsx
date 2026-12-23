@@ -1,9 +1,10 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useNavigate, useRouter } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, X, ArrowRight, Sparkles, ShoppingBag } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { fetchProducts, type CatalogProduct } from "@/lib/catalog";
+import { prefetchProductImmediate, seedProductPreviewCache } from "@/lib/product-navigation";
 import { money } from "@/components/admin/format";
 import { trackProductSearched } from "@/lib/visitor-tracker";
 
@@ -18,6 +19,8 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const router = useRouter();
 
   const { data: rawProducts = [] } = useQuery({
     queryKey: ["products", "catalog", 50],
@@ -55,9 +58,12 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
       .slice(0, 6);
   }, [products, trimmedQuery]);
 
-  const handleSelectProduct = (handle: string) => {
+  const handleSelectProduct = (handle: string, product?: CatalogProduct) => {
     if (trimmedQuery) {
       trackProductSearched({ categoryFilter: "search_dialog", resultsCount: filteredProducts.length });
+    }
+    if (product) {
+      seedProductPreviewCache(queryClient, product);
     }
     onOpenChange(false);
     navigate({ to: "/product/$handle", params: { handle } });
@@ -90,7 +96,7 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
               if (e.key === "Enter") {
                 e.preventDefault();
                 if (filteredProducts.length === 1) {
-                  handleSelectProduct(filteredProducts[0].node.handle);
+                  handleSelectProduct(filteredProducts[0].node.handle, filteredProducts[0]);
                 } else {
                   handleSearchAll();
                 }
@@ -168,7 +174,9 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
                       <button
                         key={p.node.id}
                         type="button"
-                        onClick={() => handleSelectProduct(p.node.handle)}
+                        onMouseEnter={() => prefetchProductImmediate(queryClient, router, p.node.handle, p.node)}
+                        onTouchStart={() => prefetchProductImmediate(queryClient, router, p.node.handle, p.node)}
+                        onClick={() => handleSelectProduct(p.node.handle, p)}
                         className="group flex items-center gap-4 rounded-2xl p-3 sm:p-3.5 text-left transition-all hover:bg-secondary/70 focus:bg-secondary/70 focus:outline-none"
                       >
                         <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-muted border border-border/50">
@@ -257,7 +265,9 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
                         <button
                           key={p.node.id}
                           type="button"
-                          onClick={() => handleSelectProduct(p.node.handle)}
+                          onMouseEnter={() => prefetchProductImmediate(queryClient, router, p.node.handle, p.node)}
+                          onTouchStart={() => prefetchProductImmediate(queryClient, router, p.node.handle, p.node)}
+                          onClick={() => handleSelectProduct(p.node.handle, p)}
                           className="group flex flex-col rounded-2xl border border-border/60 bg-card p-3 text-left transition-all hover:border-brand-red/40 hover:shadow-md focus:outline-none"
                         >
                           <div className="aspect-square w-full overflow-hidden rounded-lg bg-muted mb-2.5">

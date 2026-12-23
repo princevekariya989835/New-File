@@ -277,6 +277,13 @@ export async function ensureRecommendationsSchema(sqlInstance?: any): Promise<vo
   try {
     await ensureDbSchema();
     const sql = sqlInstance || getSql();
+    const probe = await sql`
+      SELECT 1 FROM bag_recommendation_settings WHERE id = 'default' LIMIT 1
+    `.catch(() => []);
+    if (probe && probe.length > 0) {
+      _recSchemaEnsured = true;
+      return;
+    }
     await sql`
       CREATE TABLE IF NOT EXISTS bag_recommendation_settings (
         id TEXT PRIMARY KEY DEFAULT 'default',

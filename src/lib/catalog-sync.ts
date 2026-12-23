@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { QueryClient } from "@tanstack/react-query";
+import { bumpClientCatalogVersion } from "@/lib/product-navigation";
 
 export type CatalogSyncEvent =
   | { type: "PRODUCT_CREATED"; productId: string; timestamp: number }
@@ -40,8 +41,11 @@ export function useCatalogSync(queryClient: QueryClient) {
 
     const handleSync = (event: CatalogSyncEvent) => {
       console.log("[useCatalogSync] Received sync event:", event.type);
+      bumpClientCatalogVersion();
       queryClient.invalidateQueries({ queryKey: ["products"] });
       queryClient.invalidateQueries({ queryKey: ["product"] });
+      queryClient.invalidateQueries({ queryKey: ["related-products"] });
+      queryClient.invalidateQueries({ queryKey: ["public", "product-coupon-bundle"] });
       queryClient.invalidateQueries({ queryKey: ["website-config"] });
       if (event.type === "INVENTORY_CHANGED" || event.type === "PRODUCT_UPDATED") {
         queryClient.invalidateQueries({ queryKey: ["cart"] });

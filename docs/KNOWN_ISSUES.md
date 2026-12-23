@@ -119,6 +119,24 @@
 
 ---
 
+### ISSUE-011: Admin Orders Cloudflare Cross-Request Promise Error & Slow Product Detail Page Loading
+- **Status**: **RESOLVED**
+- **Symptoms**:
+  1. `/admin/orders` failed in Cloudflare Workers production with `"Failed to load orders from database"` and `handle_cross_request_promise_resolution` (`"This promise was created by a request that has since ended, so it can never settle"`).
+  2. Opening a Product Detail Page (`/product/:handle`) blocked on sequential RPCs, duplicate/Base64 payload data, unindexed D1 scans, `81` cold `.js` script requests, and synchronous third-party Meta Pixel script fetching (`loadEventMs` `17,991 ms`).
+- **Root Causes**:
+  1. Module-level singleton promises (`_schemaPromise` in `src/lib/db.ts`, `_seedReviewsPromise` in `src/lib/reviews-seed.ts`, `_seedPromise` in `src/lib/catalog.ts`) plus module-global `_cfEnv`/`_cfCtx`/`_cachedSql` caused Cloudflare D1 I/O promises created in Request A to be awaited or hold D1 bindings across Request B.
+  2. `ensureCouponsSchema()` ran Postgres-only `SELECT to_regclass(...)` on every cold D1 hit and ran dozens of DDL statements alongside `ensureDbSchema()`/`ensureStoreSettingsSchema()` on normal requests.
+  3. Eager `fbevents.js` script loading in `src/routes/__root.tsx`, uncoalesced Vite client chunks, blocking dual-RPC `Route.loader` in `src/routes/product.$handle.tsx`, unbatched D1 queries with inline showcase Base64 strings, duplicate variant image arrays, and missing composite indexes in `migrations/0019_product_page_indexes.sql`.
+- **Affected Files**: `src/lib/db.ts`, `src/server.ts`, `src/lib/reviews-seed.ts`, `src/lib/catalog.ts`, `src/lib/coupons.functions.ts`, `src/lib/recommendations.functions.ts`, `src/lib/admin.functions.ts`, `src/lib/reviews.functions.ts`, `src/lib/product-navigation.ts`, `src/lib/catalog-sync.ts`, `migrations/0019_product_page_indexes.sql`, `src/routes/api/public/product-image.tsx`, `src/routes/api/public/product.ts`, `src/routes/api/public/related-products.ts`, `src/routes/api/public/product-coupons.ts`, `src/routes/api/public/reviews.ts`, `src/routes/product.$handle.tsx`, `src/routes/__root.tsx`, `src/components/product/*`, `src/components/reviews/product-reviews.tsx`, `src/components/coupons/offers-drawer-modal.tsx`, `src/components/product-card.tsx`, `src/components/denim-product-card.tsx`, `src/components/search-dialog.tsx`, `src/components/site-header.tsx`, `src/components/bag/smart-bag-recommendations.tsx`, `vite.config.ts`.
+- **Fix Implemented**:
+  1. Isolated per-request Cloudflare `env`, `ctx`, and live `env.DB` access using `AsyncLocalStorage` (`runWithCloudflareContext`), eliminated cross-request Promise/SQL caches, and added fast `sqlite_master` + `pragma_table_info` schema probes so migrated D1 workers skip runtime DDL and hot review seeding.
+  2. Created `migrations/0019_product_page_indexes.sql`, switched `getProductByHandleDirect` to `sql.batch()`, externalized `front`/`back` showcase Base64 assets to `/api/public/product-image`, deduplicated variant image clones, added short-TTL cacheable public GET endpoints, implemented hover/`touchstart` PDP prefetching + instant card-seeded optimistic rendering, deferred below-the-fold widgets and `fbevents.js`, preserved Back scroll restoration, and configured Vite `manualChunks`.
+- **Verification**: Verified via `npm run build`, `npx tsc --noEmit`, targeted ESLint, existing `scripts/test-*.ts` suites (`test-auth-security.mjs` 38/38, coupon/order/store-settings/denim/featured-collections), local D1 `EXPLAIN QUERY PLAN`, and headless Microsoft Edge CDP benchmarks against persisted `wrangler dev --local`. Note: pre-existing `scripts/test-product-reviews-complete.mjs` fails at `TEST 6` (`test-product-reviews-complete.mjs:182`) under offline `mockSql` (`JOIN orders` not emulated).
+- **Remaining Risks**: Apply `migrations/0019_product_page_indexes.sql` to remote production D1 (`npx wrangler d1 migrations apply riotous-db --remote`) before or with deployment.
+
+---
+
 ## 2. Active Technical Considerations & Mitigations
 
 ### ISSUE-007: Dual-Engine SQL Dialect Variance (D1 SQLite vs Neon PostgreSQL)

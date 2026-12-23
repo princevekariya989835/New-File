@@ -1,6 +1,6 @@
-import { useMemo, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { fetchProducts, toCatalogProduct, type CatalogProduct, type CatalogProductNode } from "@/lib/catalog";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toCatalogProduct, type CatalogProduct, type CatalogProductNode } from "@/lib/catalog";
 import { FALLBACK_PRODUCTS } from "@/lib/fallback-products";
 import { ProductCard } from "@/components/product-card";
 import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
@@ -121,22 +121,74 @@ export function getRecommendedProducts(
 
 export function ProductRecommendations({ currentProduct }: ProductRecommendationsProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const queryClient = useQueryClient();
+  const [inView, setInView] = useState(false);
 
-  // Use cached catalog products query (lean 12 items for recommendations)
-  const { data: rawProducts } = useQuery({
-    queryKey: ["products", "catalog", 12],
-    queryFn: () => fetchProducts(12),
+  // Reuse already-cached catalog data from Homepage/Shop if available (0 extra network calls!)
+  const cachedPool =
+    queryClient.getQueryData<CatalogProduct[]>(["products", "catalog", 200]) ||
+    queryClient.getQueryData<CatalogProduct[]>(["products", "catalog", 50]) ||
+    null;
+
+  useEffect(() => {
+    if (cachedPool && cachedPool.length > 0) {
+      setInView(true);
+      return;
+    }
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setInView(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setInView(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "450px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [cachedPool]);
+
+  const dept = (currentProduct.department || "men").toLowerCase();
+  const cat = (currentProduct.productType || "").toLowerCase();
+  const pid = currentProduct.productId || currentProduct.id;
+
+  const { data: relatedProducts } = useQuery<CatalogProduct[]>({
+    queryKey: ["related-products", pid, dept, cat],
+    queryFn: async () => {
+      const qs = new URLSearchParams({
+        productId: pid,
+        department: dept,
+        category: cat,
+        limit: "8",
+      });
+      const res = await fetch(`/api/public/related-products?${qs.toString()}`, {
+        headers: { Accept: "application/json" },
+      });
+      if (!res.ok) return [];
+      const json = (await res.json()) as { products?: CatalogProduct[] };
+      return Array.isArray(json?.products) ? json.products : [];
+    },
+    enabled: Boolean(inView && (!cachedPool || cachedPool.length === 0)),
     staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
   });
 
   // Dynamically compute recommendations for the current product
   const recommendations = useMemo(() => {
-    let pool = Array.isArray(rawProducts) && rawProducts.length > 0 ? rawProducts : null;
-    if (!pool || pool.length === 0) {
-      pool = FALLBACK_PRODUCTS.map((r) => toCatalogProduct(r, true));
-    }
-    return getRecommendedProducts(currentProduct, pool, 6);
-  }, [currentProduct, rawProducts]);
+    const sourcePool =
+      cachedPool && cachedPool.length > 0
+        ? cachedPool
+        : Array.isArray(relatedProducts) && relatedProducts.length > 0
+          ? relatedProducts
+          : FALLBACK_PRODUCTS.map((r) => toCatalogProduct(r, true));
+    return getRecommendedProducts(currentProduct, sourcePool, 6);
+  }, [currentProduct, cachedPool, relatedProducts]);
 
   if (!recommendations || recommendations.length === 0) {
     return null;
@@ -154,7 +206,9 @@ export function ProductRecommendations({ currentProduct }: ProductRecommendation
 
   return (
     <section
+      ref={sectionRef}
       aria-labelledby="recommendations-heading"
+      style={{ contentVisibility: "auto", containIntrinsicSize: "auto 520px" }}
       className="mt-16 sm:mt-20 md:mt-28 mb-12 sm:mb-16 md:mb-20 border-t border-border/70 pt-12 sm:pt-16 md:pt-20"
     >
       {/* Section Header */}

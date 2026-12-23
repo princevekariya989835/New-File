@@ -10,6 +10,7 @@ import {
   type CatalogVariant,
 } from "@/lib/catalog";
 import { useCartStore } from "@/stores/cart-store";
+import { useProductLinkHandlers } from "@/lib/product-navigation";
 
 interface QuickShopProductCardProps {
   product: CatalogProduct;
@@ -155,6 +156,7 @@ export function QuickShopProductCard({
   const isLimitedBadge = badgeText === "LIMITED EDITION" || (Boolean(node.isLimitedEdition) && !badgeText);
   const topLeftBadge =
     badgeText || (node.isLimitedEdition ? "LIMITED EDITION" : node.isBestSeller ? "BEST SELLER" : categoryLabel);
+  const linkHandlers = useProductLinkHandlers(node.handle, node);
 
   return (
     <div className="group flex flex-col rounded-2xl bg-white border border-zinc-200/80 overflow-hidden transition-all duration-300 hover:border-[#111111] hover:shadow-[0_14px_34px_rgba(0,0,0,0.08)]">
@@ -162,6 +164,7 @@ export function QuickShopProductCard({
       <Link
         to="/product/$handle"
         params={{ handle: node.handle }}
+        {...linkHandlers}
         className="relative aspect-[3/4] w-full overflow-hidden bg-zinc-950 block"
       >
         <img
@@ -232,6 +235,7 @@ export function QuickShopProductCard({
           <Link
             to="/product/$handle"
             params={{ handle: node.handle }}
+            {...linkHandlers}
             className="block font-bold text-sm sm:text-[15px] uppercase tracking-tight text-[#111111] hover:text-[#ED171F] transition-colors line-clamp-1"
           >
             {node.title}

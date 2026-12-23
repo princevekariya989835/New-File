@@ -62,8 +62,28 @@ export function ProductAvailableCoupons({
       category || "",
       department || "",
     ],
-    queryFn: () =>
-      getBundleFn({
+    queryFn: async () => {
+      if (typeof window !== "undefined") {
+        try {
+          const qs = new URLSearchParams();
+          if (productId) qs.set("productId", productId);
+          if (productHandle) qs.set("productHandle", productHandle);
+          if (category) qs.set("category", category);
+          if (department) qs.set("department", department);
+          if (variantPrice !== undefined && variantPrice !== null) {
+            qs.set("variantPrice", String(variantPrice));
+          }
+          const res = await fetch(`/api/public/product-coupons?${qs.toString()}`, {
+            headers: { Accept: "application/json" },
+          });
+          if (res.ok) {
+            return (await res.json()) as PublicProductCouponBundle;
+          }
+        } catch {
+          /* fall back to server function */
+        }
+      }
+      return getBundleFn({
         data: {
           productId,
           productHandle,
@@ -71,10 +91,11 @@ export function ProductAvailableCoupons({
           department: department || null,
           variantPrice: variantPrice ?? null,
         },
-      }),
+      });
+    },
     initialData: initialBundle ?? undefined,
     enabled: Boolean(productId || productHandle),
-    staleTime: 30_000,
+    staleTime: 60_000,
     refetchOnWindowFocus: false,
   });
 

@@ -71,6 +71,16 @@ export interface GarmentMeasurement {
   toFitChest?: string | number;
 }
 
+/** Canonical XS–XXL garment size chart (inches) for RIOTOUS T-shirts & tops. */
+export const STANDARD_TEE_SIZE_CHART: GarmentMeasurement[] = [
+  { size: "XS", chest: 40, length: 27, shoulder: 19, sleeve: 8 },
+  { size: "S", chest: 42, length: 27.5, shoulder: 20, sleeve: 8.5 },
+  { size: "M", chest: 44, length: 28, shoulder: 21, sleeve: 9 },
+  { size: "L", chest: 46, length: 28.5, shoulder: 22, sleeve: 9.5 },
+  { size: "XL", chest: 48, length: 29, shoulder: 23, sleeve: 10 },
+  { size: "XXL", chest: 50, length: 29.5, shoulder: 24, sleeve: 10.5 },
+];
+
 export interface ManufacturingInfo {
   country_of_origin?: string;
   manufacturer?: string;
@@ -216,13 +226,7 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
       marketed_by: "RIOTOUS Brandworks LLP, Ahmedabad, Gujarat - 380015",
       customer_care: "care@riotous.in | +91 90998 66791 (Mon-Sat 10am-7pm)",
     },
-    size_measurements: [
-      { size: "S", chest: 40, shoulder: 18.5, length: 28, sleeve: 8.5, toFitChest: 36 },
-      { size: "M", chest: 42, shoulder: 19.5, length: 29, sleeve: 9, toFitChest: 38 },
-      { size: "L", chest: 44, shoulder: 20.5, length: 30, sleeve: 9.5, toFitChest: 40 },
-      { size: "XL", chest: 46, shoulder: 21.5, length: 31, sleeve: 10, toFitChest: 42 },
-      { size: "XXL", chest: 48, shoulder: 22.5, length: 32, sleeve: 10.5, toFitChest: 44 },
-    ],
+    size_measurements: STANDARD_TEE_SIZE_CHART,
     product_variants: [
       {
         id: "var-obts-blk-s",
@@ -362,13 +366,7 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
       marketed_by: "RIOTOUS Brandworks LLP, Ahmedabad, Gujarat - 380015",
       customer_care: "support@riotous.in | +91 90998 66791 (Mon-Sat 10am-7pm)",
     },
-    size_measurements: [
-      { size: "S", chest: 38, shoulder: 17, length: 27, sleeve: 7.5, toFitChest: 36 },
-      { size: "M", chest: 40, shoulder: 18, length: 28, sleeve: 8, toFitChest: 38 },
-      { size: "L", chest: 42, shoulder: 19, length: 29, sleeve: 8.5, toFitChest: 40 },
-      { size: "XL", chest: 44, shoulder: 20, length: 30, sleeve: 9, toFitChest: 42 },
-      { size: "XXL", chest: 46, shoulder: 21, length: 31, sleeve: 9.5, toFitChest: 44 },
-    ],
+    size_measurements: STANDARD_TEE_SIZE_CHART,
     product_variants: [
       {
         id: "var-pwt-wht-s",
@@ -494,13 +492,7 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
       marketed_by: "RIOTOUS Brandworks LLP, Ahmedabad, Gujarat - 380015",
       customer_care: "care@riotous.in | +91 90998 66791",
     },
-    size_measurements: [
-      { size: "S", chest: 39, shoulder: 17.5, length: 27.5, sleeve: 8, toFitChest: 36 },
-      { size: "M", chest: 41, shoulder: 18.5, length: 28.5, sleeve: 8.5, toFitChest: 38 },
-      { size: "L", chest: 43, shoulder: 19.5, length: 29.5, sleeve: 9, toFitChest: 40 },
-      { size: "XL", chest: 45, shoulder: 20.5, length: 30.5, sleeve: 9.5, toFitChest: 42 },
-      { size: "XXL", chest: 47, shoulder: 21.5, length: 31.5, sleeve: 10, toFitChest: 44 },
-    ],
+    size_measurements: STANDARD_TEE_SIZE_CHART,
     product_variants: [
       {
         id: "var-crts-red-s",
@@ -626,13 +618,7 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
       marketed_by: "RIOTOUS Brandworks LLP, Ahmedabad, Gujarat - 380015",
       customer_care: "care@riotous.in | 1800-123-RIOT",
     },
-    size_measurements: [
-      { size: "S", chest: 42, shoulder: 19, length: 28.5, sleeve: 9, toFitChest: 36 },
-      { size: "M", chest: 44, shoulder: 20, length: 29.5, sleeve: 9.5, toFitChest: 38 },
-      { size: "L", chest: 46, shoulder: 21, length: 30.5, sleeve: 10, toFitChest: 40 },
-      { size: "XL", chest: 48, shoulder: 22, length: 31.5, sleeve: 10.5, toFitChest: 42 },
-      { size: "XXL", chest: 50, shoulder: 23, length: 32.5, sleeve: 11, toFitChest: 44 },
-    ],
+    size_measurements: STANDARD_TEE_SIZE_CHART,
     product_variants: [
       {
         id: "var-hwg-gry-s",
@@ -759,13 +745,7 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
       marketed_by: "RIOTOUS Brandworks LLP, Ahmedabad, Gujarat - 380015",
       customer_care: "support@riotous.in | +91 90998 66791",
     },
-    size_measurements: [
-      { size: "S", chest: 41, shoulder: 18.5, length: 28, sleeve: 8.5, toFitChest: 36 },
-      { size: "M", chest: 43, shoulder: 19.5, length: 29, sleeve: 9, toFitChest: 38 },
-      { size: "L", chest: 45, shoulder: 20.5, length: 30, sleeve: 9.5, toFitChest: 40 },
-      { size: "XL", chest: 47, shoulder: 21.5, length: 31, sleeve: 10, toFitChest: 42 },
-      { size: "XXL", chest: 49, shoulder: 22.5, length: 32, sleeve: 10.5, toFitChest: 44 },
-    ],
+    size_measurements: STANDARD_TEE_SIZE_CHART,
     product_variants: [
       {
         id: "var-stb-blu-s",
@@ -879,13 +859,7 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
       marketed_by: "RIOTOUS Brandworks LLP, Ahmedabad, Gujarat - 380015",
       customer_care: "support@riotous.store | +91 90998 66791",
     },
-    size_measurements: [
-      { size: "S", chest: 42, shoulder: 20.5, length: 28, sleeve: 9, toFitChest: 36 },
-      { size: "M", chest: 44, shoulder: 21.5, length: 29, sleeve: 9.5, toFitChest: 38 },
-      { size: "L", chest: 46, shoulder: 22.5, length: 30, sleeve: 10, toFitChest: 40 },
-      { size: "XL", chest: 48, shoulder: 23.5, length: 31, sleeve: 10.5, toFitChest: 42 },
-      { size: "XXL", chest: 50, shoulder: 24.5, length: 32, sleeve: 11, toFitChest: 44 },
-    ],
+    size_measurements: STANDARD_TEE_SIZE_CHART,
     product_variants: [
       {
         id: "var-baki-blk-s",
@@ -1003,13 +977,7 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
       marketed_by: "RIOTOUS Brandworks LLP, Ahmedabad, Gujarat - 380015",
       customer_care: "support@riotous.store | +91 90998 66791",
     },
-    size_measurements: [
-      { size: "S", chest: 40, shoulder: 19.5, length: 27.5, sleeve: 8.5, toFitChest: 36 },
-      { size: "M", chest: 42, shoulder: 20.5, length: 28.5, sleeve: 9, toFitChest: 38 },
-      { size: "L", chest: 44, shoulder: 21.5, length: 29.5, sleeve: 9.5, toFitChest: 40 },
-      { size: "XL", chest: 46, shoulder: 22.5, length: 30.5, sleeve: 10, toFitChest: 42 },
-      { size: "XXL", chest: 48, shoulder: 23.5, length: 31.5, sleeve: 10.5, toFitChest: 44 },
-    ],
+    size_measurements: STANDARD_TEE_SIZE_CHART,
     product_variants: [
       {
         id: "var-gojo-whi-s",
@@ -1133,6 +1101,7 @@ export const FALLBACK_PRODUCTS: ProductRow[] = [
     manufacturing_info: {
       country_of_origin: "India",
     },
+    size_measurements: STANDARD_TEE_SIZE_CHART,
     product_variants: [
       {
         id: "var-swordsman-bei-s",

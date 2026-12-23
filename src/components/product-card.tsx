@@ -7,6 +7,7 @@ import { useFavorites } from "@/hooks/use-favorites";
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "sonner";
 import { BrandName } from "@/components/brand-name";
+import { useProductLinkHandlers } from "@/lib/product-navigation";
 
 export function ProductCard({
   product,
@@ -72,11 +73,13 @@ export function ProductCard({
     ? `${currentImg.url}&w=400 400w, ${currentImg.url}&w=800 800w`
     : undefined;
   const imageSizes = "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 300px";
+  const linkHandlers = useProductLinkHandlers(p.handle, p);
 
   return (
     <Link
       to="/product/$handle"
       params={{ handle: p.handle }}
+      {...linkHandlers}
       className="group block"
       style={{ contentVisibility: "auto", containIntrinsicSize: "0 420px" }}
     >

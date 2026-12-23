@@ -49,10 +49,16 @@ Nitro route rules configure Cloudflare's edge cache with immutable directives:
 - `/assets/**`: `Cache-Control: public, max-age=31536000, immutable`
 - `/products/**`: `Cache-Control: public, max-age=31536000, immutable`
 - `/api/media/**`: `Cache-Control: public, max-age=31536000, immutable`
-- `/api/public/**`: `Cache-Control: public, max-age=31536000, immutable`
+- `/api/public/product-image`: `Cache-Control: public, max-age=31536000, immutable` (image bytes only)
+- `/api/public/product`, `/api/public/related-products`, `/api/public/product-coupons`, `/api/public/reviews`: Short-TTL public GET caching (`max-age=30..60`, `s-maxage=60..180`, `stale-while-revalidate=300..600`; `/api/public/product` also emits `ETag` supporting HTTP `304`), strictly excluding customer, cart, auth, and admin data
 - `/favicon*`: `Cache-Control: public, max-age=86400`
 - `/_server/**` & `/_serverFn/**`: `Cache-Control: no-store, no-cache, must-revalidate, max-age=0`
 - `/api/**`: `Cache-Control: no-store, no-cache, must-revalidate, max-age=0`
+
+### PDP Performance & Bundle Architecture (`vite.config.ts`, `src/routes/__root.tsx`, `src/routes/product.$handle.tsx`)
+- **Client Chunk Coalescing (`vite.config.ts`)**: `environments.client.build.rollupOptions.output.manualChunks` groups shared vendor code (`vendor-react`, `vendor-tanstack`, `vendor-radix`, `vendor-icons`, plus route-isolated `vendor-fabric`, `vendor-charts`, `vendor-xlsx`) to eliminate excessive cold-load `.js` chunk waterfalls.
+- **Deferred Third-Party Analytics (`src/routes/__root.tsx`)**: Meta Pixel defines a synchronous `window.fbq` queue inline and defers loading `fbevents.js` until browser idle / user interaction / short timeout so third-party network latency never blocks `DOMContentLoaded` or `window.load`.
+- **Route & Query Architecture (`src/routes/product.$handle.tsx`, `src/lib/product-navigation.ts`)**: Client navigations use non-blocking TanStack Query hydration seeded synchronously from hovered/clicked product cards (`useProductLinkHandlers` respecting `navigator.connection.saveData` / `2g`), while below-the-fold widgets (`ProductReviews`, `ProductRecommendations`, `ProductPairCrossSell`) lazy-load via `React.lazy` and `IntersectionObserver`.
 
 ### 2.2 Tier 2: In-Memory Micro-Caching (Burst Protection)
 Short-lived in-memory caches protect the database from query storms while ensuring fresh reads:

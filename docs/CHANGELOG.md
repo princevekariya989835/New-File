@@ -4,7 +4,28 @@ All notable architecture, database, and system modifications are recorded in thi
 
 ---
 
-## [Current Release] — 2026-12-17
+## [Current Release] — 2026-12-23
+
+### Storefront & Admin Garment Size Chart Upgrade (`XS–XXL` Inches, `migrations/0020`)
+- **Shared XS–XXL Size Chart Table (`src/components/product/garment-size-chart-table.tsx`, `src/components/product/product-size-guide-modal.tsx`, `src/components/product/product-info-sections.tsx`, `src/lib/fallback-products.ts`, `src/lib/catalog.ts`)**:
+  - Defined canonical `STANDARD_TEE_SIZE_CHART` covering `XS`–`XXL` (`Chest` 40–50, `Length` 27–29.5, `Shoulder` 19–24, `Sleeve Length` 8–10.5 inches).
+  - Created reusable responsive `<GarmentSizeChartTable />` matching the `SIZE CHART (IN INCHES)` horizontal layout (with sticky left metric column with chest/length/shoulder/sleeve icons and `in`/`cm` unit switching) used in both `ProductSizeGuideModal` and `ProductInfoSections` (desktop tab + mobile accordion) for non-denim apparel while keeping `DenimSizeGuideModal` intact for denim items.
+- **Admin Presets & Database Migration (`src/components/admin/product-details-editor.tsx`, `src/lib/admin-utils.ts`, `migrations/0020_update_tee_size_chart.sql`)**:
+  - Updated `ProductMeasurementsEditor` preset fill (`Fill XS–XXL Presets`), default new-row measurements, and column ordering; added `migrations/0020_update_tee_size_chart.sql` to update legacy/seeded non-denim rows in D1.
+
+## [Previous Release] — 2026-12-18
+
+### Admin Orders Cloudflare Cross-Request Promise Fix & Product Detail Page Performance Optimization (`migrations/0019`, `db.ts`, `product.$handle.tsx`, `/api/public/*`)
+- **Per-Request Cloudflare Context Isolation & Schema Probe (`src/lib/db.ts`, `src/server.ts`, `src/lib/reviews-seed.ts`, `src/lib/catalog.ts`, `src/lib/coupons.functions.ts`, `src/lib/recommendations.functions.ts`, `src/lib/admin.functions.ts`)**:
+  - Eliminated module-level singleton promises (`_schemaPromise`, `_seedReviewsPromise`, `_seedPromise`) and mutable shared `_cfEnv`/`_cfCtx`/`_cachedSql` closures; wrapped `src/server.ts` request execution in `AsyncLocalStorage` (`runWithCloudflareContext`) so every D1 query resolves its own request's live `env.DB` binding cleanly (`handle_cross_request_promise_resolution` fixed permanently).
+  - Replaced SQLite-incompatible `to_regclass` probes and repeated runtime DDL with single-batch `sqlite_master` + `pragma_table_info` checks, moved sample review seeding off hot requests, cleared failed `serverEntryPromise` imports safely, and enriched `adminListOrders` server error logs while preserving soft-delete, restore, stats, and RBAC checks.
+- **D1 Batching, Composite Indexes & Payload Slimming (`migrations/0019_product_page_indexes.sql`, `src/lib/catalog.ts`, `src/lib/reviews.functions.ts`, `src/routes/api/public/product-image.tsx`)**:
+  - Added 5 composite indexes for PDP child queries, approved reviews, and soft-deleted/active orders; batched `getProductByHandleDirect` child queries via `sql.batch()`; moved Base64 `front_showcase_image`/`back_showcase_image` blobs to `/api/public/product-image?id=...&type=front|back`; eliminated duplicate variant image arrays.
+- **Edge-Cacheable Public GET APIs, Instant Optimistic Navigation & Bundle/Pixel Optimization (`src/routes/api/public/{product,related-products,product-coupons,reviews}.ts`, `src/lib/product-navigation.ts`, `src/lib/catalog-sync.ts`, `src/routes/product.$handle.tsx`, `src/routes/__root.tsx`, `src/components/*`, `vite.config.ts`)**:
+  - Added short-TTL public GET endpoints (`stale-while-revalidate`, `ETag`/`304` on `/api/public/product`) without caching private data; scoped Vite `immutable` headers to image routes and coalesced client vendor chunks (`manualChunks`).
+  - Implemented non-blocking PDP loader + skeleton, card-preview cache seeding + hover/`touchstart` prefetching (`saveData`/`2g`-aware), Back-navigation scroll preservation, lazy-loaded below-the-fold widgets (`ProductReviews`, `ProductRecommendations`, `ProductPairCrossSell`, modals), semantic heading fix in `offers-drawer-modal.tsx`, and idle/interaction-deferred Meta Pixel `fbevents.js` loading.
+
+## [Previous Release] — 2026-12-17
 
 ### Complete Zippy Removal, Upgraded Premium Coupon Popup & Smart Shopping Bag Recommendations (`migrations/0018`, `/bag`, `/admin/recommendations`)
 - **Complete Zippy Removal (`src/lib/zippyy/*` deleted, `/api/zippyy/*` deleted, `shipping.functions.ts`, `orders.functions.ts`, `razorpay.webhook.ts`, `admin.functions.ts`, `admin-shipping.functions.ts`, `orders.lazy.tsx`, `checkout.tsx`, `product-info-sections.tsx`, `tracking.webhook.ts`, `server.ts`, `env.d.ts`, `wrangler.json`, `.env.example`, `.env`)**:

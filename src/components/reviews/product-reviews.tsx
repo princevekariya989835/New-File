@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -6,7 +6,12 @@ import { Loader2, ImagePlus, X, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { Stars, StarPicker } from "@/components/reviews/star-rating";
-import { getProductReviews, getReviewEligibility, submitReview } from "@/lib/reviews.functions";
+import {
+  getProductReviews,
+  getReviewEligibility,
+  submitReview,
+  type ProductReviewsResult,
+} from "@/lib/reviews.functions";
 import {
   MAX_REVIEW_IMAGES,
   reviewImageUrl,
@@ -44,16 +49,54 @@ export function ProductReviews({
   const eligFn = useServerFn(getReviewEligibility);
   const submitFn = useServerFn(submitReview);
 
-  const listQ = useQuery({
+  const sectionRef = useRef<HTMLElement>(null);
+  const [inView, setInView] = useState(false);
+
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setInView(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setInView(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "450px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  const listQ = useQuery<ProductReviewsResult>({
     queryKey: ["reviews", productId],
-    queryFn: () => listFn({ data: { productId } }),
-    staleTime: 1000 * 60 * 2,
+    queryFn: async (): Promise<ProductReviewsResult> => {
+      if (typeof window !== "undefined") {
+        try {
+          const res = await fetch(`/api/public/reviews?productId=${encodeURIComponent(productId)}`, {
+            headers: { Accept: "application/json" },
+          });
+          if (res.ok) return (await res.json()) as ProductReviewsResult;
+        } catch {
+          /* fall back to server function */
+        }
+      }
+      return listFn({ data: { productId } });
+    },
+    enabled: Boolean(inView && productId),
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
   });
 
   const eligQ = useQuery({
     queryKey: ["review-eligibility", productId, user?.id],
     queryFn: () => eligFn({ data: { productId } }),
-    enabled: !!user,
+    enabled: Boolean(inView && user && productId),
+    staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false,
   });
 
   const [open, setOpen] = useState(false);
@@ -136,7 +179,12 @@ export function ProductReviews({
   const shown = reviews.slice(0, visible);
 
   return (
-    <section id="reviews" className="mt-16 border-t border-border pt-12">
+    <section
+      ref={sectionRef}
+      id="reviews"
+      style={{ contentVisibility: "auto", containIntrinsicSize: "auto 420px" }}
+      className="mt-16 border-t border-border pt-12"
+    >
       <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">Customer reviews</h2>
 
       {listQ.isLoading ? (

@@ -18,13 +18,14 @@ export const Route = createFileRoute("/api/public/product-image")({
           const url = new URL(request.url);
           const productId = url.searchParams.get("id");
           const colorParam = url.searchParams.get("color");
+          const typeParam = url.searchParams.get("type");
           const idx = Math.max(0, parseInt(url.searchParams.get("idx") || "0", 10));
           const designId = url.searchParams.get("designId");
           const side = url.searchParams.get("side");
           const widthParam = url.searchParams.get("w") || url.searchParams.get("width");
 
           const cacheKey = productId
-            ? `prod_${productId}_${colorParam ? `col_${encodeURIComponent(colorParam)}_` : ""}${idx}${widthParam ? `_w${widthParam}` : ""}`
+            ? `prod_${productId}_${typeParam ? `t_${typeParam}_` : ""}${colorParam ? `col_${encodeURIComponent(colorParam)}_` : ""}${idx}${widthParam ? `_w${widthParam}` : ""}`
             : designId
               ? `design_${designId}_${side || "default"}${widthParam ? `_w${widthParam}` : ""}`
               : null;
@@ -68,6 +69,7 @@ export const Route = createFileRoute("/api/public/product-image")({
           const url = new URL(request.url);
           const productId = url.searchParams.get("id");
           const colorParam = url.searchParams.get("color");
+          const typeParam = url.searchParams.get("type");
           const idx = Math.max(0, parseInt(url.searchParams.get("idx") || "0", 10));
           const designId = url.searchParams.get("designId");
           const side = url.searchParams.get("side");
@@ -75,7 +77,7 @@ export const Route = createFileRoute("/api/public/product-image")({
           const widthParam = url.searchParams.get("w") || url.searchParams.get("width");
 
           const cacheKey = productId
-            ? `prod_${productId}_${colorParam ? `col_${encodeURIComponent(colorParam)}_` : ""}${idx}${widthParam ? `_w${widthParam}` : ""}`
+            ? `prod_${productId}_${typeParam ? `t_${typeParam}_` : ""}${colorParam ? `col_${encodeURIComponent(colorParam)}_` : ""}${idx}${widthParam ? `_w${widthParam}` : ""}`
             : designId
               ? `design_${designId}_${side || "default"}${widthParam ? `_w${widthParam}` : ""}`
               : rawPath
@@ -109,7 +111,25 @@ export const Route = createFileRoute("/api/public/product-image")({
           const sql = getSql();
           let dataUrl: string | null = null;
 
-          if (productId) {
+          if (productId && typeParam === "front") {
+            const rows = await sql`
+              SELECT front_showcase_image FROM products WHERE id::text = ${productId} LIMIT 1
+            `;
+            dataUrl = rows?.[0]?.front_showcase_image || null;
+          } else if (productId && typeParam === "back") {
+            const rows = await sql`
+              SELECT back_showcase_image FROM products WHERE id::text = ${productId} LIMIT 1
+            `;
+            dataUrl = rows?.[0]?.back_showcase_image || null;
+          } else if (productId && typeParam === "highlight") {
+            const rows = await sql`
+              SELECT image_url FROM product_highlights
+              WHERE product_id::text = ${productId} AND (is_active = 1 OR is_active = true OR is_active IS NULL)
+              ORDER BY display_order ASC, created_at ASC
+              LIMIT 1 OFFSET ${idx}
+            `;
+            dataUrl = rows?.[0]?.image_url || null;
+          } else if (productId) {
             const rows = await sql`
               SELECT images, color_variants FROM products WHERE id::text = ${productId} LIMIT 1
             `;

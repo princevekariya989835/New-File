@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "@tanstack/react-router";
 import {
   Menu,
@@ -15,9 +15,12 @@ import {
   ShoppingBag,
 } from "lucide-react";
 import { CartDrawer } from "./cart-drawer";
-import { SearchDialog } from "./search-dialog";
 import { MobileNavDrawer } from "./mobile-nav-drawer";
 import { AnnouncementBar } from "./announcement-bar";
+
+const SearchDialog = lazy(() =>
+  import("./search-dialog").then((m) => ({ default: m.SearchDialog })),
+);
 import { useCartStore } from "@/stores/cart-store";
 import { useAuth } from "@/hooks/use-auth";
 import { hasAdminPanelAccess } from "@/lib/auth.types";
@@ -138,7 +141,11 @@ export function SiteHeader({ customConfig }: { customConfig?: WebsiteConfig }) {
           <AnnouncementBar config={config?.announcement || (config as any)?.announcementBar} />
         </div>
       )}
-      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+      {searchOpen && (
+        <Suspense fallback={null}>
+          <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+        </Suspense>
+      )}
 
       {/* Dedicated Mobile Checkout Header (approx 64px, mobile-only, solid dark #111111 for high logo contrast) */}
       {isCheckoutPage && (

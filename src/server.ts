@@ -2,7 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
-import { setCloudflareEnv, setCloudflareExecutionCtx } from "./lib/db";
+import { runWithCloudflareContext } from "./lib/db";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -12,9 +12,12 @@ let serverEntryPromise: Promise<ServerEntry> | undefined;
 
 async function getServerEntry(): Promise<ServerEntry> {
   if (!serverEntryPromise) {
-    serverEntryPromise = import("@tanstack/react-start/server-entry").then(
-      (m) => (m.default ?? m) as ServerEntry,
-    );
+    serverEntryPromise = import("@tanstack/react-start/server-entry")
+      .then((m) => (m.default ?? m) as ServerEntry)
+      .catch((err) => {
+        serverEntryPromise = undefined;
+        throw err;
+      });
   }
   return serverEntryPromise;
 }
@@ -171,62 +174,62 @@ export default {
             : typeof (request as any)?.waitUntil === "function"
               ? { waitUntil: (p: Promise<unknown>) => (request as any).waitUntil(p) }
               : (request as any)?.ctx || (request as any)?.context || ctx;
-      setCloudflareEnv(resolvedEnv);
-      setCloudflareExecutionCtx(resolvedCtx);
 
-      // SEO & Canonical URL Normalization (HTTP 301 Permanent Redirects)
-      if (request.method === "GET") {
-        const url = new URL(request.url);
+      return await runWithCloudflareContext(resolvedEnv, resolvedCtx, async () => {
+        // SEO & Canonical URL Normalization (HTTP 301 Permanent Redirects)
+        if (request.method === "GET") {
+          const url = new URL(request.url);
 
-        // 1. Normalize www -> apex domain
-        if (url.hostname === "www.riotous.store") {
-          url.hostname = "riotous.store";
-          return Response.redirect(url.toString(), 301);
+          // 1. Normalize www -> apex domain
+          if (url.hostname === "www.riotous.store") {
+            url.hostname = "riotous.store";
+            return Response.redirect(url.toString(), 301);
+          }
+
+          const pathname = url.pathname;
+
+          // 2. Redirect standard catalog aliases to canonical /shop
+          if (
+            pathname === "/products" ||
+            pathname === "/products/" ||
+            pathname === "/collections" ||
+            pathname === "/collections/" ||
+            pathname === "/catalog" ||
+            pathname === "/catalog/" ||
+            pathname === "/product" ||
+            pathname === "/product/"
+          ) {
+            const target = new URL("/shop", url.origin);
+            target.search = url.search;
+            return Response.redirect(target.toString(), 301);
+          }
+
+          // 3. Normalize auth aliases to /auth with HTTP 301
+          if (pathname === "/login" || pathname === "/login/") {
+            const target = new URL("/auth", url.origin);
+            target.search = url.search || "?mode=signin";
+            return Response.redirect(target.toString(), 301);
+          }
+          if (pathname === "/signup" || pathname === "/signup/") {
+            const target = new URL("/auth", url.origin);
+            target.search = url.search || "?mode=signup";
+            return Response.redirect(target.toString(), 301);
+          }
+
+          // 4. Trailing slash normalization: /shop/ -> /shop (301 Permanent)
+          if (pathname.length > 1 && pathname.endsWith("/") && !pathname.includes(".")) {
+            const cleanPath = pathname.replace(/\/+$/, "");
+            const target = new URL(cleanPath, url.origin);
+            target.search = url.search;
+            return Response.redirect(target.toString(), 301);
+          }
         }
 
-        const pathname = url.pathname;
-
-        // 2. Redirect standard catalog aliases to canonical /shop
-        if (
-          pathname === "/products" ||
-          pathname === "/products/" ||
-          pathname === "/collections" ||
-          pathname === "/collections/" ||
-          pathname === "/catalog" ||
-          pathname === "/catalog/" ||
-          pathname === "/product" ||
-          pathname === "/product/"
-        ) {
-          const target = new URL("/shop", url.origin);
-          target.search = url.search;
-          return Response.redirect(target.toString(), 301);
-        }
-
-        // 3. Normalize auth aliases to /auth with HTTP 301
-        if (pathname === "/login" || pathname === "/login/") {
-          const target = new URL("/auth", url.origin);
-          target.search = url.search || "?mode=signin";
-          return Response.redirect(target.toString(), 301);
-        }
-        if (pathname === "/signup" || pathname === "/signup/") {
-          const target = new URL("/auth", url.origin);
-          target.search = url.search || "?mode=signup";
-          return Response.redirect(target.toString(), 301);
-        }
-
-        // 4. Trailing slash normalization: /shop/ -> /shop (301 Permanent)
-        if (pathname.length > 1 && pathname.endsWith("/") && !pathname.includes(".")) {
-          const cleanPath = pathname.replace(/\/+$/, "");
-          const target = new URL(cleanPath, url.origin);
-          target.search = url.search;
-          return Response.redirect(target.toString(), 301);
-        }
-      }
-
-      const handler = await getServerEntry();
-      const response = await handler.fetch(request, resolvedEnv, resolvedCtx);
-      const normalized = await normalizeCatastrophicSsrResponse(response);
-      return applySecurityHeaders(normalized, request);
+        const handler = await getServerEntry();
+        const response = await handler.fetch(request, resolvedEnv, resolvedCtx);
+        const normalized = await normalizeCatastrophicSsrResponse(response);
+        return applySecurityHeaders(normalized, request);
+      });
     } catch (error) {
       console.error(error);
       const errRes = new Response(renderErrorPage(), {

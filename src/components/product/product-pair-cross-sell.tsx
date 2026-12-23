@@ -5,6 +5,7 @@ import { Layers, ShoppingBag, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { getBundlesForProduct, type ProductBundlePublic } from "@/lib/bundles.functions";
 import { makeVariantId } from "@/lib/catalog";
+import { useProductLinkHandlers } from "@/lib/product-navigation";
 import { useCartStore } from "@/stores/cart-store";
 
 interface ProductPairCrossSellProps {
@@ -44,6 +45,7 @@ export function ProductPairCrossSell({
     (primaryBundle.topProductId === productId || primaryBundle.topProduct.handle === productHandle);
 
   const [companionSize, setCompanionSize] = useState("30");
+  const companionLinkHandlers = useProductLinkHandlers(companion?.handle || "");
 
   useEffect(() => {
     if (companion) {
@@ -135,6 +137,7 @@ export function ProductPairCrossSell({
         <Link
           to="/product/$handle"
           params={{ handle: companion.handle }}
+          {...companionLinkHandlers}
           className="h-20 w-16 shrink-0 overflow-hidden rounded-lg bg-zinc-950 block"
         >
           <img
@@ -148,6 +151,7 @@ export function ProductPairCrossSell({
           <Link
             to="/product/$handle"
             params={{ handle: companion.handle }}
+            {...companionLinkHandlers}
             className="block text-sm font-bold uppercase tracking-tight text-[#111111] hover:text-[#ED171F] transition-colors truncate"
           >
             {companion.title}

@@ -83,8 +83,12 @@ import { Route as ApiBrevoDiagnosticRouteImport } from './routes/api/brevo.diagn
 import { Route as ApiInvoicesOrderIdRouteImport } from './routes/api/invoices.$orderId'
 import { Route as ApiMediaIdRouteImport } from './routes/api/media.$id'
 import { Route as ApiMediaUploadRouteImport } from './routes/api/media.upload'
+import { Route as ApiPublicProductRouteImport } from './routes/api/public/product'
+import { Route as ApiPublicProductCouponsRouteImport } from './routes/api/public/product-coupons'
 import { Route as ApiPublicProductImageRouteImport } from './routes/api/public/product-image'
+import { Route as ApiPublicRelatedProductsRouteImport } from './routes/api/public/related-products'
 import { Route as ApiPublicReviewImageRouteImport } from './routes/api/public/review-image'
+import { Route as ApiPublicReviewsRouteImport } from './routes/api/public/reviews'
 import { Route as ApiRazorpayWebhookRouteImport } from './routes/api/razorpay.webhook'
 import { Route as ApiStorefrontContentRouteImport } from './routes/api/storefront/content'
 import { Route as ApiStorefrontNavigationRouteImport } from './routes/api/storefront/navigation'
@@ -551,14 +555,35 @@ const ApiMediaUploadRoute = ApiMediaUploadRouteImport.update({
   path: '/api/media/upload',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicProductRoute = ApiPublicProductRouteImport.update({
+  id: '/api/public/product',
+  path: '/api/public/product',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicProductCouponsRoute = ApiPublicProductCouponsRouteImport.update({
+  id: '/api/public/product-coupons',
+  path: '/api/public/product-coupons',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicProductImageRoute = ApiPublicProductImageRouteImport.update({
   id: '/api/public/product-image',
   path: '/api/public/product-image',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicRelatedProductsRoute =
+  ApiPublicRelatedProductsRouteImport.update({
+    id: '/api/public/related-products',
+    path: '/api/public/related-products',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicReviewImageRoute = ApiPublicReviewImageRouteImport.update({
   id: '/api/public/review-image',
   path: '/api/public/review-image',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicReviewsRoute = ApiPublicReviewsRouteImport.update({
+  id: '/api/public/reviews',
+  path: '/api/public/reviews',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiRazorpayWebhookRoute = ApiRazorpayWebhookRouteImport.update({
@@ -685,8 +710,12 @@ export interface FileRoutesByFullPath {
   '/api/invoices/$orderId': typeof ApiInvoicesOrderIdRoute
   '/api/media/$id': typeof ApiMediaIdRoute
   '/api/media/upload': typeof ApiMediaUploadRoute
+  '/api/public/product': typeof ApiPublicProductRoute
+  '/api/public/product-coupons': typeof ApiPublicProductCouponsRoute
   '/api/public/product-image': typeof ApiPublicProductImageRoute
+  '/api/public/related-products': typeof ApiPublicRelatedProductsRoute
   '/api/public/review-image': typeof ApiPublicReviewImageRoute
+  '/api/public/reviews': typeof ApiPublicReviewsRoute
   '/api/razorpay/webhook': typeof ApiRazorpayWebhookRoute
   '/api/storefront/content': typeof ApiStorefrontContentRoute
   '/api/storefront/navigation': typeof ApiStorefrontNavigationRoute
@@ -770,8 +799,12 @@ export interface FileRoutesByTo {
   '/api/invoices/$orderId': typeof ApiInvoicesOrderIdRoute
   '/api/media/$id': typeof ApiMediaIdRoute
   '/api/media/upload': typeof ApiMediaUploadRoute
+  '/api/public/product': typeof ApiPublicProductRoute
+  '/api/public/product-coupons': typeof ApiPublicProductCouponsRoute
   '/api/public/product-image': typeof ApiPublicProductImageRoute
+  '/api/public/related-products': typeof ApiPublicRelatedProductsRoute
   '/api/public/review-image': typeof ApiPublicReviewImageRoute
+  '/api/public/reviews': typeof ApiPublicReviewsRoute
   '/api/razorpay/webhook': typeof ApiRazorpayWebhookRoute
   '/api/storefront/content': typeof ApiStorefrontContentRoute
   '/api/storefront/navigation': typeof ApiStorefrontNavigationRoute
@@ -858,8 +891,12 @@ export interface FileRoutesById {
   '/api/invoices/$orderId': typeof ApiInvoicesOrderIdRoute
   '/api/media/$id': typeof ApiMediaIdRoute
   '/api/media/upload': typeof ApiMediaUploadRoute
+  '/api/public/product': typeof ApiPublicProductRoute
+  '/api/public/product-coupons': typeof ApiPublicProductCouponsRoute
   '/api/public/product-image': typeof ApiPublicProductImageRoute
+  '/api/public/related-products': typeof ApiPublicRelatedProductsRoute
   '/api/public/review-image': typeof ApiPublicReviewImageRoute
+  '/api/public/reviews': typeof ApiPublicReviewsRoute
   '/api/razorpay/webhook': typeof ApiRazorpayWebhookRoute
   '/api/storefront/content': typeof ApiStorefrontContentRoute
   '/api/storefront/navigation': typeof ApiStorefrontNavigationRoute
@@ -946,8 +983,12 @@ export interface FileRouteTypes {
     | '/api/invoices/$orderId'
     | '/api/media/$id'
     | '/api/media/upload'
+    | '/api/public/product'
+    | '/api/public/product-coupons'
     | '/api/public/product-image'
+    | '/api/public/related-products'
     | '/api/public/review-image'
+    | '/api/public/reviews'
     | '/api/razorpay/webhook'
     | '/api/storefront/content'
     | '/api/storefront/navigation'
@@ -1031,8 +1072,12 @@ export interface FileRouteTypes {
     | '/api/invoices/$orderId'
     | '/api/media/$id'
     | '/api/media/upload'
+    | '/api/public/product'
+    | '/api/public/product-coupons'
     | '/api/public/product-image'
+    | '/api/public/related-products'
     | '/api/public/review-image'
+    | '/api/public/reviews'
     | '/api/razorpay/webhook'
     | '/api/storefront/content'
     | '/api/storefront/navigation'
@@ -1118,8 +1163,12 @@ export interface FileRouteTypes {
     | '/api/invoices/$orderId'
     | '/api/media/$id'
     | '/api/media/upload'
+    | '/api/public/product'
+    | '/api/public/product-coupons'
     | '/api/public/product-image'
+    | '/api/public/related-products'
     | '/api/public/review-image'
+    | '/api/public/reviews'
     | '/api/razorpay/webhook'
     | '/api/storefront/content'
     | '/api/storefront/navigation'
@@ -1172,8 +1221,12 @@ export interface RootRouteChildren {
   ApiInvoicesOrderIdRoute: typeof ApiInvoicesOrderIdRoute
   ApiMediaIdRoute: typeof ApiMediaIdRoute
   ApiMediaUploadRoute: typeof ApiMediaUploadRoute
+  ApiPublicProductRoute: typeof ApiPublicProductRoute
+  ApiPublicProductCouponsRoute: typeof ApiPublicProductCouponsRoute
   ApiPublicProductImageRoute: typeof ApiPublicProductImageRoute
+  ApiPublicRelatedProductsRoute: typeof ApiPublicRelatedProductsRoute
   ApiPublicReviewImageRoute: typeof ApiPublicReviewImageRoute
+  ApiPublicReviewsRoute: typeof ApiPublicReviewsRoute
   ApiRazorpayWebhookRoute: typeof ApiRazorpayWebhookRoute
   ApiStorefrontContentRoute: typeof ApiStorefrontContentRoute
   ApiStorefrontNavigationRoute: typeof ApiStorefrontNavigationRoute
@@ -1703,6 +1756,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMediaUploadRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/product': {
+      id: '/api/public/product'
+      path: '/api/public/product'
+      fullPath: '/api/public/product'
+      preLoaderRoute: typeof ApiPublicProductRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/product-coupons': {
+      id: '/api/public/product-coupons'
+      path: '/api/public/product-coupons'
+      fullPath: '/api/public/product-coupons'
+      preLoaderRoute: typeof ApiPublicProductCouponsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/product-image': {
       id: '/api/public/product-image'
       path: '/api/public/product-image'
@@ -1710,11 +1777,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicProductImageRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/related-products': {
+      id: '/api/public/related-products'
+      path: '/api/public/related-products'
+      fullPath: '/api/public/related-products'
+      preLoaderRoute: typeof ApiPublicRelatedProductsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/review-image': {
       id: '/api/public/review-image'
       path: '/api/public/review-image'
       fullPath: '/api/public/review-image'
       preLoaderRoute: typeof ApiPublicReviewImageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/reviews': {
+      id: '/api/public/reviews'
+      path: '/api/public/reviews'
+      fullPath: '/api/public/reviews'
+      preLoaderRoute: typeof ApiPublicReviewsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/razorpay/webhook': {
@@ -1956,8 +2037,12 @@ const rootRouteChildren: RootRouteChildren = {
   ApiInvoicesOrderIdRoute: ApiInvoicesOrderIdRoute,
   ApiMediaIdRoute: ApiMediaIdRoute,
   ApiMediaUploadRoute: ApiMediaUploadRoute,
+  ApiPublicProductRoute: ApiPublicProductRoute,
+  ApiPublicProductCouponsRoute: ApiPublicProductCouponsRoute,
   ApiPublicProductImageRoute: ApiPublicProductImageRoute,
+  ApiPublicRelatedProductsRoute: ApiPublicRelatedProductsRoute,
   ApiPublicReviewImageRoute: ApiPublicReviewImageRoute,
+  ApiPublicReviewsRoute: ApiPublicReviewsRoute,
   ApiRazorpayWebhookRoute: ApiRazorpayWebhookRoute,
   ApiStorefrontContentRoute: ApiStorefrontContentRoute,
   ApiStorefrontNavigationRoute: ApiStorefrontNavigationRoute,

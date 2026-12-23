@@ -111,14 +111,24 @@ export function ProductGallery({
     }
   }, [safeActiveIndex]);
 
+  const toResizedUrl = (url: string, width: number) =>
+    url.startsWith("/api/public/product-image") && !url.includes("&w=")
+      ? `${url}&w=${width}`
+      : url;
+
+  const mainSrcSet =
+    currentImage?.url && currentImage.url.startsWith("/api/public/product-image")
+      ? `${toResizedUrl(currentImage.url, 600)} 600w, ${toResizedUrl(currentImage.url, 1000)} 1000w`
+      : undefined;
+
   return (
     <>
       <div className="flex flex-col md:flex-row gap-4 lg:gap-5 md:sticky md:top-24 md:self-start select-none">
-        {/* DESKTOP VERTICAL THUMBNAIL RAIL (Approved layout: left rail on desktop) */}
+        {/* RESPONSIVE THUMBNAIL RAIL (Single DOM rail: horizontal bottom on mobile, vertical left on desktop) */}
         {images.length > 1 && (
           <div
             ref={thumbRailRef}
-            className="hidden md:flex md:flex-col gap-3 max-h-[calc(100vh-14rem)] overflow-y-auto scrollbar-none py-1 pr-1 w-20 lg:w-22 shrink-0 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="order-2 md:order-1 flex flex-row md:flex-col gap-2.5 md:gap-3 overflow-x-auto md:overflow-y-auto md:overflow-x-hidden pb-1 pt-1 md:py-1 md:pr-1 md:max-h-[calc(100vh-14rem)] md:w-20 lg:w-22 shrink-0 scrollbar-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             aria-label="Product thumbnails"
           >
             {images.map((img, idx) => {
@@ -130,18 +140,19 @@ export function ProductGallery({
                   onClick={() => onSelectImage(idx)}
                   aria-label={`Select product image ${idx + 1} of ${images.length}`}
                   aria-current={isActive ? "true" : undefined}
-                  className={`group relative aspect-[4/5] w-full shrink-0 overflow-hidden rounded-xl border-2 transition-all duration-200 cursor-pointer ${
+                  className={`group relative h-16 w-16 md:h-auto md:w-full md:aspect-[4/5] shrink-0 overflow-hidden rounded-xl border-2 transition-all duration-200 cursor-pointer ${
                     isActive
                       ? "border-brand-red ring-1 ring-brand-red shadow-xs"
                       : "border-border/70 hover:border-foreground/40 opacity-75 hover:opacity-100"
                   } bg-[#F6F5F2] dark:bg-card/50`}
                 >
                   <img
-                    src={img.node.url}
+                    src={toResizedUrl(img.node.url, 180)}
                     alt={img.node.altText ?? `${productTitle} thumbnail ${idx + 1}`}
                     width={88}
                     height={110}
                     loading="lazy"
+                    fetchPriority="low"
                     decoding="async"
                     className="h-full w-full object-contain p-1 transition-transform duration-300 group-hover:scale-105"
                     onError={(e) => {
@@ -155,7 +166,7 @@ export function ProductGallery({
         )}
 
         {/* MAIN IMAGE PANEL */}
-        <div className="relative flex-1">
+        <div className="order-1 md:order-2 relative flex-1 min-w-0">
           <div
             className="group relative aspect-[4/5] w-full overflow-hidden rounded-2xl md:rounded-3xl bg-[#F6F5F2] dark:bg-card/40 border border-border/60 shadow-xs"
             onTouchStart={onTouchStart}
@@ -177,6 +188,8 @@ export function ProductGallery({
                 <img
                   key={currentImage.url}
                   src={currentImage.url}
+                  srcSet={mainSrcSet}
+                  sizes={mainSrcSet ? "(max-width: 1024px) 100vw, 48vw" : undefined}
                   alt={currentImage.altText ?? productTitle}
                   width={800}
                   height={1000}
@@ -247,40 +260,6 @@ export function ProductGallery({
             )}
           </div>
 
-          {/* MOBILE HORIZONTAL THUMBNAIL RAIL (Below main image on narrow viewports) */}
-          {images.length > 1 && (
-            <div className="flex md:hidden gap-2.5 overflow-x-auto pb-1 pt-3 scrollbar-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {images.map((img, idx) => {
-                const isActive = safeActiveIndex === idx;
-                return (
-                  <button
-                    key={`${img.node.url}-mobile-${idx}`}
-                    type="button"
-                    onClick={() => onSelectImage(idx)}
-                    aria-label={`View image ${idx + 1}`}
-                    className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 transition-all cursor-pointer ${
-                      isActive
-                        ? "border-brand-red ring-2 ring-brand-red/20 scale-105"
-                        : "border-border/70 opacity-70 hover:opacity-100"
-                    } bg-[#F6F5F2] dark:bg-card/50`}
-                  >
-                    <img
-                      src={img.node.url}
-                      alt={`${productTitle} thumb ${idx + 1}`}
-                      width={64}
-                      height={64}
-                      loading="lazy"
-                      className="h-full w-full object-contain p-1"
-                      onError={(e) => {
-                        e.currentTarget.src = "/placeholder-tee.jpg";
-                      }}
-                    />
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
           {/* DEDICATED FRONT / BACK SHOWCASE SECTION (Admin-Controlled & Independent of Gallery) */}
           {(() => {
             const hasFront = Boolean(frontShowcaseImage?.trim());
@@ -312,8 +291,12 @@ export function ProductGallery({
                     className="group relative aspect-[16/10] sm:aspect-[16/9] overflow-hidden bg-[#F6F5F2] dark:bg-card/40 cursor-pointer"
                   >
                     <img
-                      src={frontShowcaseImage!}
+                      src={toResizedUrl(frontShowcaseImage!, 800)}
                       alt={`${productTitle} - ${frontTitle}`}
+                      width={600}
+                      height={360}
+                      loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
                       onError={(e) => {
                         e.currentTarget.src = "/placeholder-tee.jpg";
@@ -337,8 +320,12 @@ export function ProductGallery({
                     className="group relative aspect-[16/10] sm:aspect-[16/9] overflow-hidden bg-[#F6F5F2] dark:bg-card/40 cursor-pointer"
                   >
                     <img
-                      src={backShowcaseImage!}
+                      src={toResizedUrl(backShowcaseImage!, 800)}
                       alt={`${productTitle} - ${backTitle}`}
+                      width={600}
+                      height={360}
+                      loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
                       onError={(e) => {
                         e.currentTarget.src = "/placeholder-tee.jpg";

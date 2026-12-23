@@ -57,6 +57,39 @@ export default defineConfig({
       "class-variance-authority",
     ],
   },
+  environments: {
+    client: {
+      build: {
+        rollupOptions: {
+          output: {
+            manualChunks(id) {
+              if (!id.includes("node_modules")) {
+                return undefined;
+              }
+              if (id.includes("fabric")) return "vendor-fabric";
+              if (id.includes("recharts") || id.includes("d3-") || id.includes("lodash")) {
+                return "vendor-charts";
+              }
+              if (id.includes("xlsx")) return "vendor-xlsx";
+              if (id.includes("lucide-react")) return "vendor-icons";
+              if (id.includes("@radix-ui")) return "vendor-radix";
+              if (id.includes("@tanstack/")) return "vendor-tanstack";
+              if (
+                id.includes("/react/") ||
+                id.includes("/react-dom/") ||
+                id.includes("\\react\\") ||
+                id.includes("\\react-dom\\") ||
+                id.includes("scheduler")
+              ) {
+                return "vendor-react";
+              }
+              return undefined;
+            },
+          },
+        },
+      },
+    },
+  },
   build: {
     rollupOptions: {},
   },
@@ -85,7 +118,12 @@ export default defineConfig({
         "/_server/**": { headers: { "cache-control": "no-store, no-cache, must-revalidate, max-age=0" } },
         "/_serverFn/**": { headers: { "cache-control": "no-store, no-cache, must-revalidate, max-age=0" } },
         "/api/media/**": { headers: { "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } },
-        "/api/public/**": { headers: { "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } },
+        "/api/public/product-image": { headers: { "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } },
+        "/api/public/review-image": { headers: { "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } },
+        "/api/public/product": { headers: { "cache-control": "public, max-age=30, s-maxage=120, stale-while-revalidate=300", "x-content-type-options": "nosniff" } },
+        "/api/public/related-products": { headers: { "cache-control": "public, max-age=60, s-maxage=180, stale-while-revalidate=600", "x-content-type-options": "nosniff" } },
+        "/api/public/product-coupons": { headers: { "cache-control": "public, max-age=30, s-maxage=60, stale-while-revalidate=300", "x-content-type-options": "nosniff" } },
+        "/api/public/reviews": { headers: { "cache-control": "public, max-age=60, s-maxage=120, stale-while-revalidate=300", "x-content-type-options": "nosniff" } },
         "/api/**": { headers: { "cache-control": "no-store, no-cache, must-revalidate, max-age=0" } },
       },
     }),

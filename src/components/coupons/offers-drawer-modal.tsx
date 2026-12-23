@@ -343,13 +343,13 @@ export function OffersDrawerModal({
 
         <div className="flex items-center justify-between gap-3 border-b border-neutral-200 px-4 py-3 sm:px-5">
           <div className="min-w-0">
-            <h1
+            <h2
               id="offers-modal-heading"
               className="flex items-center gap-2 text-base font-extrabold text-neutral-900"
             >
               <Tag className="h-4 w-4 text-[#16A34A] shrink-0" aria-hidden="true" />
               <span>Available Offers</span>
-            </h1>
+            </h2>
             <p className="text-xs text-neutral-500 mt-0.5">{subtitle}</p>
           </div>
           <button

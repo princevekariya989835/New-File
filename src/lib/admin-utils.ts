@@ -458,14 +458,17 @@ export function normalizeProductInput(d: ProductInput) {
   const rawMeasurements = Array.isArray(d.sizeMeasurements) ? d.sizeMeasurements : [];
   const sizeMeasurements = rawMeasurements
     .filter((m) => m && typeof m === "object" && String(m.size ?? "").trim().length > 0)
-    .map((m) => ({
-      size: String(m.size).trim().toUpperCase(),
-      chest: m.chest !== undefined && m.chest !== null ? String(m.chest).trim() : "",
-      shoulder: m.shoulder !== undefined && m.shoulder !== null ? String(m.shoulder).trim() : "",
-      length: m.length !== undefined && m.length !== null ? String(m.length).trim() : "",
-      sleeve: m.sleeve !== undefined && m.sleeve !== null ? String(m.sleeve).trim() : "",
-      toFitChest: m.toFitChest !== undefined && m.toFitChest !== null ? String(m.toFitChest).trim() : undefined,
-    }));
+    .map((m) => {
+      const toFit = m.toFitChest !== undefined && m.toFitChest !== null ? String(m.toFitChest).trim() : "";
+      return {
+        size: String(m.size).trim().toUpperCase(),
+        chest: m.chest !== undefined && m.chest !== null ? String(m.chest).trim() : "",
+        shoulder: m.shoulder !== undefined && m.shoulder !== null ? String(m.shoulder).trim() : "",
+        length: m.length !== undefined && m.length !== null ? String(m.length).trim() : "",
+        sleeve: m.sleeve !== undefined && m.sleeve !== null ? String(m.sleeve).trim() : "",
+        ...(toFit ? { toFitChest: toFit } : {}),
+      };
+    });
 
   // Sanitize color variants
   const rawColorVariants = Array.isArray(d.colorVariants) ? d.colorVariants : [];

@@ -4,6 +4,39 @@ This document tracks completed engineering tasks, the files modified, verificati
 
 ---
 
+## Task 32: Update Storefront & Admin Garment Size Chart (`XS–XXL`)
+- **Date**: 2026-12-23
+- **Objective**: Update the RIOTOUS garment size chart across product pages, modals, fallback data, Admin measurement presets, and D1 database records to the new `XS–XXL` (`Chest`, `Length`, `Shoulder`, `Sleeve Length` in inches) specification matching the uploaded chart while preserving Denim waist/inseam guides.
+- **Files Created**:
+  - `src/components/product/garment-size-chart-table.tsx`
+  - `migrations/0020_update_tee_size_chart.sql`
+- **Files Modified**:
+  - `src/lib/fallback-products.ts`, `src/lib/catalog.ts`, `src/lib/admin-utils.ts`
+  - `src/components/product/product-size-guide-modal.tsx`, `src/components/product/product-info-sections.tsx`, `src/components/admin/product-details-editor.tsx`
+  - `docs/DATABASE_MIGRATIONS.md`, `docs/CHANGELOG.md`, `docs/TASK_HISTORY.md`
+- **Verification**: Executed `migrations/0020_update_tee_size_chart.sql` against local persisted D1, ran `npx tsc --noEmit`, ESLint (`--rule 'prettier/prettier: off'`), and `npm run build`, and verified rendered size chart desktop/mobile presentation in headless Microsoft Edge against `wrangler dev --local`.
+
+---
+
+## Task 31: Fix Admin Orders Cross-Request Promise Error & Optimize Product Detail Page Speed
+- **Date**: 2026-12-18
+- **Objective**: Eliminate Cloudflare Workers `handle_cross_request_promise_resolution` failures on `/admin/orders` while preserving active/deleted order workflows and statistics, and cut Product Detail Page (`/product/:handle`) cold load, navigation latency, D1 query work, and client bundle waterfall across desktop and mobile.
+- **Files Created**:
+  - `migrations/0019_product_page_indexes.sql`
+  - `src/lib/product-navigation.ts`
+  - `src/routes/api/public/product.ts`
+  - `src/routes/api/public/related-products.ts`
+  - `src/routes/api/public/product-coupons.ts`
+  - `src/routes/api/public/reviews.ts`
+- **Files Modified**:
+  - `src/lib/db.ts`, `src/server.ts`, `src/lib/reviews-seed.ts`, `src/lib/catalog.ts`, `src/lib/coupons.functions.ts`, `src/lib/recommendations.functions.ts`, `src/lib/admin.functions.ts`, `src/lib/reviews.functions.ts`, `src/lib/catalog-sync.ts`
+  - `src/routes/api/public/product-image.tsx`, `src/routes/product.$handle.tsx`, `src/routes/__root.tsx`, `vite.config.ts`
+  - `src/components/product/product-gallery.tsx`, `src/components/product/product-recommendations.tsx`, `src/components/product/product-available-coupons.tsx`, `src/components/reviews/product-reviews.tsx`, `src/components/coupons/offers-drawer-modal.tsx`, `src/components/product-card.tsx`, `src/components/denim-product-card.tsx`, `src/components/search-dialog.tsx`, `src/components/site-header.tsx`, `src/components/bag/smart-bag-recommendations.tsx`
+  - `docs/` (`PERFORMANCE_AND_SECURITY.md`, `KNOWN_ISSUES.md`, `DATABASE_MIGRATIONS.md`, `API_REFERENCE.md`, `CHANGELOG.md`, `TASK_HISTORY.md`)
+- **Verification**: Verified via `npm run build`, `npx tsc --noEmit`, ESLint (excluding pre-existing Prettier formatting rules), automated test suites (`test-popup-and-order-delete.ts`, `test-coupons-discovery.ts`, `test-denim-and-bundles.ts`, `test-featured-collections.ts`, `test-auth-security.mjs` 38/38, `test-store-settings.ts`; `test-product-reviews-complete.mjs` passed Tests 1–5 and failed at pre-existing Test 6 offline `mockSql` `JOIN orders`), local D1 migration + `EXPLAIN QUERY PLAN`, 15-request concurrency + abort stress test, and Microsoft Edge CDP before/after benchmarks on `wrangler dev --local`. Pending user execution of `npx wrangler d1 migrations apply riotous-db --remote` against remote production D1.
+
+---
+
 ## Task 30: Complete Zippy Removal, Premium Coupon Popup Customizer, Smart Bag Recommendations & Analytics
 - **Date**: 2026-12-17
 - **Objective**: Remove all Zippyy shipping integrations/secrets/UI across the codebase, upgrade the Automatic Coupon Code Popup with full Admin Content/Appearance/Display customization & real analytics, implement database-backed Smart Shopping Bag Recommendations across `CartDrawer` + dedicated `/bag` page + `/admin/recommendations` with Quick Add & order revenue attribution, and re-verify individual Order Soft Deletion.

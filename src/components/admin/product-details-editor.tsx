@@ -32,7 +32,11 @@ import {
   Gift,
 } from "lucide-react";
 import type { ProductOfferInput } from "@/lib/admin-utils";
-import type { GarmentMeasurement, ManufacturingInfo } from "@/lib/fallback-products";
+import {
+  STANDARD_TEE_SIZE_CHART,
+  type GarmentMeasurement,
+  type ManufacturingInfo,
+} from "@/lib/fallback-products";
 
 export type ProductHighlightItem = {
   id?: string;
@@ -1130,11 +1134,10 @@ export function ProductMeasurementsEditor({
       ...measurements,
       {
         size: customSize || "M",
-        chest: 42,
-        shoulder: 19.5,
-        length: 29,
+        chest: 44,
+        length: 28,
+        shoulder: 21,
         sleeve: 9,
-        toFitChest: 38,
       },
     ]);
   };
@@ -1150,13 +1153,7 @@ export function ProductMeasurementsEditor({
   };
 
   const fillStandardPresets = () => {
-    onChange([
-      { size: "S", chest: 40, shoulder: 18.5, length: 28, sleeve: 8.5, toFitChest: 36 },
-      { size: "M", chest: 42, shoulder: 19.5, length: 29, sleeve: 9, toFitChest: 38 },
-      { size: "L", chest: 44, shoulder: 20.5, length: 30, sleeve: 9.5, toFitChest: 40 },
-      { size: "XL", chest: 46, shoulder: 21.5, length: 31, sleeve: 10, toFitChest: 42 },
-      { size: "XXL", chest: 48, shoulder: 22.5, length: 32, sleeve: 10.5, toFitChest: 44 },
-    ]);
+    onChange(STANDARD_TEE_SIZE_CHART.map((row) => ({ ...row })));
   };
 
   return (
@@ -1171,7 +1168,7 @@ export function ProductMeasurementsEditor({
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Configure product-specific flat garment dimensions in inches (Chest, Shoulder, Length, Sleeve).
+            Configure product-specific flat garment dimensions in inches (Chest, Length, Shoulder, Sleeve Length).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -1182,7 +1179,7 @@ export function ProductMeasurementsEditor({
             onClick={fillStandardPresets}
             className="text-xs"
           >
-            Fill S–XXL Presets
+            Fill XS–XXL Presets
           </Button>
           <Button
             type="button"
@@ -1198,10 +1195,10 @@ export function ProductMeasurementsEditor({
       {measurements.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 p-6 text-center bg-muted/10">
           <p className="text-xs text-muted-foreground mb-3">
-            No product-specific measurements defined. Click "Fill S–XXL Presets" to add standard sizes instantly.
+            No custom measurements set — the storefront automatically displays the standard XS–XXL RIOTOUS Size Chart. Click "Fill XS–XXL Presets" to customize values for this product.
           </p>
           <Button type="button" size="sm" variant="outline" onClick={fillStandardPresets}>
-            Fill Standard Presets
+            Fill XS–XXL Presets
           </Button>
         </div>
       ) : (
@@ -1211,10 +1208,10 @@ export function ProductMeasurementsEditor({
               <tr>
                 <th className="p-2.5">Size</th>
                 <th className="p-2.5">Chest (in)</th>
-                <th className="p-2.5">Shoulder (in)</th>
                 <th className="p-2.5">Length (in)</th>
-                <th className="p-2.5">Sleeve (in)</th>
-                <th className="p-2.5">To Fit Chest (in)</th>
+                <th className="p-2.5">Shoulder (in)</th>
+                <th className="p-2.5">Sleeve Length (in)</th>
+                <th className="p-2.5">To Fit Chest (opt.)</th>
                 <th className="p-2.5 text-right">Actions</th>
               </tr>
             </thead>
@@ -1237,15 +1234,15 @@ export function ProductMeasurementsEditor({
                   </td>
                   <td className="p-2">
                     <Input
-                      value={row.shoulder}
-                      onChange={(e) => updateRow(idx, { shoulder: e.target.value })}
+                      value={row.length}
+                      onChange={(e) => updateRow(idx, { length: e.target.value })}
                       className="h-8 w-20 text-xs"
                     />
                   </td>
                   <td className="p-2">
                     <Input
-                      value={row.length}
-                      onChange={(e) => updateRow(idx, { length: e.target.value })}
+                      value={row.shoulder}
+                      onChange={(e) => updateRow(idx, { shoulder: e.target.value })}
                       className="h-8 w-20 text-xs"
                     />
                   </td>
@@ -1260,7 +1257,7 @@ export function ProductMeasurementsEditor({
                     <Input
                       value={row.toFitChest ?? ""}
                       onChange={(e) => updateRow(idx, { toFitChest: e.target.value })}
-                      placeholder="e.g. 38"
+                      placeholder="optional"
                       className="h-8 w-20 text-xs"
                     />
                   </td>

@@ -674,91 +674,98 @@ export const INITIAL_PRODUCT_REVIEWS: SeedReview[] = [
 ];
 
 let _seededReviews = false;
-let _seedReviewsPromise: Promise<void> | null = null;
 
 export async function seedInitialReviewsIfNeeded(sql: any): Promise<void> {
   if (_seededReviews) return;
-  if (_seedReviewsPromise) return _seedReviewsPromise;
 
-  _seedReviewsPromise = (async () => {
+  // Never cache a request-bound DB Promise across Cloudflare Worker requests.
+  try {
+    // Fast probe first: if sample reviews already exist in a migrated DB, skip redundant DDL/inserts
     try {
-      // 1. Ensure table and columns exist
+      const existingCheck = await sql`SELECT 1 FROM reviews LIMIT 1`;
+      const hasAdminNoteCol = await sql`SELECT name FROM pragma_table_info('reviews') WHERE name = 'is_sample' LIMIT 1`.catch(
+        () => [{ name: "is_sample" }],
+      );
+      if (existingCheck && existingCheck.length > 0 && hasAdminNoteCol && hasAdminNoteCol.length > 0) {
+        _seededReviews = true;
+        return;
+      }
+    } catch {
+      /* proceed to table/seed setup */
+    }
+
+    // 1. Ensure table and columns exist
+    try {
+      await sql`
+        CREATE TABLE IF NOT EXISTS reviews (
+          id TEXT PRIMARY KEY,
+          product_id TEXT NOT NULL,
+          user_id TEXT,
+          author_name TEXT NOT NULL,
+          rating INTEGER NOT NULL DEFAULT 5,
+          title TEXT,
+          content TEXT NOT NULL,
+          is_verified_buyer INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL DEFAULT 'approved',
+          images TEXT NOT NULL DEFAULT '[]',
+          admin_note TEXT,
+          is_sample INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+          updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+      `;
+      await sql`CREATE INDEX IF NOT EXISTS idx_reviews_product_id ON reviews (product_id)`;
+      await sql`CREATE INDEX IF NOT EXISTS idx_reviews_status ON reviews (status)`;
+    } catch {
+      /* non-fatal */
+    }
+
+    // Safe column migration
+    try {
+      await sql`ALTER TABLE reviews ADD COLUMN admin_note TEXT`;
+    } catch {
+      /* already exists */
+    }
+    try {
+      await sql`ALTER TABLE reviews ADD COLUMN is_sample INTEGER DEFAULT 0`;
+    } catch {
+      /* already exists */
+    }
+
+    // 2. Safe individual insert with duplicate prevention
+    for (const r of INITIAL_PRODUCT_REVIEWS) {
       try {
         await sql`
-          CREATE TABLE IF NOT EXISTS reviews (
-            id TEXT PRIMARY KEY,
-            product_id TEXT NOT NULL,
-            user_id TEXT,
-            author_name TEXT NOT NULL,
-            rating INTEGER NOT NULL DEFAULT 5,
-            title TEXT,
-            content TEXT NOT NULL,
-            is_verified_buyer INTEGER NOT NULL DEFAULT 0,
-            status TEXT NOT NULL DEFAULT 'approved',
-            images TEXT NOT NULL DEFAULT '[]',
-            admin_note TEXT,
-            is_sample INTEGER NOT NULL DEFAULT 0,
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-            updated_at TEXT DEFAULT CURRENT_TIMESTAMP
-          )
+          INSERT INTO reviews (
+            id, product_id, user_id, author_name, rating, title, content,
+            is_verified_buyer, status, images, admin_note, is_sample, created_at, updated_at
+          ) VALUES (
+            ${r.id}, ${r.product_id}, ${r.user_id}, ${r.author_name}, ${r.rating}, ${r.title}, ${r.content},
+            ${r.is_verified_buyer ? 1 : 0}, ${r.status}, ${JSON.stringify(r.images)}, ${r.admin_note}, ${r.is_sample ? 1 : 0}, ${r.created_at}, ${r.updated_at}
+          ) ON CONFLICT (id) DO NOTHING;
         `;
-        await sql`CREATE INDEX IF NOT EXISTS idx_reviews_product_id ON reviews (product_id)`;
-        await sql`CREATE INDEX IF NOT EXISTS idx_reviews_status ON reviews (status)`;
       } catch {
-        /* non-fatal */
-      }
-
-      // Safe column migration
-      try {
-        await sql`ALTER TABLE reviews ADD COLUMN admin_note TEXT`;
-      } catch {
-        /* already exists */
-      }
-      try {
-        await sql`ALTER TABLE reviews ADD COLUMN is_sample INTEGER DEFAULT 0`;
-      } catch {
-        /* already exists */
-      }
-
-      // 2. Safe batch/individual insert with duplicate prevention
-      for (const r of INITIAL_PRODUCT_REVIEWS) {
         try {
-          await sql`
-            INSERT INTO reviews (
-              id, product_id, user_id, author_name, rating, title, content,
-              is_verified_buyer, status, images, admin_note, is_sample, created_at, updated_at
-            ) VALUES (
-              ${r.id}, ${r.product_id}, ${r.user_id}, ${r.author_name}, ${r.rating}, ${r.title}, ${r.content},
-              ${r.is_verified_buyer ? 1 : 0}, ${r.status}, ${JSON.stringify(r.images)}, ${r.admin_note}, ${r.is_sample ? 1 : 0}, ${r.created_at}, ${r.updated_at}
-            ) ON CONFLICT (id) DO NOTHING;
-          `;
-        } catch {
-          try {
-            const existing = await sql`SELECT id FROM reviews WHERE id = ${r.id} LIMIT 1`;
-            if (!existing || existing.length === 0) {
-              await sql`
-                INSERT INTO reviews (
-                  id, product_id, user_id, author_name, rating, title, content,
-                  is_verified_buyer, status, images, admin_note, is_sample, created_at, updated_at
-                ) VALUES (
-                  ${r.id}, ${r.product_id}, ${r.user_id}, ${r.author_name}, ${r.rating}, ${r.title}, ${r.content},
-                  ${r.is_verified_buyer ? 1 : 0}, ${r.status}, ${JSON.stringify(r.images)}, ${r.admin_note}, ${r.is_sample ? 1 : 0}, ${r.created_at}, ${r.updated_at}
-                );
-              `;
-            }
-          } catch {
-            /* ignore individual duplicate or format error */
+          const existing = await sql`SELECT id FROM reviews WHERE id = ${r.id} LIMIT 1`;
+          if (!existing || existing.length === 0) {
+            await sql`
+              INSERT INTO reviews (
+                id, product_id, user_id, author_name, rating, title, content,
+                is_verified_buyer, status, images, admin_note, is_sample, created_at, updated_at
+              ) VALUES (
+                ${r.id}, ${r.product_id}, ${r.user_id}, ${r.author_name}, ${r.rating}, ${r.title}, ${r.content},
+                ${r.is_verified_buyer ? 1 : 0}, ${r.status}, ${JSON.stringify(r.images)}, ${r.admin_note}, ${r.is_sample ? 1 : 0}, ${r.created_at}, ${r.updated_at}
+              );
+            `;
           }
+        } catch {
+          /* ignore individual duplicate or format error */
         }
       }
-
-      _seededReviews = true;
-    } catch (err) {
-      console.warn("[seedInitialReviewsIfNeeded] warning:", err);
-    } finally {
-      _seedReviewsPromise = null;
     }
-  })();
 
-  return _seedReviewsPromise;
+    _seededReviews = true;
+  } catch (err) {
+    console.warn("[seedInitialReviewsIfNeeded] warning:", err);
+  }
 }

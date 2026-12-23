@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { logServerSyncEvent } from "@/lib/server-logger";
 import {
   FALLBACK_PRODUCTS,
+  STANDARD_TEE_SIZE_CHART,
   type ProductRow,
   type VariantRow,
   type ProductHighlightRow,
@@ -15,6 +16,7 @@ import {
 
 export {
   FALLBACK_PRODUCTS,
+  STANDARD_TEE_SIZE_CHART,
   type ProductRow,
   type VariantRow,
   type ProductHighlightRow,
@@ -276,7 +278,14 @@ export function toCatalogProduct(row: ProductRow, isListing = false): CatalogPro
           ...(color ? [{ name: "Color", value: color }] : []),
         ],
         image: isListing ? null : (variantImages[0] ?? null),
-        images: isListing ? undefined : variantImages,
+        // Avoid duplicating full image arrays across every Size x Color permutation;
+        // ProductGallery resolves from colorVariants / product.images.edges, and only
+        // uses variant.images if a specific variant row carries unique image overrides.
+        images: isListing
+          ? undefined
+          : matchedCv || (match?.image_url && variantImages[0]?.url !== optimizedImages[0])
+            ? variantImages.slice(0, 1)
+            : undefined,
         color: variantColor,
         size: size || match?.size || null,
         sku: match?.sku ?? null,
@@ -463,10 +472,22 @@ export function toCatalogProduct(row: ProductRow, isListing = false): CatalogPro
         })),
       },
       variants: { edges: variants.map((node) => ({ node })) },
-      colorVariants,
+      colorVariants: isListing
+        ? colorVariants.map((cv) => ({ id: cv.id, name: cv.name, hex: cv.hex, imageUrl: cv.imageUrl, images: [] }))
+        : colorVariants,
       options,
-      frontShowcaseImage: row.front_showcase_image || (row as any).frontShowcaseImage || null,
-      backShowcaseImage: row.back_showcase_image || (row as any).backShowcaseImage || null,
+      frontShowcaseImage: (() => {
+        const raw = row.front_showcase_image || (row as any).frontShowcaseImage || null;
+        return typeof raw === "string" && raw.startsWith("data:image/")
+          ? `/api/public/product-image?id=${encodeURIComponent(row.id)}&type=front&v=${vHash}`
+          : raw;
+      })(),
+      backShowcaseImage: (() => {
+        const raw = row.back_showcase_image || (row as any).backShowcaseImage || null;
+        return typeof raw === "string" && raw.startsWith("data:image/")
+          ? `/api/public/product-image?id=${encodeURIComponent(row.id)}&type=back&v=${vHash}`
+          : raw;
+      })(),
       frontShowcaseTitle: row.front_showcase_title || (row as any).frontShowcaseTitle || null,
       frontShowcaseSubtitle: row.front_showcase_subtitle || (row as any).frontShowcaseSubtitle || null,
       backShowcaseTitle: row.back_showcase_title || (row as any).backShowcaseTitle || null,
@@ -480,13 +501,13 @@ export function toCatalogProduct(row: ProductRow, isListing = false): CatalogPro
 
 
 let _seeded = false;
-let _seedPromise: Promise<void> | null = null;
 
 // Micro-cache (60s TTL) prevents redundant DB hits while ensuring edge consistency
 const _productsCache = new Map<number, { data: CatalogProduct[]; timestamp: number }>();
 const _productHandleCache = new Map<string, { data: CatalogProductNode | null; timestamp: number }>();
 const _bestSellersCache = new Map<string, { data: CatalogProduct[]; timestamp: number }>();
 const _limitedEditionCache = new Map<string, { data: CatalogProduct[]; timestamp: number }>();
+const _relatedProductsCache = new Map<string, { data: CatalogProduct[]; timestamp: number }>();
 export const _departmentProductsCache = new Map<string, { data: DepartmentProductsResult; timestamp: number }>();
 const CATALOG_CACHE_TTL = 60_000;
 
@@ -495,6 +516,7 @@ export function invalidateCatalogCache() {
   _productHandleCache.clear();
   _bestSellersCache.clear();
   _limitedEditionCache.clear();
+  _relatedProductsCache.clear();
   _departmentProductsCache.clear();
   try {
     import("./product-images").then((m) => m.invalidateImageCache()).catch(() => {});
@@ -532,114 +554,107 @@ export function invalidateCatalogCache() {
 
 export async function seedInitialProductsIfNeeded() {
   if (_seeded) return;
-  if (_seedPromise) return _seedPromise;
 
-  _seedPromise = (async () => {
+  try {
+    const sql = getSql();
+
+    // Filter out any deleted products so they are NEVER re-seeded
+    const deletedIds = new Set<string>();
     try {
-      const sql = getSql();
+      const { getDeletedProductIds } = await import("./fallback-products-manager.server");
+      getDeletedProductIds().forEach((id) => deletedIds.add(id.toLowerCase().trim()));
+    } catch {
+      /* non-fatal */
+    }
 
-      // Filter out any deleted products so they are NEVER re-seeded
-      const deletedIds = new Set<string>();
-      try {
-        const { getDeletedProductIds } = await import("./fallback-products-manager.server");
-        getDeletedProductIds().forEach((id) => deletedIds.add(id.toLowerCase().trim()));
-      } catch {
-        /* non-fatal */
-      }
-
-      // Check if store_settings has initial_catalog_seeded flag
-      try {
-        const settings = await sql`
-          SELECT initial_catalog_seeded, deleted_product_ids FROM store_settings WHERE id = 'default' LIMIT 1
-        `;
-        if (settings && settings.length > 0) {
-          if (settings[0].deleted_product_ids && Array.isArray(settings[0].deleted_product_ids)) {
-            settings[0].deleted_product_ids.forEach((d: string) => deletedIds.add(String(d).toLowerCase().trim()));
-          }
-          if (settings[0].initial_catalog_seeded) {
-            _seeded = true;
-            return;
-          }
+    // Check if store_settings has initial_catalog_seeded flag
+    try {
+      const settings = await sql`
+        SELECT initial_catalog_seeded, deleted_product_ids FROM store_settings WHERE id = 'default' LIMIT 1
+      `;
+      if (settings && settings.length > 0) {
+        if (settings[0].deleted_product_ids && Array.isArray(settings[0].deleted_product_ids)) {
+          settings[0].deleted_product_ids.forEach((d: string) => deletedIds.add(String(d).toLowerCase().trim()));
         }
-      } catch {
-        // Table or column may not exist yet, proceed
-      }
-
-      // Quick existence check: If products table already has records, mark seeded and exit
-      try {
-        const existing = await sql`SELECT 1 FROM products LIMIT 1`;
-        if (existing && existing.length > 0) {
+        if (settings[0].initial_catalog_seeded) {
           _seeded = true;
-          try {
-            await sql`UPDATE store_settings SET initial_catalog_seeded = true WHERE id = 'default'`;
-          } catch {
-            /* non-fatal */
-          }
           return;
         }
-      } catch {
-        // Table may not exist yet or connection error, proceed
       }
+    } catch {
+      // Table or column may not exist yet, proceed
+    }
 
-      for (const p of FALLBACK_PRODUCTS) {
-        if (deletedIds.has(p.id.toLowerCase()) || deletedIds.has(p.slug.toLowerCase())) {
-          continue;
-        }
+    // Quick existence check: If products table already has records, mark seeded and exit
+    try {
+      const existing = await sql`SELECT 1 FROM products LIMIT 1`;
+      if (existing && existing.length > 0) {
+        _seeded = true;
         try {
-          await sql`
-            INSERT INTO products (
-              id, name, slug, description, price, base_price, mrp, compare_at_price, is_tax_inclusive, currency, images, category, sizes, colors, stock_quantity, is_active, tags
-            ) VALUES (
-              ${p.id}, ${p.name}, ${p.slug}, ${p.description}, ${p.price}, ${p.price}, ${p.mrp ?? null}, ${p.compare_at_price ?? p.mrp ?? null}, ${p.is_tax_inclusive !== false}, ${p.currency},
-              ${JSON.stringify(p.images)}::jsonb, ${p.category}, ${JSON.stringify(p.sizes)}::jsonb, ${JSON.stringify(p.colors)}::jsonb,
-              ${p.stock_quantity}, ${p.is_active}, ${JSON.stringify(p.tags)}::jsonb
-            ) ON CONFLICT (id) DO UPDATE SET
-              mrp = COALESCE(products.mrp, EXCLUDED.mrp),
-              compare_at_price = COALESCE(products.compare_at_price, EXCLUDED.compare_at_price);
-          `;
+          await sql`UPDATE store_settings SET initial_catalog_seeded = true WHERE id = 'default'`;
         } catch {
-          await sql`
-            INSERT INTO products (
-              id, name, slug, description, price, currency, images, category, sizes, colors, stock_quantity, is_active, tags
-            ) VALUES (
-              ${p.id}, ${p.name}, ${p.slug}, ${p.description}, ${p.price}, ${p.currency},
-              ${JSON.stringify(p.images)}::jsonb, ${p.category}, ${JSON.stringify(p.sizes)}::jsonb, ${JSON.stringify(p.colors)}::jsonb,
-              ${p.stock_quantity}, ${p.is_active}, ${JSON.stringify(p.tags)}::jsonb
-            ) ON CONFLICT (id) DO NOTHING;
-          `;
+          /* non-fatal */
         }
-        if (p.product_variants) {
-          for (const v of p.product_variants) {
-            try {
-              await sql`
-                INSERT INTO product_variants (
-                  id, product_id, size, color, sku, stock_quantity, reserved_stock, low_stock_threshold
-                ) VALUES (
-                  ${v.id}, ${p.id}, ${v.size}, ${v.color}, ${v.sku || v.id}, ${v.stock_quantity}, ${v.reserved_stock}, ${v.low_stock_threshold}
-                ) ON CONFLICT (id) DO NOTHING;
-              `;
-            } catch {
-              // ignore
-            }
+        return;
+      }
+    } catch {
+      // Table may not exist yet or connection error, proceed
+    }
+
+    for (const p of FALLBACK_PRODUCTS) {
+      if (deletedIds.has(p.id.toLowerCase()) || deletedIds.has(p.slug.toLowerCase())) {
+        continue;
+      }
+      try {
+        await sql`
+          INSERT INTO products (
+            id, name, slug, description, price, base_price, mrp, compare_at_price, is_tax_inclusive, currency, images, category, sizes, colors, stock_quantity, is_active, tags
+          ) VALUES (
+            ${p.id}, ${p.name}, ${p.slug}, ${p.description}, ${p.price}, ${p.price}, ${p.mrp ?? null}, ${p.compare_at_price ?? p.mrp ?? null}, ${p.is_tax_inclusive !== false}, ${p.currency},
+            ${JSON.stringify(p.images)}::jsonb, ${p.category}, ${JSON.stringify(p.sizes)}::jsonb, ${JSON.stringify(p.colors)}::jsonb,
+            ${p.stock_quantity}, ${p.is_active}, ${JSON.stringify(p.tags)}::jsonb
+          ) ON CONFLICT (id) DO UPDATE SET
+            mrp = COALESCE(products.mrp, EXCLUDED.mrp),
+            compare_at_price = COALESCE(products.compare_at_price, EXCLUDED.compare_at_price);
+        `;
+      } catch {
+        await sql`
+          INSERT INTO products (
+            id, name, slug, description, price, currency, images, category, sizes, colors, stock_quantity, is_active, tags
+          ) VALUES (
+            ${p.id}, ${p.name}, ${p.slug}, ${p.description}, ${p.price}, ${p.currency},
+            ${JSON.stringify(p.images)}::jsonb, ${p.category}, ${JSON.stringify(p.sizes)}::jsonb, ${JSON.stringify(p.colors)}::jsonb,
+            ${p.stock_quantity}, ${p.is_active}, ${JSON.stringify(p.tags)}::jsonb
+          ) ON CONFLICT (id) DO NOTHING;
+        `;
+      }
+      if (p.product_variants) {
+        for (const v of p.product_variants) {
+          try {
+            await sql`
+              INSERT INTO product_variants (
+                id, product_id, size, color, sku, stock_quantity, reserved_stock, low_stock_threshold
+              ) VALUES (
+                ${v.id}, ${p.id}, ${v.size}, ${v.color}, ${v.sku || v.id}, ${v.stock_quantity}, ${v.reserved_stock}, ${v.low_stock_threshold}
+              ) ON CONFLICT (id) DO NOTHING;
+            `;
+          } catch {
+            // ignore
           }
         }
       }
-
-      try {
-        await sql`UPDATE store_settings SET initial_catalog_seeded = true WHERE id = 'default'`;
-      } catch {
-        /* non-fatal */
-      }
-
-      _seeded = true;
-    } catch (err) {
-      console.warn("Seed initial products error:", err);
-    } finally {
-      _seedPromise = null;
     }
-  })();
 
-  return _seedPromise;
+    try {
+      await sql`UPDATE store_settings SET initial_catalog_seeded = true WHERE id = 'default'`;
+    } catch {
+      /* non-fatal */
+    }
+
+    _seeded = true;
+  } catch (err) {
+    console.warn("Seed initial products error:", err);
+  }
 }
 
 /**
@@ -831,16 +846,28 @@ export async function getProductByHandleDirect(handle: string): Promise<CatalogP
       // 1. Fetch main product record with direct indexed lookup
       let products: any[] = [];
       try {
-        products = await sql`
-          SELECT 
-            p.id, p.name, p.slug, p.description, p.details_html, p.price, p.mrp, p.compare_at_price, p.is_tax_inclusive,
-            p.features, p.care_instructions, p.manufacturing_info, p.size_measurements,
-            p.currency, p.images, p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured, p.is_best_seller, p.is_limited_edition, p.sizes, p.colors, p.color_variants, p.stock_quantity, p.is_active, p.tags, p.updated_at,
-            p.sku, p.front_showcase_image, p.back_showcase_image, p.front_showcase_title, p.front_showcase_subtitle, p.back_showcase_title, p.back_showcase_subtitle
-          FROM products p
-          WHERE p.slug = ${handle} OR p.id = ${handle} OR p.slug = ${handleKey}
-          LIMIT 1
-        `;
+        products =
+          handle === handleKey
+            ? await sql`
+                SELECT 
+                  p.id, p.name, p.slug, p.description, p.details_html, p.price, p.mrp, p.compare_at_price, p.is_tax_inclusive,
+                  p.features, p.care_instructions, p.manufacturing_info, p.size_measurements,
+                  p.currency, p.images, p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured, p.is_best_seller, p.is_limited_edition, p.sizes, p.colors, p.color_variants, p.stock_quantity, p.is_active, p.tags, p.updated_at,
+                  p.sku, p.front_showcase_image, p.back_showcase_image, p.front_showcase_title, p.front_showcase_subtitle, p.back_showcase_title, p.back_showcase_subtitle
+                FROM products p
+                WHERE p.slug = ${handle} OR p.id = ${handle}
+                LIMIT 1
+              `
+            : await sql`
+                SELECT 
+                  p.id, p.name, p.slug, p.description, p.details_html, p.price, p.mrp, p.compare_at_price, p.is_tax_inclusive,
+                  p.features, p.care_instructions, p.manufacturing_info, p.size_measurements,
+                  p.currency, p.images, p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type, p.is_featured, p.is_best_seller, p.is_limited_edition, p.sizes, p.colors, p.color_variants, p.stock_quantity, p.is_active, p.tags, p.updated_at,
+                  p.sku, p.front_showcase_image, p.back_showcase_image, p.front_showcase_title, p.front_showcase_subtitle, p.back_showcase_title, p.back_showcase_subtitle
+                FROM products p
+                WHERE p.slug = ${handle} OR p.id = ${handle} OR p.slug = ${handleKey}
+                LIMIT 1
+              `;
       } catch {
         // Fallback for minimal column schemas
         products = await sql`
@@ -869,32 +896,54 @@ export async function getProductByHandleDirect(handle: string): Promise<CatalogP
 
       const p = products[0];
 
-      // 2. Fetch variants, highlights, specifications, and offers in parallel using standard indexed queries
-      const [variantsRes, highlightsRes, specsRes, offersRes] = await Promise.all([
-        sql`
-          SELECT id, size, color, color_hex, image_url, sku, stock_quantity, reserved_stock, low_stock_threshold
-          FROM product_variants
-          WHERE product_id = ${p.id}
-        `.catch(() => []),
-        sql`
-          SELECT id, product_id, image_url, title, description, display_order, is_active
-          FROM product_highlights
-          WHERE product_id = ${p.id} AND (is_active = 1 OR is_active = true OR is_active IS NULL)
-          ORDER BY display_order ASC, created_at ASC
-        `.catch(() => []),
-        sql`
-          SELECT id, product_id, label, value, display_order, is_active
-          FROM product_specifications
-          WHERE product_id = ${p.id} AND (is_active = 1 OR is_active = true OR is_active IS NULL)
-          ORDER BY display_order ASC, created_at ASC
-        `.catch(() => []),
-        sql`
-          SELECT id, product_id, title, description, discount_type, discount_value, promo_code, minimum_quantity, maximum_quantity, start_date, end_date, display_order, is_active, terms_and_conditions
-          FROM product_offers
-          WHERE product_id = ${p.id} AND (is_active = 1 OR is_active = true OR is_active IS NULL)
-          ORDER BY display_order ASC, created_at ASC
-        `.catch(() => []),
-      ]);
+      // 2. Fetch variants, highlights, specifications, and offers in a single D1 batch (or Promise.all fallback)
+      const [variantsRes, highlightsRes, specsRes, offersRes] =
+        typeof (sql as any).batch === "function"
+          ? await (sql as any)
+              .batch([
+                {
+                  strings: `SELECT id, size, color, color_hex, image_url, sku, stock_quantity, reserved_stock, low_stock_threshold FROM product_variants WHERE product_id = ?`,
+                  values: [p.id],
+                },
+                {
+                  strings: `SELECT id, product_id, image_url, title, description, display_order, is_active FROM product_highlights WHERE product_id = ? AND (is_active = 1 OR is_active IS NULL) ORDER BY display_order ASC, created_at ASC`,
+                  values: [p.id],
+                },
+                {
+                  strings: `SELECT id, product_id, label, value, display_order, is_active FROM product_specifications WHERE product_id = ? AND (is_active = 1 OR is_active IS NULL) ORDER BY display_order ASC, created_at ASC`,
+                  values: [p.id],
+                },
+                {
+                  strings: `SELECT id, product_id, title, description, discount_type, discount_value, promo_code, minimum_quantity, maximum_quantity, start_date, end_date, display_order, is_active, terms_and_conditions FROM product_offers WHERE product_id = ? AND (is_active = 1 OR is_active IS NULL) ORDER BY display_order ASC, created_at ASC`,
+                  values: [p.id],
+                },
+              ])
+              .catch(() => [[], [], [], []])
+          : await Promise.all([
+              sql`
+                SELECT id, size, color, color_hex, image_url, sku, stock_quantity, reserved_stock, low_stock_threshold
+                FROM product_variants
+                WHERE product_id = ${p.id}
+              `.catch(() => []),
+              sql`
+                SELECT id, product_id, image_url, title, description, display_order, is_active
+                FROM product_highlights
+                WHERE product_id = ${p.id} AND (is_active = 1 OR is_active = true OR is_active IS NULL)
+                ORDER BY display_order ASC, created_at ASC
+              `.catch(() => []),
+              sql`
+                SELECT id, product_id, label, value, display_order, is_active
+                FROM product_specifications
+                WHERE product_id = ${p.id} AND (is_active = 1 OR is_active = true OR is_active IS NULL)
+                ORDER BY display_order ASC, created_at ASC
+              `.catch(() => []),
+              sql`
+                SELECT id, product_id, title, description, discount_type, discount_value, promo_code, minimum_quantity, maximum_quantity, start_date, end_date, display_order, is_active, terms_and_conditions
+                FROM product_offers
+                WHERE product_id = ${p.id} AND (is_active = 1 OR is_active = true OR is_active IS NULL)
+                ORDER BY display_order ASC, created_at ASC
+              `.catch(() => []),
+            ]);
 
       const variantRows: VariantRow[] = (variantsRes || []).map((v: any) => ({
         id: String(v.id),
@@ -1028,6 +1077,130 @@ export async function getProductByHandleDirect(handle: string): Promise<CatalogP
       console.warn("fetchProductByHandle error:", err);
       return cached?.data || null;
     }
+}
+
+export async function getRelatedProductsDirect(params: {
+  productId?: string | null;
+  department?: string | null;
+  category?: string | null;
+  limit?: number;
+}): Promise<CatalogProduct[]> {
+  const limit = Math.min(16, Math.max(1, Number(params.limit || 6)));
+  const dept = String(params.department || "all").toLowerCase().trim();
+  const cat = String(params.category || "").toLowerCase().trim();
+  const excludeId = String(params.productId || "").trim();
+  const cacheKey = `${excludeId}|${dept}|${cat}|${limit}`;
+
+  const cached = _relatedProductsCache.get(cacheKey);
+  if (cached && Date.now() - cached.timestamp < CATALOG_CACHE_TTL) {
+    return cached.data;
+  }
+
+  try {
+    const sql = getSql();
+    const fetchLimit = Math.min(20, limit * 3);
+    const rows = (await sql`
+      SELECT
+        p.id, p.name, p.slug, p.price, p.mrp, p.compare_at_price, p.is_tax_inclusive, p.currency,
+        p.images, p.category, p.subcategory, p.collection, p.fit, p.department, p.production_type,
+        p.is_featured, p.is_best_seller, p.is_limited_edition, p.sizes, p.colors, p.stock_quantity,
+        p.is_active, p.tags, p.updated_at
+      FROM products p
+      WHERE (p.is_active = 1 OR p.is_active = true OR p.is_active = 'true' OR p.is_active = '1' OR p.is_active IS NULL OR LOWER(p.status) = 'active')
+        AND p.id != ${excludeId}
+      ORDER BY
+        CASE WHEN LOWER(COALESCE(p.department, 'men')) = ${dept} THEN 0 WHEN LOWER(COALESCE(p.department, 'men')) = 'unisex' THEN 1 ELSE 2 END ASC,
+        CASE WHEN LOWER(COALESCE(p.category, '')) = ${cat} THEN 0 ELSE 1 END ASC,
+        p.is_featured DESC,
+        p.created_at DESC
+      LIMIT ${fetchLimit}
+    `.catch(() => [])) as any[];
+
+    if (!rows || rows.length === 0) {
+      const fb = FALLBACK_PRODUCTS.filter((f) => String(f.id) !== excludeId)
+        .slice(0, limit)
+        .map((r) => toCatalogProduct(r, true));
+      _relatedProductsCache.set(cacheKey, { data: fb, timestamp: Date.now() });
+      return fb;
+    }
+
+    const ids = rows.map((r) => String(r.id));
+    const variantsRes =
+      ids.length > 0
+        ? await sql`
+            SELECT id, product_id, size, color, color_hex, sku, stock_quantity, reserved_stock, low_stock_threshold
+            FROM product_variants
+            WHERE product_id IN (${ids})
+          `.catch(() => [])
+        : [];
+
+    const variantsByProd = new Map<string, VariantRow[]>();
+    for (const v of variantsRes || []) {
+      const pId = String(v.product_id);
+      if (!variantsByProd.has(pId)) variantsByProd.set(pId, []);
+      variantsByProd.get(pId)!.push({
+        id: String(v.id),
+        size: (v.size as string) || "",
+        color: (v.color as string) || "",
+        color_hex: (v.color_hex as string) || undefined,
+        sku: (v.sku as string) || undefined,
+        stock_quantity: Number(v.stock_quantity || 0),
+        reserved_stock: Number(v.reserved_stock || 0),
+        low_stock_threshold: Number(v.low_stock_threshold || 2),
+      });
+    }
+
+    const mapped = rows.slice(0, limit).map((p: any) =>
+      toCatalogProduct(
+        {
+          id: String(p.id),
+          name: p.name as string,
+          slug: p.slug as string,
+          description: null,
+          price: Number(p.price || 0),
+          mrp: p.mrp != null ? Number(p.mrp) : p.compare_at_price != null ? Number(p.compare_at_price) : null,
+          compare_at_price: p.compare_at_price != null ? Number(p.compare_at_price) : null,
+          is_tax_inclusive: p.is_tax_inclusive !== false,
+          currency: (p.currency as string) || "INR",
+          images: Array.isArray(p.images) ? p.images : typeof p.images === "string" ? JSON.parse(p.images) : [],
+          category: (p.category as string) || null,
+          subcategory: (p.subcategory as string) || null,
+          collection: (p.collection as string) || null,
+          fit: (p.fit as string) || null,
+          department: (p.department as "men" | "women" | "unisex") || "men",
+          production_type: (p.production_type as "dtf" | "embroidery") || "dtf",
+          is_featured: Boolean(p.is_featured),
+          is_best_seller: Boolean(
+            p.is_best_seller === 1 ||
+              p.is_best_seller === true ||
+              p.is_best_seller === "1" ||
+              p.is_best_seller === "true",
+          ),
+          is_limited_edition: Boolean(
+            p.is_limited_edition === 1 ||
+              p.is_limited_edition === true ||
+              p.is_limited_edition === "1" ||
+              p.is_limited_edition === "true",
+          ),
+          sizes: Array.isArray(p.sizes) ? p.sizes : typeof p.sizes === "string" ? JSON.parse(p.sizes) : [],
+          colors: Array.isArray(p.colors) ? p.colors : typeof p.colors === "string" ? JSON.parse(p.colors) : [],
+          color_variants: [],
+          stock_quantity: Number(p.stock_quantity || 0),
+          is_active: Boolean(p.is_active),
+          tags: Array.isArray(p.tags) ? p.tags : typeof p.tags === "string" ? JSON.parse(p.tags) : [],
+          updated_at: p.updated_at,
+          product_variants: variantsByProd.get(String(p.id)) || [],
+        },
+        true,
+      ),
+    );
+
+    _relatedProductsCache.set(cacheKey, { data: mapped, timestamp: Date.now() });
+    return mapped;
+  } catch (err) {
+    console.warn("[getRelatedProductsDirect] error:", err);
+    return [];
+  }
 }
 
 export const fetchProductByHandleServerFn = createServerFn({ method: "POST" })

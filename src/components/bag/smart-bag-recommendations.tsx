@@ -13,6 +13,7 @@ import {
 } from "@/lib/recommendations.functions";
 import { useCartStore } from "@/stores/cart-store";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useProductLinkHandlers } from "@/lib/product-navigation";
 import { getRecSessionId, rememberClickedRecommendationProduct } from "@/lib/rec-attribution";
 
 interface RecommendationCardProps {
@@ -229,6 +230,8 @@ function RecommendationProductCard({
     void executeAddVariant(chosenVariant);
   };
 
+  const linkHandlers = useProductLinkHandlers(node.handle, node);
+
   const handleCardNavigation = () => {
     const deviceType =
       typeof window !== "undefined" && window.innerWidth < 768 ? "mobile" : "desktop";
@@ -255,7 +258,11 @@ function RecommendationProductCard({
       <Link
         to="/product/$handle"
         params={{ handle: node.handle }}
-        onClick={handleCardNavigation}
+        {...linkHandlers}
+        onClick={(e) => {
+          linkHandlers.onClick();
+          handleCardNavigation();
+        }}
         className="relative block aspect-[3/4] w-full overflow-hidden bg-secondary"
       >
         <img
@@ -276,7 +283,11 @@ function RecommendationProductCard({
         <Link
           to="/product/$handle"
           params={{ handle: node.handle }}
-          onClick={handleCardNavigation}
+          {...linkHandlers}
+          onClick={() => {
+            linkHandlers.onClick();
+            handleCardNavigation();
+          }}
           className="block space-y-1 min-w-0"
         >
           <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground truncate">

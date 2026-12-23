@@ -20,18 +20,26 @@ This reference documents the external HTTP endpoints and core backend server fun
 - **Auth**: None (Public).
 - **Query Parameters**:
   - `id`: Product ID (e.g. `'prod_black_tee'`).
+  - `type` (Optional): `'front'`, `'back'`, or `'highlight'` for showcase/editorial media without inline Base64 JSON payloads.
   - `color` (Optional): Color variant name (e.g. `'Maroon'`).
   - `idx` (Optional): Image index within gallery (default `0`).
+  - `w` (Optional): Target width hint (e.g. `180` for gallery thumbnails).
   - `v`: Version hash timestamp for cache-busting.
 - **Response**: Binary image stream (`image/webp` or `image/jpeg`).
 
-### 1.3 Media Upload: `POST /api/media/upload`
+### 1.3 Public PDP Data Endpoints (Edge-Cacheable GET)
+- **`GET /api/public/product`** (`src/routes/api/public/product.ts`): Returns single product payload (`getProductByHandleDirect`) with `ETag` (`304 Not Modified` support) and `Cache-Control: public, max-age=30, s-maxage=120, stale-while-revalidate=300`.
+- **`GET /api/public/related-products`** (`src/routes/api/public/related-products.ts`): Returns compact related product cards (`getRelatedProductsDirect`) with `Cache-Control: public, max-age=60, s-maxage=180, stale-while-revalidate=600`.
+- **`GET /api/public/product-coupons`** (`src/routes/api/public/product-coupons.ts`): Returns public PDP coupon bundle (`getPublicProductCouponBundleCore`) with `Cache-Control: public, max-age=30, s-maxage=60, stale-while-revalidate=300` (excludes private/personalized customer data).
+- **`GET /api/public/reviews`** (`src/routes/api/public/reviews.ts`): Returns approved reviews and aggregate ratings (`getProductReviewsDirect`) for a `productId` with `Cache-Control: public, max-age=30, s-maxage=120, stale-while-revalidate=300`.
+
+### 1.4 Media Upload: `POST /api/media/upload`
 - **File**: `src/routes/api/media.upload.ts`
 - **Auth**: Required (`requireAuth`, Staff Role).
 - **Payload**: JSON with `fileName`, `mimeType`, `dataBase64`.
 - **Response**: `{ id: string, url: string }`.
 
-### 1.4 Product Feed: `GET /api/products`
+### 1.5 Product Feed: `GET /api/products`
 - **File**: `src/routes/api/products.ts`
 - **Auth**: None (Public).
 - **Response**: JSON array of published storefront catalog items.

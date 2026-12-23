@@ -26,6 +26,8 @@ Migrations MUST always be executed in strict numerical sequence:
 | **`0016_coupon_tiers_customization_and_safety.sql`** | Ticket card customization, tier discount campaign & D1 uniqueness safety | Adds PDP/Cart/Checkout visibility toggles, `highlight_best_offer`, `display_priority`, `department_scope`, `minimum_quantity`, `allow_stacking`, `terms_and_conditions`, ticket card UI color/shine fields, `client_request_id` idempotency column + unique index, normalized code index `UPPER(TRIM(code))`, and `coupon_tier_campaigns` table (disabled by default; preserves all existing `coupons` rows including `RIO20`). |
 | **`0017_coupon_popup_and_order_soft_delete.sql`** | Automatic Coupon Popup configuration & Order soft deletion | Creates and seeds `coupon_popup_settings` (disabled by default, `5s` countdown) and adds `deleted_at`, `deleted_by`, `deleted_reason` plus `idx_orders_deleted_at` index on `orders`. |
 | **`0018_popup_upgrade_and_bag_recommendations.sql`** | Premium Coupon Popup Customizer, Smart Bag Recommendations & Attribution | Adds Content/Appearance/Display columns to `coupon_popup_settings`; creates `coupon_popup_events`, `bag_recommendation_settings`, `bag_category_rules` (seeded `T-Shirts -> Denim` and `Denim -> T-Shirts`), `recommendation_events`, and `order_items.recommended_source`. |
+| **`0019_product_page_indexes.sql`** | Product Detail & Admin Orders Query Indexes | Creates 5 composite `IF NOT EXISTS` indexes on `product_highlights`, `product_specifications`, `product_offers`, `reviews` (`product_id, status, is_sample, created_at DESC`), and `orders` (`deleted_at, created_at DESC`) to speed up PDP child lookups and Admin Active/Deleted Orders queries. |
+| **`0020_update_tee_size_chart.sql`** | Update Non-Denim XS–XXL Garment Size Chart | Updates seeded, legacy `toFitChest`-preset, and empty `size_measurements` rows on non-denim products to the canonical XS–XXL measurements (`Chest` 40–50, `Length` 27–29.5, `Shoulder` 19–24, `Sleeve Length` 8–10.5 inches). |
 
 ---
 
@@ -49,18 +51,18 @@ npx wrangler d1 migrations apply riotous-db --local
 
 ---
 
-## 3. Runtime Schema Initialization & Seeding (`src/lib/db.ts`)
+## 3. Runtime Request Isolation, Schema Readiness & Seeding (`src/lib/db.ts`, `src/server.ts`)
 
-In addition to Wrangler migrations, `src/lib/db.ts` includes intelligent runtime schema validation and catalog seeding:
-1. **Catalog Seeding Check**:
-   On cold starts, `seedInitialProductsIfNeeded()` queries the `products` and `store_settings` tables:
+1. **Per-Request Context Isolation (`AsyncLocalStorage`)**:
+   `src/server.ts` wraps every Worker request in `runWithCloudflareContext(env, ctx, ...)` so `getD1Binding()` and `getSql()` always resolve the active request's `env.DB` binding dynamically instead of holding module-global `Promise` singletons or stale D1 closures across requests (preventing Cloudflare Workers `handle_cross_request_promise_resolution` failures).
+2. **Fast Schema Readiness Probe**:
+   `ensureDbSchema()` and `ensureStoreSettingsSchema()` run a single-batch `sqlite_master` + `pragma_table_info` probe on D1 (and `ensureCouponsSchema()` / `ensureRecommendationsSchema()` probe their tables cleanly without Postgres-only `to_regclass` queries) so already-migrated databases skip runtime DDL and avoid hot-path review seeding.
+3. **Catalog Seeding Check & Deleted Item Protection**:
+   When catalog seeding runs, `seedInitialProductsIfNeeded()` checks `store_settings`:
    ```typescript
    SELECT initial_catalog_seeded, deleted_product_ids FROM store_settings WHERE id = 'default' LIMIT 1;
    ```
-2. **Preventing Re-Seeding of Deleted Items**:
-   Any product ID present in `store_settings.deleted_product_ids` or returned by `getDeletedProductIds()` in `src/lib/fallback-products-manager.server.ts` is permanently excluded from being re-seeded.
-3. **Idempotent Inserts**:
-   Seed queries use `ON CONFLICT (id) DO NOTHING` to prevent primary key collision errors.
+   Any product ID present in `store_settings.deleted_product_ids` or `getDeletedProductIds()` in `src/lib/fallback-products-manager.server.ts` is excluded from re-seeding, and seed writes use `ON CONFLICT (id) DO NOTHING`.
 
 ---
 

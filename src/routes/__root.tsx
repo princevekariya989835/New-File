@@ -7,7 +7,7 @@ import {
   Scripts,
   useLocation,
 } from "@tanstack/react-router";
-import { useEffect, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 
 import appCss from "../styles.css?url";
@@ -16,7 +16,12 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { FloatingWhatsApp } from "@/components/floating-whatsapp";
 import { CookieConsentBanner } from "@/components/cookie-consent-banner";
-import { AutoCouponPopup } from "@/components/coupons/auto-coupon-popup";
+
+const AutoCouponPopup = lazy(() =>
+  import("@/components/coupons/auto-coupon-popup").then((m) => ({
+    default: m.AutoCouponPopup,
+  })),
+);
 import { useCartSync } from "@/hooks/use-cart-sync";
 import { useCatalogSync } from "@/lib/catalog-sync";
 import { useAuth } from "@/hooks/use-auth";
@@ -144,10 +149,27 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
 n.callMethod.apply(n,arguments):n.queue.push(arguments)};
 if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-n.queue=[];t=b.createElement(e);t.async=!0;
-t.src=v;s=b.getElementsByTagName(e)[0];
-s.parentNode.insertBefore(t,s)}(window, document,'script',
-'https://connect.facebook.net/en_US/fbevents.js');
+n.queue=[];
+var loaded=false;
+function loadFb(){
+  if(loaded||typeof document==='undefined')return;
+  loaded=true;
+  t=b.createElement(e);t.async=!0;t.fetchPriority='low';
+  t.src=v;s=b.getElementsByTagName(e)[0];
+  if(s&&s.parentNode)s.parentNode.insertBefore(t,s);
+  else document.head.appendChild(t);
+}
+if(typeof window!=='undefined'){
+  if('requestIdleCallback' in window){
+    requestIdleCallback(function(){setTimeout(loadFb,1800);});
+  }else{
+    setTimeout(loadFb,2200);
+  }
+  ['pointerdown','touchstart','scroll','keydown'].forEach(function(ev){
+    window.addEventListener(ev,loadFb,{once:true,passive:true});
+  });
+}
+}(window, document,'script','https://connect.facebook.net/en_US/fbevents.js');
 fbq('init', '1254035627085424');
 fbq('track', 'PageView');`,
       },
@@ -233,7 +255,21 @@ function AppShell() {
   const isStaffRef = useRef(isStaffUser);
   isStaffRef.current = isStaffUser;
 
+  const isPopNavigationRef = useRef(false);
+
   useEffect(() => {
+    const onPopState = () => {
+      isPopNavigationRef.current = true;
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (isPopNavigationRef.current) {
+      isPopNavigationRef.current = false;
+      return;
+    }
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [location.pathname]);
 
@@ -308,7 +344,9 @@ function AppShell() {
         </div>
       )}
       {!isAdminPage && <CookieConsentBanner />}
-      <AutoCouponPopup />
+      <Suspense fallback={null}>
+        <AutoCouponPopup />
+      </Suspense>
       <FloatingWhatsApp />
       <Toaster position="top-center" />
     </div>

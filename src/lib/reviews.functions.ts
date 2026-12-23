@@ -29,46 +29,74 @@ export type ProductReviewsResult = {
   reviews: PublicReview[];
 };
 
+export async function getProductReviewsDirect(productId: string): Promise<ProductReviewsResult> {
+  try {
+    const sql = getSql();
+    const rawKey = String(productId || "").trim();
+    if (!rawKey) {
+      return { summary: summarize([]), reviews: [] };
+    }
+
+    // Fast primary lookup using composite index on (product_id, status, is_sample, created_at DESC)
+    let resolvedProductId = rawKey;
+    let rows = (await sql`
+      SELECT r.id, r.product_id, r.user_id, r.author_name, r.rating, r.title, r.content as review,
+        r.is_verified_buyer as verified_purchase, r.status, r.images, r.created_at, r.is_sample
+      FROM reviews r
+      WHERE r.product_id = ${resolvedProductId}
+        AND (r.status = 'approved' OR r.status = 'Approved')
+        AND (r.is_sample = 0 OR r.is_sample IS NULL OR r.is_sample = false)
+      ORDER BY r.created_at DESC
+    `) as any[];
+
+    if ((!rows || rows.length === 0) && !rawKey.startsWith("prod_") && !rawKey.startsWith("prod-")) {
+      const prodLookup = (await sql`
+        SELECT id FROM products WHERE slug = ${rawKey} LIMIT 1
+      `.catch(() => [])) as any[];
+      if (prodLookup?.[0]?.id && String(prodLookup[0].id) !== rawKey) {
+        resolvedProductId = String(prodLookup[0].id);
+        rows = (await sql`
+          SELECT r.id, r.product_id, r.user_id, r.author_name, r.rating, r.title, r.content as review,
+            r.is_verified_buyer as verified_purchase, r.status, r.images, r.created_at, r.is_sample
+          FROM reviews r
+          WHERE r.product_id = ${resolvedProductId}
+            AND (r.status = 'approved' OR r.status = 'Approved')
+            AND (r.is_sample = 0 OR r.is_sample IS NULL OR r.is_sample = false)
+          ORDER BY r.created_at DESC
+        `) as any[];
+      }
+    }
+
+    const reviews: PublicReview[] = (rows || []).map((r: any) => ({
+      id: r.id,
+      productId: r.product_id,
+      author_name: r.author_name || "Customer",
+      authorName: r.author_name || "Customer",
+      rating: Number(r.rating || 5),
+      title: r.title || null,
+      review: r.review || "",
+      verified_purchase: Boolean(r.verified_purchase),
+      verifiedPurchase: Boolean(r.verified_purchase),
+      is_sample: Boolean(r.is_sample),
+      images: Array.isArray(r.images)
+        ? r.images
+        : typeof r.images === "string"
+          ? JSON.parse(r.images)
+          : [],
+      created_at: toIsoDate(r.created_at),
+      createdAt: toIsoDate(r.created_at),
+    }));
+
+    return { summary: summarize(reviews.map((r) => r.rating)), reviews };
+  } catch {
+    return { summary: summarize([]), reviews: [] };
+  }
+}
+
 export const getProductReviews = createServerFn({ method: "POST" })
   .inputValidator((d: { productId: string }) => ({ productId: String(d.productId) }))
   .handler(async ({ data }): Promise<ProductReviewsResult> => {
-    try {
-      await ensureDbSchema();
-      const sql = getSql();
-      const rows = await sql`
-        SELECT r.id, r.product_id, r.user_id, r.author_name, r.rating, r.title, r.content as review,
-          r.is_verified_buyer as verified_purchase, r.status, r.images, r.created_at, r.is_sample
-        FROM reviews r
-        WHERE (r.product_id = ${data.productId} OR r.product_id IN (SELECT id FROM products WHERE slug = ${data.productId}))
-          AND (r.status = 'approved' OR r.status = 'Approved')
-          AND (r.is_sample = 0 OR r.is_sample IS NULL OR r.is_sample = false)
-        ORDER BY r.created_at DESC
-      `;
-
-      const reviews: PublicReview[] = rows.map((r: any) => ({
-        id: r.id,
-        productId: r.product_id,
-        author_name: r.author_name || "Customer",
-        authorName: r.author_name || "Customer",
-        rating: Number(r.rating || 5),
-        title: r.title || null,
-        review: r.review || "",
-        verified_purchase: Boolean(r.verified_purchase),
-        verifiedPurchase: Boolean(r.verified_purchase),
-        is_sample: Boolean(r.is_sample),
-        images: Array.isArray(r.images)
-          ? r.images
-          : typeof r.images === "string"
-            ? JSON.parse(r.images)
-            : [],
-        created_at: toIsoDate(r.created_at),
-        createdAt: toIsoDate(r.created_at),
-      }));
-
-      return { summary: summarize(reviews.map((r) => r.rating)), reviews };
-    } catch {
-      return { summary: summarize([]), reviews: [] };
-    }
+    return getProductReviewsDirect(data.productId);
   });
 
 export type ReviewEligibility = {

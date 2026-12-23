@@ -1,6 +1,6 @@
 import { createFileRoute, notFound, Link, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Minus,
   Plus,
@@ -16,7 +16,13 @@ import {
   Zap,
   Package,
 } from "lucide-react";
-import { fetchProductByHandle, fetchProducts, formatPrice, isDenimProductNode } from "@/lib/catalog";
+import {
+  fetchProductByHandle,
+  formatPrice,
+  isDenimProductNode,
+  type CatalogProductNode,
+} from "@/lib/catalog";
+import { productQueryOptions } from "@/lib/product-navigation";
 import { ProductGallery } from "@/components/product/product-gallery";
 import {
   CompactProductBenefitIcons,
@@ -24,14 +30,8 @@ import {
 } from "@/components/product/product-benefits-strip";
 import { ProductInfoSections } from "@/components/product/product-info-sections";
 import { ProductStickyBar } from "@/components/product/product-sticky-bar";
-import { ProductRecommendations } from "@/components/product/product-recommendations";
-import { ProductReviews } from "@/components/reviews/product-reviews";
-import { ProductSizeGuideModal } from "@/components/product/product-size-guide-modal";
-import { DenimSizeGuideModal } from "@/components/denim-size-guide-modal";
-import { ProductPairCrossSell } from "@/components/product/product-pair-cross-sell";
 import { ProductAvailableCoupons } from "@/components/product/product-available-coupons";
-import { getProductReviews } from "@/lib/reviews.functions";
-import { getPublicProductCouponBundle } from "@/lib/coupons.functions";
+import { getProductReviews, type ProductReviewsResult } from "@/lib/reviews.functions";
 import { useCartStore } from "@/stores/cart-store";
 import { toast } from "sonner";
 import { BrandName } from "@/components/brand-name";
@@ -41,17 +41,62 @@ import {
   trackSizeSelected,
 } from "@/lib/visitor-tracker";
 
-const productQuery = (handle: string) => ({
-  queryKey: ["product", handle],
-  queryFn: async () => {
-    const p = await fetchProductByHandle(handle);
-    if (!p) throw notFound();
-    return p;
-  },
-  staleTime: 1000 * 60 * 2,
-  gcTime: 1000 * 60 * 10,
-  refetchOnWindowFocus: false,
-});
+const ProductRecommendations = lazy(() =>
+  import("@/components/product/product-recommendations").then((m) => ({
+    default: m.ProductRecommendations,
+  })),
+);
+const ProductReviews = lazy(() =>
+  import("@/components/reviews/product-reviews").then((m) => ({
+    default: m.ProductReviews,
+  })),
+);
+const ProductSizeGuideModal = lazy(() =>
+  import("@/components/product/product-size-guide-modal").then((m) => ({
+    default: m.ProductSizeGuideModal,
+  })),
+);
+const DenimSizeGuideModal = lazy(() =>
+  import("@/components/denim-size-guide-modal").then((m) => ({
+    default: m.DenimSizeGuideModal,
+  })),
+);
+const ProductPairCrossSell = lazy(() =>
+  import("@/components/product/product-pair-cross-sell").then((m) => ({
+    default: m.ProductPairCrossSell,
+  })),
+);
+
+function ProductPageSkeleton() {
+  return (
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 md:py-10 animate-pulse">
+      <div className="mb-6 h-4 w-48 rounded bg-neutral-200" />
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+        <div className="lg:col-span-7 flex flex-col md:flex-row gap-4 lg:gap-5">
+          <div className="hidden md:flex md:flex-col gap-3 w-20 lg:w-22 shrink-0">
+            <div className="aspect-[4/5] w-full rounded-xl bg-neutral-200" />
+            <div className="aspect-[4/5] w-full rounded-xl bg-neutral-100" />
+          </div>
+          <div className="flex-1 aspect-[4/5] w-full rounded-2xl md:rounded-3xl bg-neutral-200" />
+        </div>
+        <div className="lg:col-span-5 space-y-4">
+          <div className="h-4 w-40 rounded bg-neutral-200" />
+          <div className="h-9 w-4/5 rounded bg-neutral-200" />
+          <div className="h-4 w-56 rounded bg-neutral-100" />
+          <div className="h-10 w-44 rounded bg-neutral-200" />
+          <div className="h-24 w-full rounded-xl bg-neutral-100" />
+          <div className="flex gap-2">
+            {[1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="h-11 w-14 rounded-lg bg-neutral-200" />
+            ))}
+          </div>
+          <div className="h-12 w-full rounded-xl bg-neutral-200" />
+          <div className="h-12 w-full rounded-xl bg-neutral-100" />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function formatProductPageTitle(title: string): string {
   const clean = (title || "").trim();
@@ -67,36 +112,46 @@ function formatProductPageTitle(title: string): string {
   return `${clean.slice(0, 48)} | RIOTOUS`;
 }
 
-const productCouponBundleQuery = (handle: string) => ({
-  queryKey: ["public", "product-coupon-bundle", handle],
-  queryFn: () => getPublicProductCouponBundle({ data: { productHandle: handle } }),
-  staleTime: 30_000,
-  gcTime: 1000 * 60 * 5,
-  refetchOnWindowFocus: false,
-});
-
 export const Route = createFileRoute("/product/$handle")({
+  pendingMs: 0,
+  pendingComponent: ProductPageSkeleton,
   loader: async ({ context, params }) => {
-    // Critical SSR: Fetch product AND public coupon/tier bundle in parallel (zero waterfall)
-    const [p, couponBundle] = await Promise.all([
-      context.queryClient.ensureQueryData(productQuery(params.handle)),
-      context.queryClient
-        .ensureQueryData(productCouponBundleQuery(params.handle))
-        .catch(() => null),
-    ]);
-
-    // Non-blocking prefetch in background: Do not delay HTML delivery
-    if (p?.productId) {
-      context.queryClient
-        .prefetchQuery({
-          queryKey: ["reviews", p.productId],
-          queryFn: () => getProductReviews({ data: { productId: p.productId } }),
-          staleTime: 1000 * 60 * 5,
-        })
-        .catch(() => {});
+    if (typeof window === "undefined") {
+      // Critical SSR: fetch only primary product data (coupons, reviews & recommendations load non-blocking)
+      const p = await context.queryClient.ensureQueryData({
+        ...productQueryOptions(params.handle),
+        queryFn: async () => {
+          const prod = await fetchProductByHandle(params.handle);
+          if (!prod) throw notFound();
+          return prod;
+        },
+      });
+      if (!p) throw notFound();
+      return { product: p };
     }
 
-    return { product: p, couponBundle };
+    // Client navigation: instant return when full product OR product-card preview is cached
+    const cachedFull = context.queryClient.getQueryData<CatalogProductNode>([
+      "product",
+      params.handle,
+    ]);
+    const cachedPreview = context.queryClient.getQueryData<CatalogProductNode>([
+      "product-preview",
+      params.handle,
+    ]);
+
+    if (cachedFull) {
+      void context.queryClient.ensureQueryData(productQueryOptions(params.handle)).catch(() => {});
+      return { product: cachedFull };
+    }
+    if (cachedPreview) {
+      void context.queryClient.ensureQueryData(productQueryOptions(params.handle)).catch(() => {});
+      return { product: cachedPreview };
+    }
+
+    const p = await context.queryClient.ensureQueryData(productQueryOptions(params.handle));
+    if (!p) throw notFound();
+    return { product: p };
   },
   head: ({ loaderData }) => {
     const product = loaderData?.product ?? null;
@@ -271,8 +326,13 @@ export const Route = createFileRoute("/product/$handle")({
       ],
     };
   },
-  component: ProductPage,
+  component: ProductPageRouteWrapper,
 });
+
+function ProductPageRouteWrapper() {
+  const { handle } = Route.useParams();
+  return <ProductPage key={handle} />;
+}
 
 function getColorHex(colorName: string): string {
   const c = colorName.toLowerCase().trim();
@@ -292,23 +352,70 @@ function ProductPage() {
   const { handle } = Route.useParams();
   const loaderData = Route.useLoaderData() as any;
   const initialCouponBundle = loaderData?.couponBundle ?? null;
-  const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
-  const { data: p } = useQuery({
-    ...productQuery(handle),
+  const { data: fullProduct, isLoading } = useQuery({
+    ...productQueryOptions(handle),
   });
-  if (!p) throw notFound();
+  const previewProduct = queryClient.getQueryData<CatalogProductNode>(["product-preview", handle]);
+  const p = fullProduct ?? previewProduct ?? (loaderData?.product as CatalogProductNode | null) ?? null;
 
-  // Fetch real reviews data from database
-  const { data: reviewsData } = useQuery({
+  if (!p) {
+    if (isLoading) return <ProductPageSkeleton />;
+    throw notFound();
+  }
+
+  return (
+    <ProductPageContent
+      p={p}
+      fullProduct={fullProduct ?? null}
+      isHydratingFull={!fullProduct && Boolean(previewProduct)}
+      initialCouponBundle={initialCouponBundle}
+    />
+  );
+}
+
+function ProductPageContent({
+  p,
+  fullProduct,
+  isHydratingFull,
+  initialCouponBundle,
+}: {
+  p: CatalogProductNode;
+  fullProduct: CatalogProductNode | null;
+  isHydratingFull: boolean;
+  initialCouponBundle: any;
+}) {
+  const navigate = useNavigate();
+  const [deferredWidgetsReady, setDeferredWidgetsReady] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const raf = window.requestAnimationFrame(() => setDeferredWidgetsReady(true));
+    return () => window.cancelAnimationFrame(raf);
+  }, []);
+
+  // Read cached or deferred review summary via cacheable GET endpoint without blocking navigation
+  const { data: reviewsData } = useQuery<ProductReviewsResult>({
     queryKey: ["reviews", p.productId],
-    queryFn: () => getProductReviews({ data: { productId: p.productId } }),
+    queryFn: async (): Promise<ProductReviewsResult> => {
+      try {
+        const res = await fetch(`/api/public/reviews?productId=${encodeURIComponent(p.productId)}`, {
+          headers: { Accept: "application/json" },
+        });
+        if (res.ok) return (await res.json()) as ProductReviewsResult;
+      } catch {
+        /* fallback */
+      }
+      return getProductReviews({ data: { productId: p.productId } });
+    },
+    enabled: Boolean(deferredWidgetsReady && fullProduct && p.productId),
     staleTime: 1000 * 60 * 5,
     gcTime: 1000 * 60 * 10,
     refetchOnWindowFocus: false,
   });
 
-  const variants = p.variants.edges.map((v) => v.node);
+  const variants = useMemo(() => p.variants.edges.map((v) => v.node), [p.variants]);
   const [selected, setSelected] = useState<Record<string, string>>(() => {
     const inStock = variants.find((v) => v.available > 0) ?? variants[0];
     const opts = inStock?.selectedOptions ?? [];
@@ -324,6 +431,24 @@ function ProductPage() {
     }
     return initial;
   });
+
+  // Sync default options if page hydrated from a lightweight card preview before full variants loaded
+  useEffect(() => {
+    if (variants.length === 0) return;
+    setSelected((prev) => {
+      const hasMissing = p.options.some((o) => !prev[o.name] && o.values.length > 0);
+      if (!hasMissing) return prev;
+      const inStock = variants.find((v) => v.available > 0) ?? variants[0];
+      const next = { ...prev };
+      for (const opt of inStock?.selectedOptions ?? []) {
+        if (!next[opt.name]) next[opt.name] = opt.value;
+      }
+      for (const o of p.options) {
+        if (!next[o.name] && o.values.length > 0) next[o.name] = o.values[0];
+      }
+      return next;
+    });
+  }, [variants, p.options]);
 
   const [qty, setQty] = useState(1);
   const [activeImage, setActiveImage] = useState(0);
@@ -1008,13 +1133,15 @@ function ProductPage() {
             </button>
           </div>
 
-          {!isDenim && (
-            <ProductPairCrossSell
-              productId={p.productId || p.id}
-              productHandle={p.handle}
-              selectedTopSize={selected["Size"] || null}
-              selectedTopColor={selectedColor || null}
-            />
+          {!isDenim && deferredWidgetsReady && (
+            <Suspense fallback={null}>
+              <ProductPairCrossSell
+                productId={p.productId || p.id}
+                productHandle={p.handle}
+                selectedTopSize={selected["Size"] || null}
+                selectedTopColor={selectedColor || null}
+              />
+            </Suspense>
           )}
 
           {/* TRUST AND REASSURANCE ROW (3 Items with vertical separators matching reference) */}
@@ -1045,53 +1172,78 @@ function ProductPage() {
       </div>
 
       {/* 3. PRODUCT BENEFITS & FEATURE STRIP (Phase 12) */}
-      <ProductBenefitsStrip
-        features={p.features}
-        specifications={p.specifications}
-        category={p.productType}
-        productTitle={p.title}
-      />
+      {isHydratingFull ? (
+        <div className="mt-10 h-20 rounded-2xl bg-neutral-100/80 animate-pulse" />
+      ) : (
+        <ProductBenefitsStrip
+          features={p.features}
+          specifications={p.specifications}
+          category={p.productType}
+          productTitle={p.title}
+        />
+      )}
 
       {/* 4. PRODUCT INFORMATION SECTIONS (Phase 13: Details, Size & Fit, Fabric & Print, Wash Care, Shipping) */}
-      <ProductInfoSections
-        description={p.description}
-        detailsHtml={p.detailsHtml}
-        features={p.features}
-        careInstructions={p.careInstructions}
-        manufacturingInfo={p.manufacturingInfo}
-        specifications={p.specifications}
-        sizeMeasurements={p.sizeMeasurements}
-        productTitle={p.title}
-        category={p.productType}
-        detailImageUrl={galleryImages[2]?.node.url || galleryImages[1]?.node.url || galleryImages[0]?.node.url}
-        reviewCount={totalReviews}
-        onOpenSizeGuide={() => setIsSizeGuideOpen(true)}
-      />
+      {isHydratingFull ? (
+        <div className="mt-10 space-y-3 animate-pulse">
+          <div className="h-10 w-full rounded-xl bg-neutral-100" />
+          <div className="h-32 w-full rounded-2xl bg-neutral-100/60" />
+        </div>
+      ) : (
+        <ProductInfoSections
+          description={p.description}
+          detailsHtml={p.detailsHtml}
+          features={p.features}
+          careInstructions={p.careInstructions}
+          manufacturingInfo={p.manufacturingInfo}
+          specifications={p.specifications}
+          sizeMeasurements={p.sizeMeasurements}
+          productTitle={p.title}
+          category={p.productType}
+          detailImageUrl={galleryImages[2]?.node.url || galleryImages[1]?.node.url || galleryImages[0]?.node.url}
+          reviewCount={totalReviews}
+          onOpenSizeGuide={() => setIsSizeGuideOpen(true)}
+        />
+      )}
 
       {/* 5. CUSTOMER REVIEWS (Phase 14) */}
       <div id="customer-reviews-section">
-        <ProductReviews productId={p.productId} productTitle={p.title} />
+        <Suspense
+          fallback={
+            <section className="mt-16 border-t border-border pt-12 animate-pulse">
+              <div className="h-8 w-48 rounded bg-neutral-200" />
+              <div className="mt-6 h-36 w-full rounded-2xl bg-neutral-100" />
+            </section>
+          }
+        >
+          <ProductReviews productId={p.productId} productTitle={p.title} />
+        </Suspense>
       </div>
 
       {/* 6. COMPLETE YOUR FIT / RELATED PRODUCTS (Phase 15) */}
-      <ProductRecommendations currentProduct={p} />
+      <Suspense fallback={<div className="mt-16 pt-12 border-t border-border/70 h-72" />}>
+        <ProductRecommendations currentProduct={p} />
+      </Suspense>
 
       {/* 7. DYNAMIC SIZE GUIDE MODAL - Rendered on-demand */}
-      {isSizeGuideOpen &&
-        (isDenim ? (
-          <DenimSizeGuideModal
-            open={isSizeGuideOpen}
-            onOpenChange={(o) => setIsSizeGuideOpen(o)}
-            showTrigger={false}
-          />
-        ) : (
-          <ProductSizeGuideModal
-            isOpen={isSizeGuideOpen}
-            onClose={() => setIsSizeGuideOpen(false)}
-            measurements={p.sizeMeasurements}
-            productTitle={p.title}
-          />
-        ))}
+      {isSizeGuideOpen && (
+        <Suspense fallback={null}>
+          {isDenim ? (
+            <DenimSizeGuideModal
+              open={isSizeGuideOpen}
+              onOpenChange={(o) => setIsSizeGuideOpen(o)}
+              showTrigger={false}
+            />
+          ) : (
+            <ProductSizeGuideModal
+              isOpen={isSizeGuideOpen}
+              onClose={() => setIsSizeGuideOpen(false)}
+              measurements={p.sizeMeasurements}
+              productTitle={p.title}
+            />
+          )}
+        </Suspense>
+      )}
 
       {/* 8. MOBILE STICKY PURCHASE BAR (Phase 16) */}
       <ProductStickyBar

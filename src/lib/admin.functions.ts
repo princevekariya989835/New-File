@@ -2341,7 +2341,12 @@ export const adminListOrders = createServerFn({ method: "POST" })
         totalRevenue,
       };
     } catch (err: any) {
-      console.error("[Admin] adminListOrders error:", err);
+      console.error("[Admin] adminListOrders error:", {
+        message: err?.message || String(err),
+        view: data?.view || "active",
+        page: data?.page || 1,
+        stack: err?.stack,
+      });
       throw new Error(err?.message || "Failed to load orders from database");
     }
   });
