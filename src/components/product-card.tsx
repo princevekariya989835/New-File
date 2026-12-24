@@ -52,6 +52,8 @@ export function ProductCard({
       image: currentImg?.url ?? null,
       price: Number(price.amount),
       currency: price.currencyCode,
+      productId: p.productId || p.id,
+      category: p.productType || p.collection || null,
     });
   };
 

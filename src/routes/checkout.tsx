@@ -43,6 +43,7 @@ import {
   trackCouponApplied,
   trackPaymentInitiated,
 } from "@/lib/visitor-tracker";
+import { trackMetaInitiateCheckout, trackMetaPurchase } from "@/lib/meta-pixel";
 import { getShippingEstimate } from "@/lib/shipping.functions";
 import { useAuth } from "@/hooks/use-auth";
 import { usePublishedWebsiteConfig } from "@/hooks/use-website-config";
@@ -319,7 +320,16 @@ function CheckoutPage() {
         price: parseFloat(i.price.amount) || 0,
       })),
     });
-  }, [mounted, displayItems.length, subtotalAmount]);
+    trackMetaInitiateCheckout({
+      value: finalAmount > 0 ? finalAmount : subtotalAmount,
+      currency,
+      items: displayItems.map((i) => ({
+        id: i.productId || i.productHandle || i.variantId,
+        quantity: Math.max(1, Math.floor(Number(i.quantity) || 1)),
+        price: parseFloat(i.price.amount) || 0,
+      })),
+    });
+  }, [mounted, displayItems.length, subtotalAmount, finalAmount, currency]);
 
   const availableCheckoutCoupons = offersData?.coupons ?? [];
   const tierProgress = offersData?.tierProgress ?? null;
@@ -647,6 +657,14 @@ function CheckoutPage() {
       }),
     };
 
+    const purchaseItemsSnapshot = displayItems.map((i) => ({
+      id: i.productId || i.productHandle || i.variantId,
+      quantity: Math.max(1, Math.floor(Number(i.quantity) || 1)),
+      price: parseFloat(i.price.amount) || 0,
+    }));
+    const purchaseCurrency = currency;
+    const purchaseExpectedTotal = finalAmount;
+
     setPlacing(true);
     setPlacingText(paymentMethod === "ONLINE" ? "Initializing Razorpay..." : "Placing Order...");
     trackPaymentInitiated({
@@ -659,6 +677,17 @@ function CheckoutPage() {
       // Cash on Delivery flow
       try {
         const res = await placeOrderFn({ data: orderPayload });
+        if (res?.ok && res?.orderId) {
+          trackMetaPurchase({
+            confirmed: true,
+            orderId: String(res.orderId),
+            orderNumber: String(res.orderNumber || ""),
+            paymentMethod: "cod",
+            value: Number(res.finalAmount ?? res.total ?? purchaseExpectedTotal),
+            currency: purchaseCurrency,
+            items: purchaseItemsSnapshot,
+          });
+        }
         clearClickedRecommendationAttribution();
         clearCart();
         toast.success(`Order ${res.orderNumber} placed successfully via Cash on Delivery!`);
@@ -744,6 +773,17 @@ function CheckoutPage() {
                 razorpaySignature: response.razorpay_signature,
               },
             });
+            if (verifyRes?.ok && verifyRes?.orderId) {
+              trackMetaPurchase({
+                confirmed: true,
+                orderId: String(verifyRes.orderId),
+                orderNumber: String(verifyRes.orderNumber || onlineOrderRes.orderNumber || ""),
+                paymentMethod: "online",
+                value: Number(verifyRes.total ?? purchaseExpectedTotal),
+                currency: purchaseCurrency,
+                items: purchaseItemsSnapshot,
+              });
+            }
             clearClickedRecommendationAttribution();
             clearCart();
             toast.success(`Payment verified! Order ${verifyRes.orderNumber} placed.`);

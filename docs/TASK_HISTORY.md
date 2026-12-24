@@ -4,6 +4,21 @@ This document tracks completed engineering tasks, the files modified, verificati
 
 ---
 
+## Task 33: Audit & Integrate Consent-Aware Meta Pixel Standard Events (`1254035627085424`)
+- **Date**: 2026-12-24
+- **Objective**: Audit existing Meta Pixel installation (`1254035627085424`), eliminate duplicate/unconsented/admin-page initialization, and implement privacy-safe, dynamic INR Meta standard events (`PageView`, `ViewContent`, `AddToCart`, `AddToWishlist`, `Search`, `InitiateCheckout`, and backend-confirmed COD/Online `Purchase` with refresh deduplication).
+- **Files Created**:
+  - `src/lib/meta-pixel.ts`
+  - `scripts/test-meta-pixel.ts`
+- **Files Modified**:
+  - `src/routes/__root.tsx`, `src/routes/product.$handle.tsx`, `src/routes/checkout.tsx`, `src/routes/shop.tsx`, `src/routes/design.lazy.tsx`
+  - `src/stores/cart-store.ts`, `src/hooks/use-favorites.ts`
+  - `src/components/search-dialog.tsx`, `src/components/product-card.tsx`, `src/components/product/product-gallery.tsx`, `src/components/denim-product-card.tsx`, `src/components/bag/smart-bag-recommendations.tsx`, `src/components/pair-save-modal.tsx`, `src/components/product/product-pair-cross-sell.tsx`
+  - `docs/PERFORMANCE_AND_SECURITY.md`, `docs/CHANGELOG.md`, `docs/TASK_HISTORY.md`
+- **Verification**: Verified via `npx tsc --noEmit`, targeted ESLint on `src/lib/meta-pixel.ts`, `npx tsx scripts/test-meta-pixel.ts`, `npm run build` (confirming Cloudflare `.output/server/wrangler.json` targets `new-file`), and headless browser CDP end-to-end verification on local built bundle.
+
+---
+
 ## Task 32: Update Oversized T-Shirt Size Chart Data (`XS–XXL`) & Admin Integration
 - **Date**: 2026-12-23
 - **Objective**: Update the existing Oversized T-Shirt size chart measurements (`XS`–`XXL`: `Chest`, `Length`, `Shoulder`, `Sleeve Length` in inches, exact decimals & `1 in = 2.54 cm` conversion, tolerance note) across storefront, Admin Add/Edit Product forms, and D1 migration while strictly preserving existing UI styling/layout, customized charts, regular-fit tees, and denim.

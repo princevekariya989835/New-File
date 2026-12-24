@@ -78,37 +78,43 @@ export function ProductPairCrossSell({
     const finalBotSize = isCompanionBottom ? companionSize : topSize;
     const finalBotColor = isCompanionBottom ? companionColor : topColor;
 
-    addItem({
-      variantId: makeVariantId(primaryBundle.topProduct.id, finalTopSize, finalTopColor),
-      productId: primaryBundle.topProduct.id,
-      productHandle: primaryBundle.topProduct.handle,
-      productTitle: primaryBundle.topProduct.title,
-      variantTitle: `${finalTopSize} / ${finalTopColor}`,
-      imageUrl: primaryBundle.topProduct.imageUrl,
-      price: { amount: String(primaryBundle.topProduct.price), currencyCode: "INR" },
-      quantity: 1,
-      selectedOptions: [
-        { name: "Size", value: finalTopSize },
-        { name: "Color", value: finalTopColor },
-      ],
-      attributes: bundleAttr,
-    });
+    addItem(
+      {
+        variantId: makeVariantId(primaryBundle.topProduct.id, finalTopSize, finalTopColor),
+        productId: primaryBundle.topProduct.id,
+        productHandle: primaryBundle.topProduct.handle,
+        productTitle: primaryBundle.topProduct.title,
+        variantTitle: `${finalTopSize} / ${finalTopColor}`,
+        imageUrl: primaryBundle.topProduct.imageUrl,
+        price: { amount: String(primaryBundle.topProduct.price), currencyCode: "INR" },
+        quantity: 1,
+        selectedOptions: [
+          { name: "Size", value: finalTopSize },
+          { name: "Color", value: finalTopColor },
+        ],
+        attributes: bundleAttr,
+      },
+      { category: "Tees" },
+    );
 
-    addItem({
-      variantId: makeVariantId(primaryBundle.bottomProduct.id, finalBotSize, finalBotColor),
-      productId: primaryBundle.bottomProduct.id,
-      productHandle: primaryBundle.bottomProduct.handle,
-      productTitle: primaryBundle.bottomProduct.title,
-      variantTitle: `${isCompanionBottom ? "Waist " : ""}${finalBotSize} / ${finalBotColor}`,
-      imageUrl: primaryBundle.bottomProduct.imageUrl,
-      price: { amount: String(primaryBundle.bottomProduct.price), currencyCode: "INR" },
-      quantity: 1,
-      selectedOptions: [
-        { name: "Size", value: finalBotSize },
-        { name: "Color", value: finalBotColor },
-      ],
-      attributes: bundleAttr,
-    });
+    addItem(
+      {
+        variantId: makeVariantId(primaryBundle.bottomProduct.id, finalBotSize, finalBotColor),
+        productId: primaryBundle.bottomProduct.id,
+        productHandle: primaryBundle.bottomProduct.handle,
+        productTitle: primaryBundle.bottomProduct.title,
+        variantTitle: `${isCompanionBottom ? "Waist " : ""}${finalBotSize} / ${finalBotColor}`,
+        imageUrl: primaryBundle.bottomProduct.imageUrl,
+        price: { amount: String(primaryBundle.bottomProduct.price), currencyCode: "INR" },
+        quantity: 1,
+        selectedOptions: [
+          { name: "Size", value: finalBotSize },
+          { name: "Color", value: finalBotColor },
+        ],
+        attributes: bundleAttr,
+      },
+      { category: "Denim" },
+    );
 
     toast.success(
       `Complete Fit (${primaryBundle.title}) added to bag — Save ₹${primaryBundle.savingsAmount.toLocaleString("en-IN")}`,

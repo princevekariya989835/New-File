@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { usePublishedWebsiteConfig } from "@/hooks/use-website-config";
+import { trackMetaSearch } from "@/lib/meta-pixel";
 
 const productsQuery = {
   queryKey: ["products", "catalog", 200],
@@ -267,6 +268,20 @@ function ShopPage() {
     }
     return arr;
   }, [products, sort, size, q, searchParams.category, searchParams.department]);
+
+  useEffect(() => {
+    if (isLoading) return;
+    const cleaned = q.trim();
+    if (cleaned.length < 2) return;
+    const timer = setTimeout(() => {
+      trackMetaSearch({
+        searchQuery: cleaned,
+        category: searchParams.category || searchParams.department || "catalog",
+        resultsCount: filtered.length,
+      });
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [q, isLoading, filtered.length, searchParams.category, searchParams.department]);
 
   const PAGE_SIZE = 24;
   const currentPage = Math.max(1, Number(searchParams.page) || 1);

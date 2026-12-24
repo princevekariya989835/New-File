@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "./use-auth";
 import { toast } from "sonner";
 import { trackWishlistAdded } from "@/lib/visitor-tracker";
+import { trackMetaAddToWishlist } from "@/lib/meta-pixel";
 import {
   addFavorite,
   getMyFavorites,
@@ -123,6 +124,8 @@ export function useFavorites() {
       image: string | null;
       price?: number | null;
       currency?: string | null;
+      productId?: string | null;
+      category?: string | null;
     }) => {
       if (!user) {
         toast.error("Please sign in to save favorites");
@@ -159,6 +162,13 @@ export function useFavorites() {
           });
           if (newFav && newFav.id) {
             trackWishlistAdded({ productId: product.handle, productTitle: product.title });
+            trackMetaAddToWishlist({
+              id: product.productId || product.handle,
+              name: product.title,
+              category: product.category || null,
+              price: product.price ?? 0,
+              currency: product.currency || "INR",
+            });
             const nextList = [newFav, ...currentList];
             _cachedFavorites = nextList;
             notifyFavListeners(nextList);

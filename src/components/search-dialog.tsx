@@ -7,6 +7,7 @@ import { fetchProducts, type CatalogProduct } from "@/lib/catalog";
 import { prefetchProductImmediate, seedProductPreviewCache } from "@/lib/product-navigation";
 import { money } from "@/components/admin/format";
 import { trackProductSearched } from "@/lib/visitor-tracker";
+import { trackMetaSearch } from "@/lib/meta-pixel";
 
 interface SearchDialogProps {
   open: boolean;
@@ -61,6 +62,11 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
   const handleSelectProduct = (handle: string, product?: CatalogProduct) => {
     if (trimmedQuery) {
       trackProductSearched({ categoryFilter: "search_dialog", resultsCount: filteredProducts.length });
+      trackMetaSearch({
+        searchQuery: trimmedQuery,
+        category: "catalog",
+        resultsCount: filteredProducts.length,
+      });
     }
     if (product) {
       seedProductPreviewCache(queryClient, product);
@@ -70,12 +76,31 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
   };
 
   const handleSearchAll = (termToSearch = query) => {
-    if (!termToSearch.trim()) return;
-    trackProductSearched({ categoryFilter: "shop_search", resultsCount: filteredProducts.length });
+    const cleaned = termToSearch.trim();
+    if (!cleaned) return;
+    const lowered = cleaned.toLowerCase();
+    const matchedCount = products.filter((p: CatalogProduct) => {
+      const title = p.node.title.toLowerCase();
+      const desc = (p.node.description || "").toLowerCase();
+      const tags = (p.node.tags || []).join(" ").toLowerCase();
+      const handle = p.node.handle.toLowerCase();
+      return (
+        title.includes(lowered) ||
+        desc.includes(lowered) ||
+        tags.includes(lowered) ||
+        handle.includes(lowered)
+      );
+    }).length;
+    trackProductSearched({ categoryFilter: "shop_search", resultsCount: matchedCount });
+    trackMetaSearch({
+      searchQuery: cleaned,
+      category: "catalog",
+      resultsCount: matchedCount,
+    });
     onOpenChange(false);
     navigate({
       to: "/shop",
-      search: { q: termToSearch.trim() },
+      search: { q: cleaned },
     });
   };
 

@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { saveMyCart } from "@/lib/cart.functions";
 import { trackAddedToCart, trackRemovedFromCart } from "@/lib/visitor-tracker";
+import { trackMetaAddToCart } from "@/lib/meta-pixel";
 
 export interface CartItem {
   /** Stable key: `${productId}|${size}|${color}` (custom designs append the design id). */
@@ -22,7 +23,7 @@ interface CartStore {
   items: CartItem[];
   isLoading: boolean;
   isSyncing: boolean;
-  addItem: (item: CartItem) => Promise<void>;
+  addItem: (item: CartItem, meta?: { category?: string | null }) => Promise<void>;
   updateQuantity: (variantId: string, quantity: number) => Promise<void>;
   removeItem: (variantId: string) => Promise<void>;
   clearCart: () => void;
@@ -86,7 +87,11 @@ export const useCartStore = create<CartStore>()(
       isLoading: false,
       isSyncing: false,
 
-      addItem: async (item) => {
+      addItem: async (item, meta) => {
+        if (!item?.variantId) return;
+        const addedQty = Math.floor(Number(item?.quantity) || 0);
+        if (addedQty <= 0) return;
+
         set({ isLoading: true });
         try {
           const currentItems = Array.isArray(get().items) ? get().items : [];
@@ -94,16 +99,18 @@ export const useCartStore = create<CartStore>()(
           const items = existing
             ? currentItems.map((i) =>
                 i?.variantId === item?.variantId
-                  ? { ...i, quantity: (Number(i?.quantity) || 0) + (Number(item?.quantity) || 1) }
+                  ? { ...i, quantity: (Number(i?.quantity) || 0) + addedQty }
                   : i,
               )
-            : [...currentItems, item];
+            : [...currentItems, { ...item, quantity: addedQty }];
           set({ items });
           const nextValue = items.reduce(
             (s, i) => s + (parseFloat(i?.price?.amount || "0") || 0) * (Number(i?.quantity) || 1),
             0,
           );
           const nextCount = items.reduce((s, i) => s + (Number(i?.quantity) || 1), 0);
+          const unitPrice = parseFloat(item.price?.amount || "0") || 0;
+          const addedTotalValue = Math.round(unitPrice * addedQty * 100) / 100;
           trackAddedToCart({
             productId: item.productId,
             productTitle: item.productTitle,
@@ -119,6 +126,14 @@ export const useCartStore = create<CartStore>()(
               qty: Number(i.quantity || 1),
               price: parseFloat(i.price?.amount || "0") || 0,
             })),
+          });
+          trackMetaAddToCart({
+            id: item.productId || item.productHandle || item.variantId,
+            name: item.productTitle,
+            category: meta?.category || (item.designSubmissionId ? "Custom Design" : null),
+            quantity: addedQty,
+            value: addedTotalValue,
+            currency: item.price?.currencyCode || "INR",
           });
           await persistRemote(items);
         } finally {

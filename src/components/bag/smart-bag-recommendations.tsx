@@ -141,26 +141,29 @@ function RecommendationProductCard({
         selectedSize ||
         null;
 
-      await addItem({
-        variantId: variant.id,
-        productId: node.id,
-        productHandle: node.handle,
-        productTitle: node.title,
-        variantTitle: variant.title || chosenSize || "Standard",
-        imageUrl: variant.image?.url || primaryImage,
-        price: {
-          amount: variant.price?.amount || node.priceRange.minVariantPrice.amount,
-          currencyCode: currency,
+      await addItem(
+        {
+          variantId: variant.id,
+          productId: node.id,
+          productHandle: node.handle,
+          productTitle: node.title,
+          variantTitle: variant.title || chosenSize || "Standard",
+          imageUrl: variant.image?.url || primaryImage,
+          price: {
+            amount: variant.price?.amount || node.priceRange.minVariantPrice.amount,
+            currencyCode: currency,
+          },
+          quantity: 1,
+          selectedOptions:
+            variant.selectedOptions?.length > 0
+              ? variant.selectedOptions
+              : chosenSize
+                ? [{ name: "Size", value: chosenSize }]
+                : [],
+          attributes: [{ key: "rec_source", value: contextType }],
         },
-        quantity: 1,
-        selectedOptions:
-          variant.selectedOptions?.length > 0
-            ? variant.selectedOptions
-            : chosenSize
-              ? [{ name: "Size", value: chosenSize }]
-              : [],
-        attributes: [{ key: "rec_source", value: contextType }],
-      });
+        { category: node.productType || node.collection || null },
+      );
 
       trackEventFn({
         data: {

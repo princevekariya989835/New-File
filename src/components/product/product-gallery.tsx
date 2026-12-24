@@ -11,6 +11,8 @@ export interface ProductGalleryProps {
   onSelectImage: (index: number) => void;
   productTitle: string;
   productHandle: string;
+  productId?: string | null;
+  category?: string | null;
   price?: number;
   currency?: string;
   frontShowcaseImage?: string | null;
@@ -27,6 +29,8 @@ export function ProductGallery({
   onSelectImage,
   productTitle,
   productHandle,
+  productId,
+  category,
   price,
   currency = "INR",
   frontShowcaseImage,
@@ -98,6 +102,8 @@ export function ProductGallery({
       image: currentImage?.url ?? null,
       price: price ?? 0,
       currency,
+      productId: productId ?? null,
+      category: category ?? null,
     });
   };
 

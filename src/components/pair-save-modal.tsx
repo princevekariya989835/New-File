@@ -74,37 +74,43 @@ export function PairSaveModal({ bundle, open, onOpenChange }: PairSaveModalProps
       { key: "bundleTitle", value: bundle.title },
     ];
 
-    addItem({
-      variantId: makeVariantId(topProduct.id, topSize, topColor),
-      productId: topProduct.id,
-      productHandle: topProduct.handle,
-      productTitle: topProduct.title,
-      variantTitle: `${topSize} / ${topColor}`,
-      imageUrl: topProduct.imageUrl,
-      price: { amount: String(topProduct.price), currencyCode: "INR" },
-      quantity: 1,
-      selectedOptions: [
-        { name: "Size", value: topSize },
-        { name: "Color", value: topColor },
-      ],
-      attributes: bundleAttr,
-    });
+    addItem(
+      {
+        variantId: makeVariantId(topProduct.id, topSize, topColor),
+        productId: topProduct.id,
+        productHandle: topProduct.handle,
+        productTitle: topProduct.title,
+        variantTitle: `${topSize} / ${topColor}`,
+        imageUrl: topProduct.imageUrl,
+        price: { amount: String(topProduct.price), currencyCode: "INR" },
+        quantity: 1,
+        selectedOptions: [
+          { name: "Size", value: topSize },
+          { name: "Color", value: topColor },
+        ],
+        attributes: bundleAttr,
+      },
+      { category: "Tees" },
+    );
 
-    addItem({
-      variantId: makeVariantId(bottomProduct.id, bottomSize, bottomColor),
-      productId: bottomProduct.id,
-      productHandle: bottomProduct.handle,
-      productTitle: bottomProduct.title,
-      variantTitle: `Waist ${bottomSize} / ${bottomColor}`,
-      imageUrl: bottomProduct.imageUrl,
-      price: { amount: String(bottomProduct.price), currencyCode: "INR" },
-      quantity: 1,
-      selectedOptions: [
-        { name: "Size", value: bottomSize },
-        { name: "Color", value: bottomColor },
-      ],
-      attributes: bundleAttr,
-    });
+    addItem(
+      {
+        variantId: makeVariantId(bottomProduct.id, bottomSize, bottomColor),
+        productId: bottomProduct.id,
+        productHandle: bottomProduct.handle,
+        productTitle: bottomProduct.title,
+        variantTitle: `Waist ${bottomSize} / ${bottomColor}`,
+        imageUrl: bottomProduct.imageUrl,
+        price: { amount: String(bottomProduct.price), currencyCode: "INR" },
+        quantity: 1,
+        selectedOptions: [
+          { name: "Size", value: bottomSize },
+          { name: "Color", value: bottomColor },
+        ],
+        attributes: bundleAttr,
+      },
+      { category: "Denim" },
+    );
 
     toast.success(`${bundle.title} added to bag — ₹${bundle.savingsAmount.toLocaleString("en-IN")} saved`, {
       action: {

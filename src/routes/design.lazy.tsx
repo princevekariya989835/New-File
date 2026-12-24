@@ -530,26 +530,29 @@ function DesignPage() {
         return;
       }
 
-      await addItem({
-        variantId: `custom|${placement}|${color.name}|${submissionId ?? Date.now()}`,
-        productId: null,
-        designSubmissionId: submissionId,
-        productHandle: "design",
-        productTitle: `Custom RIOTOUS Tee — ${placement} print`,
-        variantTitle: `${color.name} / ${placement}`,
-        imageUrl: preview,
-        price: { amount: String(price), currencyCode: "INR" },
-        quantity: 1,
-        selectedOptions: [
-          { name: "Color", value: color.name },
-          { name: "Placement", value: placement },
-        ],
-        attributes: [
-          { key: "Color", value: color.name },
-          { key: "Placement", value: placement },
-          ...(submissionId ? [{ key: "Design reference", value: submissionId }] : []),
-        ],
-      });
+      await addItem(
+        {
+          variantId: `custom|${placement}|${color.name}|${submissionId ?? Date.now()}`,
+          productId: null,
+          designSubmissionId: submissionId,
+          productHandle: "design",
+          productTitle: `Custom RIOTOUS Tee — ${placement} print`,
+          variantTitle: `${color.name} / ${placement}`,
+          imageUrl: preview,
+          price: { amount: String(price), currencyCode: "INR" },
+          quantity: 1,
+          selectedOptions: [
+            { name: "Color", value: color.name },
+            { name: "Placement", value: placement },
+          ],
+          attributes: [
+            { key: "Color", value: color.name },
+            { key: "Placement", value: placement },
+            ...(submissionId ? [{ key: "Design reference", value: submissionId }] : []),
+          ],
+        },
+        { category: "Custom Design" },
+      );
 
       toast.success("Custom design added to bag — sent to our print team");
     } catch (e) {

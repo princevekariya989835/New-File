@@ -33,6 +33,11 @@ import {
   trackRouteActivity,
   updateVisitorTrackerState,
 } from "@/lib/visitor-tracker";
+import {
+  revokeMetaPixelConsent,
+  syncMetaPixelOnConsentGranted,
+  trackMetaPageView,
+} from "@/lib/meta-pixel";
 import { publishedWebsiteConfigQuery } from "@/hooks/use-website-config";
 
 function NotFoundComponent() {
@@ -145,36 +150,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     scripts: [
       {
         type: "text/javascript",
-        children: `!function(f,b,e,v,n,t,s)
-{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-n.queue=[];
-var loaded=false;
-function loadFb(){
-  if(loaded||typeof document==='undefined')return;
-  loaded=true;
-  t=b.createElement(e);t.async=!0;t.fetchPriority='low';
-  t.src=v;s=b.getElementsByTagName(e)[0];
-  if(s&&s.parentNode)s.parentNode.insertBefore(t,s);
-  else document.head.appendChild(t);
-}
-if(typeof window!=='undefined'){
-  if('requestIdleCallback' in window){
-    requestIdleCallback(function(){setTimeout(loadFb,1800);});
-  }else{
-    setTimeout(loadFb,2200);
-  }
-  ['pointerdown','touchstart','scroll','keydown'].forEach(function(ev){
-    window.addEventListener(ev,loadFb,{once:true,passive:true});
-  });
-}
-}(window, document,'script','https://connect.facebook.net/en_US/fbevents.js');
-fbq('init', '1254035627085424');
-fbq('track', 'PageView');`,
-      },
-      {
-        type: "text/javascript",
         children: `window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
 
@@ -219,13 +194,6 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
-        <noscript
-          suppressHydrationWarning
-          dangerouslySetInnerHTML={{
-            __html:
-              '<img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=1254035627085424&ev=PageView&noscript=1" alt="" />',
-          }}
-        />
       </head>
       <body suppressHydrationWarning>
         {children}
@@ -254,6 +222,23 @@ function AppShell() {
   const isStaffUser = isStaffRole(user?.role);
   const isStaffRef = useRef(isStaffUser);
   isStaffRef.current = isStaffUser;
+  const pathnameRef = useRef(location.pathname);
+  pathnameRef.current = location.pathname;
+
+  useEffect(() => {
+    const onConsentGranted = () => {
+      syncMetaPixelOnConsentGranted(pathnameRef.current);
+    };
+    const onConsentWithdrawn = () => {
+      revokeMetaPixelConsent();
+    };
+    window.addEventListener("cookie_consent_accepted", onConsentGranted);
+    window.addEventListener("cookie_consent_withdrawn", onConsentWithdrawn);
+    return () => {
+      window.removeEventListener("cookie_consent_accepted", onConsentGranted);
+      window.removeEventListener("cookie_consent_withdrawn", onConsentWithdrawn);
+    };
+  }, []);
 
   const isPopNavigationRef = useRef(false);
 
@@ -319,6 +304,7 @@ function AppShell() {
 
   useEffect(() => {
     trackRouteActivity(location.pathname);
+    trackMetaPageView(location.pathname);
   }, [location.pathname]);
   const isAuthPage = location.pathname === "/auth" || location.pathname.startsWith("/auth/");
   const isAdminPage = location.pathname.startsWith("/admin");

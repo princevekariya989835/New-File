@@ -4,7 +4,22 @@ All notable architecture, database, and system modifications are recorded in thi
 
 ---
 
-## [Current Release] — 2026-12-23
+## [Current Release] — 2026-12-24
+
+### Consent-Gated Meta Pixel Audit, Repair & Full Standard E-Commerce Event Integration (`1254035627085424`)
+- **Audit & Repair (`src/lib/meta-pixel.ts`, `src/routes/__root.tsx`)**:
+  - Removed the unconditional inline `fbevents.js` loader (`<head>`) and unconsented SSR `<noscript>` tracking pixel from `src/routes/__root.tsx` that previously fired even on `/admin*` routes and before marketing consent (`riotous_cookie_consent=all`).
+  - Added single-initialization singleton module `src/lib/meta-pixel.ts` (`window.__riotousMetaPixelState`) enforcing consent gating, `fbq('consent', 'revoke')` on consent withdrawal, strict exclusion of admin/private management routes (`/admin*`, `/_authenticated/admin*`, `/staff*`, `/api*`, `/reset-password*`), silent failure isolation, and `INR` dynamic payloads without PII.
+- **Standard Events Wired Across Storefront & Checkout**:
+  - `PageView`: Global initial hydration + TanStack Router SPA `location.pathname` transitions in `src/routes/__root.tsx` with duplicate suppression.
+  - `ViewContent`: Triggered on `/product/:handle` (`src/routes/product.$handle.tsx`) with dynamic product ID, title, category, selling price, and `INR` currency; deduped across preview-to-full hydration on the same route.
+  - `AddToCart`: Triggered inside `useCartStore.addItem` (`src/stores/cart-store.ts`) only after cart addition validation, passing category metadata from PDP, Quick Shop/Denim cards, Pair & Save modals, Smart Bag Recommendations, and Design Studio.
+  - `AddToWishlist`: Triggered inside `useFavorites.toggle` (`src/hooks/use-favorites.ts`) only after `addFavorite` backend persistence succeeds (`newFav.id`), enriched with product ID/category from `src/components/product-card.tsx` and `src/components/product/product-gallery.tsx`.
+  - `Search`: Triggered cleanly from `src/components/search-dialog.tsx` and debounced search filtering in `src/routes/shop.tsx` with PII/credential/address scrubbing (`sanitizeMetaSearchQuery`).
+  - `InitiateCheckout`: Triggered once per cart signature in `src/routes/checkout.tsx` with real cart value and line items.
+  - `Purchase`: Triggered in `src/routes/checkout.tsx` **only after backend confirmation** for both COD (`placeOrderFn`) and Online Razorpay (`verifyOnlineOrderPayment`), distinguishing COD (`payment_method: "cod"`, `payment_status: "cod_confirmed"`, `is_paid: false`) from paid online orders (`payment_method: "online"`, `payment_status: "paid"`, `is_paid: true`), and deduplicated permanently across refreshes via `localStorage`/`sessionStorage` + `eventID`.
+
+## [Previous Release] — 2026-12-23
 
 ### Oversized T-Shirt Size Chart Data & Admin Integration (`XS–XXL` Inches, `migrations/0020`)
 - **Scoped Oversized Size Chart Data (`src/lib/fallback-products.ts`, `src/lib/catalog.ts`, `src/routes/product.$handle.tsx`, `src/routes/api/public/product.ts`)**:

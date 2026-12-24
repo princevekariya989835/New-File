@@ -42,6 +42,7 @@ import {
   trackColorSelected,
   trackSizeSelected,
 } from "@/lib/visitor-tracker";
+import { trackMetaViewContent } from "@/lib/meta-pixel";
 
 const ProductRecommendations = lazy(() =>
   import("@/components/product/product-recommendations").then((m) => ({
@@ -615,16 +616,24 @@ function ProductPageContent({
   const averageRating = reviewsData?.summary?.average ?? 0;
 
   useEffect(() => {
+    const productKey = p.productId || p.id || p.handle;
     setActiveProductForTracker({
       path: typeof window !== "undefined" ? window.location.pathname : `/product/${p.handle}`,
       productId: p.productId || p.id,
       productTitle: displayTitle,
       categoryName: p.productType || null,
     });
+    trackMetaViewContent({
+      id: productKey,
+      name: displayTitle,
+      category: p.productType || p.collection || null,
+      price: sellingPrice,
+      currency,
+    });
     return () => {
       setActiveProductForTracker(null);
     };
-  }, [p.handle, p.productId, p.id, displayTitle, p.productType]);
+  }, [p.handle, p.productId, p.id, displayTitle, p.productType, p.collection, sellingPrice, currency]);
 
   const scrollToReviews = () => {
     const el = document.getElementById("customer-reviews-section");
@@ -651,17 +660,20 @@ function ProductPageContent({
     }
 
     try {
-      await addItem({
-        variantId: currentVariant.id,
-        productId: p.productId,
-        productHandle: p.handle,
-        productTitle: displayTitle,
-        variantTitle: currentVariant.title,
-        imageUrl: currentVariant.image?.url ?? galleryImages[0]?.node.url ?? null,
-        price: currentVariant.price,
-        quantity: qty,
-        selectedOptions: currentVariant.selectedOptions,
-      });
+      await addItem(
+        {
+          variantId: currentVariant.id,
+          productId: p.productId,
+          productHandle: p.handle,
+          productTitle: displayTitle,
+          variantTitle: currentVariant.title,
+          imageUrl: currentVariant.image?.url ?? galleryImages[0]?.node.url ?? null,
+          price: currentVariant.price,
+          quantity: qty,
+          selectedOptions: currentVariant.selectedOptions,
+        },
+        { category: p.productType || p.collection || null },
+      );
       setJustAdded(true);
       toast.success("Added to your shopping bag");
       setTimeout(() => setJustAdded(false), 2000);
@@ -693,17 +705,20 @@ function ProductPageContent({
       if (existing) {
         await updateQuantity(currentVariant.id, qty);
       } else {
-        await addItem({
-          variantId: currentVariant.id,
-          productId: p.productId,
-          productHandle: p.handle,
-          productTitle: displayTitle,
-          variantTitle: currentVariant.title,
-          imageUrl: currentVariant.image?.url ?? galleryImages[0]?.node.url ?? null,
-          price: currentVariant.price,
-          quantity: qty,
-          selectedOptions: currentVariant.selectedOptions,
-        });
+        await addItem(
+          {
+            variantId: currentVariant.id,
+            productId: p.productId,
+            productHandle: p.handle,
+            productTitle: displayTitle,
+            variantTitle: currentVariant.title,
+            imageUrl: currentVariant.image?.url ?? galleryImages[0]?.node.url ?? null,
+            price: currentVariant.price,
+            quantity: qty,
+            selectedOptions: currentVariant.selectedOptions,
+          },
+          { category: p.productType || p.collection || null },
+        );
       }
       await navigate({ to: "/checkout" });
     } catch (err) {
@@ -753,6 +768,8 @@ function ProductPageContent({
             onSelectImage={setActiveImage}
             productTitle={displayTitle}
             productHandle={p.handle}
+            productId={p.productId || p.id}
+            category={p.productType || p.collection || null}
             price={sellingPrice}
             currency={currency}
             frontShowcaseImage={p.frontShowcaseImage}

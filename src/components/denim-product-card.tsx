@@ -118,22 +118,25 @@ export function QuickShopProductCard({
     const variantId =
       selectedVariant?.id || makeVariantId(node.productId || node.id, selectedSize, resolvedColor);
 
-    addItem({
-      variantId,
-      productId: node.productId || node.id,
-      productHandle: node.handle,
-      productTitle: node.title,
-      variantTitle: isDenim
-        ? `Waist ${selectedSize} / ${resolvedColor}`
-        : `${selectedSize} / ${resolvedColor}`,
-      imageUrl: selectedVariant?.image?.url || primaryImage,
-      price: { amount: String(unitPrice), currencyCode: "INR" },
-      quantity: 1,
-      selectedOptions: [
-        { name: "Size", value: selectedSize },
-        { name: "Color", value: resolvedColor },
-      ],
-    });
+    addItem(
+      {
+        variantId,
+        productId: node.productId || node.id,
+        productHandle: node.handle,
+        productTitle: node.title,
+        variantTitle: isDenim
+          ? `Waist ${selectedSize} / ${resolvedColor}`
+          : `${selectedSize} / ${resolvedColor}`,
+        imageUrl: selectedVariant?.image?.url || primaryImage,
+        price: { amount: String(unitPrice), currencyCode: "INR" },
+        quantity: 1,
+        selectedOptions: [
+          { name: "Size", value: selectedSize },
+          { name: "Color", value: resolvedColor },
+        ],
+      },
+      { category: node.productType || node.collection || (isDenim ? "Denim" : null) },
+    );
 
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1600);
